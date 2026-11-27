@@ -472,6 +472,41 @@ describe('Router Pattern Compilation', function(it) {
 });
 
 describe('Router Navigation Races', function(it) {
+    it('an outlet attached before a lazy initial route resolves shows no 404 first', async () => {
+        // setOutlet rendered whatever currentRoute held. Before the first
+        // navigation resolved it held no component, so the outlet mounted
+        // page-not-found (running its mounted()) ahead of the real page.
+        const previousHash = window.location.hash;
+        window.location.hash = '#/lazy-initial/';
+        await new Promise(resolve => setTimeout(resolve, 20));
+        let resolveLoad;
+        const router = new Router({
+            '/': { component: 'home-page' },
+            '/lazy-initial/': { component: 'lazy-initial-page', load: () => new Promise(r => { resolveLoad = r; }) }
+        });
+        const outlet = document.createElement('div');
+        document.body.appendChild(outlet);
+        const seen = [];
+        new MutationObserver(() => {
+            if (outlet.firstElementChild) seen.push(outlet.firstElementChild.localName);
+        }).observe(outlet, { childList: true });
+        try {
+            router.setOutlet(outlet);
+            await new Promise(resolve => setTimeout(resolve, 30));
+            assert.equal(outlet.querySelector('page-not-found'), null,
+                'No 404 while the initial route is still loading');
+            resolveLoad();
+            await new Promise(resolve => setTimeout(resolve, 30));
+            assert.equal(outlet.firstElementChild && outlet.firstElementChild.localName, 'lazy-initial-page',
+                'The lazy route renders once loaded');
+            assert.ok(!seen.includes('page-not-found'), 'page-not-found was never mounted: ' + seen.join(','));
+        } finally {
+            router.destroy();
+            outlet.remove();
+            window.location.hash = previousHash;
+        }
+    });
+
     it('slower lazy-load cannot override a newer navigation', async () => {
         let resolveSlowLoad;
         const slowLoad = () => new Promise(resolve => { resolveSlowLoad = resolve; });
@@ -798,6 +833,53 @@ describe('Router Capability Enforcement', function(it) {
             'Unprotected route should render');
         assert.ok(!called, 'checkCapability should not run for routes without require');
         router.destroy();
+    });
+});
+
+describe('router-link clicks', function(it) {
+    it('leaves modified clicks to the browser in HTML5 mode', async () => {
+        const existing = getRouter();
+        if (existing) existing.destroy();
+        const outlet = document.createElement('div');
+        document.body.appendChild(outlet);
+        const router = enableRouting(outlet, {
+            '/': { component: 'home-page' },
+            '/link-target/': { component: 'link-target-page' }
+        });
+        const originalNavigate = router.navigate;
+        const navigated = [];
+        router.navigate = (to) => { navigated.push(to); };
+        router.useHTML5 = true;
+        const link = document.createElement('router-link');
+        link.setAttribute('to', '/link-target/');
+        link.textContent = 'go';
+        document.body.appendChild(link);
+        // Record what the link's handler decided, then stop the real
+        // navigation so the test page stays put.
+        let prevented = null;
+        const record = (e) => { prevented = e.defaultPrevented; e.preventDefault(); };
+        window.addEventListener('click', record);
+        const click = (init) => {
+            prevented = null;
+            link.querySelector('a').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }));
+            return prevented;
+        };
+        try {
+            await new Promise(resolve => setTimeout(resolve, 30));
+            for (const key of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey']) {
+                assert.equal(click({ [key]: true }), false, key + '-click must not be prevented');
+            }
+            assert.equal(navigated.length, 0, 'modified clicks must not navigate in-app: ' + navigated.join(','));
+            assert.equal(click({}), true, 'a plain click is still intercepted');
+            assert.equal(navigated.join(','), '/link-target/', 'a plain click navigates in-app');
+        } finally {
+            window.removeEventListener('click', record);
+            link.remove();
+            outlet.remove();
+            router.useHTML5 = false;
+            router.navigate = originalNavigate;
+            router.destroy();
+        }
     });
 });
 

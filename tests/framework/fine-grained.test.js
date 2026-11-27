@@ -2137,6 +2137,39 @@ describe('Fine-Grained Renderer - memoEach() Per-Item Caching', function(it) {
 
         container.remove();
     });
+
+    // Every memoEach marker shares one frozen _compiled, so an empty first
+    // render (a plain html fragment with a values container) used to match the
+    // same-structure fast path on the next render and never reach the keyed list.
+    it('memoEach() that first renders empty populates later', async () => {
+        const tag = 'test-memoeach-empty-first';
+        defineComponent(tag, {
+            data() { return { items: [] }; },
+            template() {
+                return html`<div class="list">${memoEach(this.state.items,
+                    i => html`<p class="r">${i.t}</p>`, i => i.id)}</div>`;
+            }
+        });
+        const el = document.createElement(tag);
+        document.body.appendChild(el);
+        await waitForRender();
+        assert.equal(el.querySelectorAll('.r').length, 0, 'starts empty');
+
+        el.state.items = [{ id: 1, t: 'a' }, { id: 2, t: 'b' }, { id: 3, t: 'c' }];
+        await waitForRender();
+        assert.equal([...el.querySelectorAll('.r')].map(n => n.textContent).join(''), 'abc',
+            'filled after an empty first render');
+
+        el.state.items = [el.state.items[2], el.state.items[0]];
+        await waitForRender();
+        assert.equal([...el.querySelectorAll('.r')].map(n => n.textContent).join(''), 'ca',
+            'later keyed updates still apply');
+
+        el.state.items = [];
+        await waitForRender();
+        assert.equal(el.querySelectorAll('.r').length, 0, 'empties again');
+        el.remove();
+    });
 });
 
 describe('When callback with early return cleanup', function(it) {
