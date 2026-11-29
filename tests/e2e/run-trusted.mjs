@@ -1,0 +1,636 @@
+// Trusted-input suite (plan 2026-11-29-v1x-path, A1).
+//
+//   node tests/e2e/run-trusted.mjs [--tree <dir>] [--only <id-prefix>] [--strip-recipes] [--browser <path>]
+//
+// No server: every request is answered from <tree> (default: this checkout) by
+// interception. All input is CDP-trusted (page.click / page.keyboard), never el.click(),
+// except G4, which tests el.click() on purpose. The framework suite dispatches
+// scripted events, which cannot show the order a browser uses (microtask checkpoints
+// between listeners, click -> input -> change).
+//
+// Row kinds:
+//   regress    - passes on main; the net for every later item
+//   fix:<item> - the 1.3 value; fails until <item> lands (its red-first check)
+//   known      - fails on main and stays failing in 1.3 (the framework-reconcile shapes
+//                O1 ruled out). Excluded from the exit code; a sibling `recipe` row shows
+//                the B7 recipe that handles the shape. XPASS is reported, not hidden.
+//   recipe     - the B7 recipe form of a known row; must pass. --strip-recipes removes the
+//                recipe's preventDefault/revert line, and each must then FAIL (B7's red check).
+//
+// Sources for the rows: docs/tasklists/2026-11-29-v1x-path/ (measure-o1.md,
+// fable-o2-o6.md, fable-groundwork.md and the *-probe.mjs files).
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const argv = process.argv.slice(2);
+const arg = (name, dflt) => { const i = argv.indexOf(name); return i === -1 ? dflt : argv[i + 1]; };
+const here = path.dirname(new URL(import.meta.url).pathname);
+const tree = path.resolve(arg('--tree', path.resolve(here, '../..')));
+const only = arg('--only', null);
+const strip = argv.includes('--strip-recipes');
+const executablePath = arg('--browser', undefined);
+const puppeteer = createRequire(path.join(here, 'package.json'))('puppeteer');
+
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// ---------------------------------------------------------------------------
+// Pages. Each is a module run at http://vdx.test/page.js; it must set window.ready.
+
+const PAGES = {};
+
+// measure-o1.md table (spike/o1-refusal:spike/o1/measure.mjs), the mrepo queue verbatim.
+PAGES.o1 = `
+import { defineComponent, html, Component, memoEach, when } from '/lib/framework.js';
+import '/ui/form/checkbox.js';
+class T extends Component {
+  state = { a1: false, a2: false, a3: false, a5: false, e1: false, e3: false, w: false, sel: {}, items: [{ id: 1 }],
+            h1: false, r4: true, r5: true, r1: true, r1c: true, rr: 'a', r3: true, seen: null, selIdx: new Set() };
+  _plain = false;
+  async save(v) { await new Promise(r => setTimeout(r, 120)); this.state.e1 = v; }
+  async saveNo() { await new Promise(r => setTimeout(r, 120)); }
+  noop() {}
+  toggleSelection(index, e) {   // mrepo-web frontend/pages/now-playing.js:328, verbatim logic
+    if (e) e.stopPropagation();
+    const newSet = new Set(this.state.selIdx);
+    if (e && e.shiftKey && this._last !== undefined) {
+      const start = Math.min(this._last, index), end = Math.max(this._last, index);
+      for (let i = start; i <= end; i++) newSet.add(i);
+    } else { if (newSet.has(index)) newSet.delete(index); else newSet.add(index); this._last = index; }
+    this.state.selIdx = newSet;
+  }
+  _rows = [0, 1, 2, 3, 4, 5].map(index => ({ index }));
+  template() { const rows = this._rows.slice(0); return html\`
+    <div on-click="noop"><input id="a1" type="checkbox" checked="\${this.state.a1}" on-change="\${(e) => { this.state.a1 = e.target.checked; }}">
+      <input id="a2" type="checkbox" x-model="a2"></div>
+    <input id="a3" type="checkbox" checked="\${this.state.a3}" on-click="noop" on-change="\${(e) => { this.state.a3 = e.target.checked; }}">
+    <div on-click="noop"><cl-checkbox id="a5" x-model="a5" label="in row"></cl-checkbox></div>
+    <cl-checkbox id="a7" label="unbound"></cl-checkbox>
+    <cl-checkbox id="a7h" label="heard" on-change="\${(e) => { this.state.seen = e.detail.value; }}"></cl-checkbox>
+    <div on-click="noop"><cl-checkbox id="a7r" label="unbound in row"></cl-checkbox></div>
+    <t-wrap id="o1"></t-wrap>
+    <t-wrap id="w1" checked="\${this.state.w}" on-toggled="\${(e) => { this.state.w = e.detail; }}"></t-wrap>
+    <input id="f1" type="checkbox" checked="\${this._plain}" on-change="\${(e) => { this._plain = e.target.checked; }}">
+    \${memoEach(this.state.items, it => html\`<p><input id="f2" type="checkbox" checked="\${!!this.state.sel[it.id]}"
+        on-change="\${(e) => { this.state.sel = { ...this.state.sel, [it.id]: e.target.checked }; }}"></p>\`, it => it.id)}
+    <input id="e1" type="checkbox" checked="\${this.state.e1}" on-change="\${(e) => { this.save(e.target.checked); }}">
+    <input id="e3" type="checkbox" checked="\${this.state.e3}" on-change="\${(e) => { const v = e.target.checked; setTimeout(() => { this.state.e3 = v; }, 120); }}">
+    <div on-click="noop"><input id="h1" type="checkbox" checked="\${this.state.h1}"></div>
+    <input id="r1" type="checkbox" checked="\${this.state.r1}" on-change="\${() => {}}">
+    <input id="r1c" type="checkbox" checked="\${this.state.r1c}" on-click="\${() => {}}">
+    <input id="ra" type="radio" name="rg" value="a" checked="\${this.state.rr === 'a'}" on-change="\${() => {}}">
+    <input id="rb" type="radio" name="rg" value="b" checked="\${this.state.rr === 'b'}" on-change="\${() => {}}">
+    <cl-checkbox id="r4" label="owned, refused" checked="\${this.state.r4}" on-change="\${() => {}}"></cl-checkbox>
+    <input id="r5" type="checkbox" checked="\${this.state.r5}" on-change="\${() => { this.dispatchEvent(new CustomEvent('note')); }}">
+    <input id="r3" type="checkbox" checked="\${this.state.r3}" on-change="saveNo">
+    \${when(this.state.selIdx.size > 0, () => html\`<span id="cnt">\${this.state.selIdx.size} selected</span>\`)}
+    <div id="queue">\${memoEach(rows, ({ index }) => { const isSelected = this.state.selIdx.has(index); return html\`
+      <div class="qi" on-click="noop"><input type="checkbox" class="sc" checked="\${isSelected}" on-click="\${(e) => this.toggleSelection(index, e)}"></div>\`; },
+      ({ index }) => \`\${index}-\${this.state.selIdx.has(index) ? 's' : 'u'}\`, { trustKey: true })}</div>\`; }
+}
+class Wrap extends Component {
+  static props = { checked: undefined };
+  chg(e) { this.dispatchEvent(new CustomEvent('toggled', { detail: e.target.checked, bubbles: true })); }
+  template() { return html\`<input class="w" type="checkbox" checked="\${this.props.checked}" on-change="chg">\`; }
+}
+defineComponent('t-wrap', Wrap);
+defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
+
+// B7's recipes, one sibling per known row (R4 has none: plan B7 "Not covered").
+// STRIP is true under --strip-recipes: each recipe loses its preventDefault / revert line.
+PAGES.recipe = `
+import { defineComponent, html, Component } from '/lib/framework.js';
+const STRIP = window.__strip === true;
+const pd = (e) => { if (!STRIP) e.preventDefault(); };
+class T extends Component {
+  state = { r1: true, rr: 'a', r5: true, def: false, rev: true, pv: 'a', tick: 0 };
+  async deferred(e) { pd(e); const next = !this.state.def; await new Promise(r => setTimeout(r, 120)); this.state.def = next; }
+  async revert(e) { const prev = this.state.rev; this.state.rev = e.target.checked;
+    await new Promise(r => setTimeout(r, 120)); if (!STRIP) this.state.rev = prev; }
+  pick(e) { if (e.target.value === '__new') { if (!STRIP) e.target.value = this.state.pv; return; } this.state.pv = e.target.value; }
+  template() { return html\`
+    <input id="r1" type="checkbox" checked="\${this.state.r1}" on-click="\${pd}">
+    <input id="ra" type="radio" name="rg" value="a" checked="\${this.state.rr === 'a'}" on-click="\${pd}">
+    <input id="rb" type="radio" name="rg" value="b" checked="\${this.state.rr === 'b'}" on-click="\${pd}">
+    <input id="r5" type="checkbox" checked="\${this.state.r5}" on-click="\${(e) => { pd(e); this.dispatchEvent(new CustomEvent('note')); }}">
+    <input id="def" type="checkbox" checked="\${this.state.def}" on-click="deferred">
+    <input id="rev" type="checkbox" checked="\${this.state.rev}" on-change="revert">
+    <select id="pv" value="\${this.state.pv}" on-change="pick"><option value="a">a</option><option value="b">b</option><option value="__new">New</option></select>
+    <button id="tick" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>\`; }
+}
+defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
+
+// refuse-probe.mjs: recipe (1) as it already works on 1.2.
+PAGES.refuse = `
+import { defineComponent, Component, html } from '/lib/framework.js';
+const STRIP = window.__strip === true;
+class T extends Component {
+  constructor(p){ super(p); this.state = { a: true, b: false, x: true, tick: 0, allowB: false }; }
+  template(){ return html\`
+   <div on-click="\${() => {}}"><input type="checkbox" id="a" checked="\${this.state.a}" on-click="\${e => { if (!STRIP) e.preventDefault(); }}"></div>
+   <input type="checkbox" id="b" checked="\${this.state.b}" on-click="\${e => { if (!this.state.allowB) { if (!STRIP) e.preventDefault(); } else this.state.b = e.target.checked; }}">
+   <input type="checkbox" id="x" x-model="x" on-click="\${e => { if (!STRIP) e.preventDefault(); }}">
+   <button id="t" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>\`; }
+}
+defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
+
+// spike/weak-control:spike/weak-control/probe.html (15 behaviours), one component.
+PAGES.probe = `
+import { defineComponent, html, Component, each } from '/lib/framework.js';
+class Reject extends Component {
+  state = { sel: true };
+  onClick() {}
+  template() { return html\`<input id="reject" type="checkbox" checked="\${this.state.sel}" on-click="onClick">\`; }
+}
+defineComponent('p-reject', Reject);
+class Deb extends Component {
+  state = { q: '', tick: 0 };
+  constructor(p) { super(p); this._t = setInterval(() => this.state.tick++, 15); }
+  unmounted() { clearInterval(this._t); }
+  onInput(e) { const v = e.target.value; clearTimeout(this._d); this._d = setTimeout(() => { this.state.q = v; }, 200); }
+  template() { return html\`<input id="deb" value="\${this.state.q}" on-input="onInput"><span>\${this.state.tick}</span>\`; }
+}
+defineComponent('p-deb', Deb);
+class Sel extends Component {
+  state = { v: 'c', m: 'c', opts: ['a', 'b', 'c'] };
+  template() { return html\`
+    <select id="sel-plain" value="\${this.state.v}"><option value="a">a</option><option value="b">b</option><option value="c">c</option></select>
+    <select id="sel-model" x-model="m">\${each(this.state.opts, o => html\`<option value="\${o}">\${o}</option>\`)}</select>\`; }
+}
+defineComponent('p-sel', Sel);
+class Async extends Component {
+  state = { ok: false, no: false };
+  async onOk(e) { const v = e.target.checked; await new Promise(r => setTimeout(r, 120)); this.state.ok = v; }
+  async onNo(e) { await new Promise(r => setTimeout(r, 120)); }
+  template() { return html\`
+    <input id="async-ok" type="checkbox" checked="\${this.state.ok}" on-change="onOk">
+    <input id="async-no" type="checkbox" checked="\${this.state.no}" on-change="onNo">\`; }
+}
+defineComponent('p-async', Async);
+class Radio extends Component {
+  state = { r: 'a' };
+  onChange() {}
+  template() { return html\`
+    <input id="ra" type="radio" name="g" value="a" checked="\${this.state.r === 'a'}" on-change="onChange">
+    <input id="rb" type="radio" name="g" value="b" checked="\${this.state.r === 'b'}" on-change="onChange">\`; }
+}
+defineComponent('p-radio', Radio);
+class Pseudo extends Component {
+  state = { v: 'a', opened: 0 };
+  onChange(e) { if (e.target.value === '__new') { this.state.opened++; return; } this.state.v = e.target.value; }
+  template() { return html\`<select id="pseudo" value="\${this.state.v}" on-change="onChange">
+    <option value="a">a</option><option value="b">b</option><option value="__new">New</option></select>\`; }
+}
+defineComponent('p-pseudo', Pseudo);
+class Filt extends Component {
+  state = { d: '', u: '' };
+  digits(next, prev) { return /^\\d*$/.test(next) ? next : prev; }
+  upper(next) { return next.toUpperCase(); }
+  template() { return html\`
+    <input id="f-digits" x-model="d" model-filter="digits">
+    <input id="f-upper" x-model="u" model-filter="upper">\`; }
+}
+defineComponent('p-filt', Filt);
+document.body.append(...['p-reject', 'p-deb', 'p-sel', 'p-async', 'p-radio', 'p-pseudo', 'p-filt'].map(t => document.createElement(t)));
+window.ready = true;`;
+
+// fable-groundwork.md appendix script.
+PAGES.fable = `
+import { defineComponent, html, Component, memoEach, each } from '/lib/framework.js';
+import '/ui/form/checkbox.js';
+class T extends Component {
+  state = { a1: false, a2: false, a3: false, form: false, s: 'a', b1: false, tick: 0, draft: { name: '' }, n: 10,
+            pv: 'zz', e3: false, items: [{ id: 1 }], sel: {}, a5: false, r: 'a', kb: false, e1: false, dv: 'c', opts: [], xm: 'bound', w: false, xo: { name: 'bound' },
+            rows: [{ id: 1, t: '' }, { id: 2, t: '' }, { id: 3, t: '' }] };
+  mounted() { setTimeout(() => { this.state.opts = ['a', 'b', 'c', '__new']; }, 50); }
+  async save(v) { await new Promise(r => setTimeout(r, 120)); this.state.e1 = v; }
+  _plain = false;
+  noop() {}
+  template() { return html\`
+    <div on-click="noop"><input id="a1" type="checkbox" checked="\${this.state.a1}" on-change="\${(e) => { this.state.a1 = e.target.checked; }}">
+      <input id="a2" type="checkbox" x-model="a2"></div>
+    <input id="a3" type="checkbox" checked="\${this.state.a3}" on-click="noop" on-change="\${(e) => { this.state.a3 = e.target.checked; }}">
+    <form on-input="noop"><input id="a4" type="checkbox" x-model="form">
+      <select id="g1" value="\${this.state.s}" on-change="\${(e) => { this.state.s = e.target.value; }}"><option value="a">a</option><option value="b">b</option></select></form>
+    <cl-checkbox id="a7" label="unbound"></cl-checkbox>
+    <div on-click="noop"><cl-checkbox id="a5" x-model="a5" label="in row"></cl-checkbox>
+      <input id="ra" type="radio" name="g" value="a" x-model="r"><input id="rb" type="radio" name="g" value="b" x-model="r">
+      <input id="kb" type="checkbox" x-model="kb"></div>
+    <t-wrap id="o1"></t-wrap>
+    <t-wrap id="w1" checked="\${this.state.w}" on-toggled="\${(e) => { this.state.w = e.detail; }}"></t-wrap>
+    <input id="e1" type="checkbox" checked="\${this.state.e1}" on-change="\${(e) => { this.save(e.target.checked); }}">
+    <select id="d1" value="\${this.state.dv}" on-change="\${(e) => { if (e.target.value !== '__new') this.state.dv = e.target.value; }}">\${each(this.state.opts, o => html\`<option value="\${o}">\${o}</option>\`)}</select>
+    <input id="xm" x-model="xm">
+    <input id="xo" x-model="xo.name"><button id="xoeq" on-click="\${() => { this.state.xo = { name: 'bound' }; }}">eq</button>
+    <div>\${each(this.state.rows, r => html\`<p><input class="k" value="\${r.t}"></p>\`, r => r.id)}</div>
+    <button id="rev" on-click="\${() => { this.state.rows = [...this.state.rows].reverse(); }}">rev</button>
+    <input id="b1" type="checkbox" checked="\${this.state.b1}" on-click="\${(e) => { e.preventDefault(); this.state.b1 = !this.state.b1; }}">
+    <button id="tick" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>
+    <input id="c1" value="\${this.state.draft.name}"><button id="reset" on-click="\${() => { this.state.draft = { name: '' }; }}">reset</button>
+    <input id="c3" value="\${this.state.n}" on-input="\${(e) => { this.state.n = Math.min(10, Number(e.target.value) || 0); }}">
+    <select id="d3" value="\${this.state.pv}" on-change="\${(e) => { if (e.target.value !== 'b') this.state.pv = e.target.value; }}"><option value="a">a</option><option value="b">b</option></select>
+    <input id="e3" type="checkbox" checked="\${this.state.e3}" on-change="\${(e) => { const v = e.target.checked; setTimeout(() => { this.state.e3 = v; }, 120); }}">
+    <input id="f1" type="checkbox" checked="\${this._plain}" on-change="\${(e) => { this._plain = e.target.checked; }}">
+    \${memoEach(this.state.items, it => html\`<p><input id="f2" type="checkbox" checked="\${!!this.state.sel[it.id]}"
+        on-change="\${(e) => { this.state.sel = { ...this.state.sel, [it.id]: e.target.checked }; }}"></p>\`, it => it.id)}\`; }
+}
+class Wrap extends Component {
+  static props = { checked: undefined };
+  chg(e) { this.dispatchEvent(new CustomEvent('toggled', { detail: e.target.checked, bubbles: true })); }
+  template() { return html\`<input class="w" type="checkbox" checked="\${this.props.checked}" on-change="chg">\`; }
+}
+defineComponent('t-wrap', Wrap);
+defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
+
+// fable-o2o6-probe.mjs (P1-P15). P12 here is the real model-filter, not Fable's emulation.
+PAGES.o2o6 = `
+window.warns = []; const w = console.warn; console.warn = (...a) => { window.warns.push(a.join(' ')); w(...a); };
+import { defineComponent, html, Component } from '/lib/framework.js';
+import '/ui/form/input-text.js';
+import '/ui/selection/chips.js';
+class T extends Component {
+  state = { tick: 0, flat: '', draft: { name: '' }, xdraft: { name: '' }, n: 10, n2: 10, fn: '10', ft: 'abc',
+            b1: false, b2: false, b3: true, chips: [], cname: '', cvv: '', cvvf: '', capt: '', aemu: '', n3: 10, lit: '', ime: '' };
+  upper(next) { return next.toUpperCase(); }
+  clamp(next, prev) { return String(Math.min(10, Number(next) || 0)); }
+  trunc(next, prev) { return next.slice(0, 3); }
+  digits(next, prev) { return /^\\d*$/.test(next) ? next : prev; }
+  template() { return html\`
+    <button id="tick" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>
+    <input id="c1f" value="\${this.state.flat}"><button id="resetf" on-click="\${() => { this.state.flat = ''; }}">r</button>
+    <input id="c1" value="\${this.state.draft.name}"><button id="reset" on-click="\${() => { this.state.draft = { name: '' }; }}">r</button>
+    <input id="c1x" x-model="xdraft.name"><button id="resetx" on-click="\${() => { this.state.xdraft = { name: '' }; }}">r</button>
+    <input id="c3" value="\${this.state.n}" on-input="\${(e) => { this.state.n = Math.min(10, Number(e.target.value) || 0); }}">
+    <input id="c3w" value="\${this.state.n2}" on-input="\${(e) => { this.state.n2 = Math.min(10, Number(e.target.value) || 0); e.target.value = this.state.n2; }}">
+    <input id="c3f" x-model="fn" model-filter="clamp">
+    <input id="c3mf" x-model="ft" model-filter="trunc">
+    <input id="b1" type="checkbox" checked="\${this.state.b1}" on-click="\${(e) => { e.preventDefault(); this.state.b1 = !this.state.b1; }}">
+    <input id="b2" type="checkbox" checked="\${this.state.b2}" on-change="\${() => { this.state.b2 = !this.state.b2; }}">
+    <input id="b3" type="checkbox" checked="\${this.state.b3}" on-change="\${(e) => { if (!e.target.checked) { e.target.checked = this.state.b3; return; } this.state.b3 = e.target.checked; }}">
+    <cl-input-text id="comp" x-model="cname" model-filter="\${this.digits}"></cl-input-text>
+    <cl-input-text id="cvv" value="\${this.state.cvv}" on-input="\${e => { this.state.cvv = (e.detail?.value || '').replace(/\\D/g, ''); }}"></cl-input-text>
+    <cl-input-text id="cvvf" value="\${this.state.cvvf}" model-filter="\${this.digits}" on-input="\${e => { this.state.cvvf = e.detail?.value || ''; }}"></cl-input-text>
+    <cl-input-text id="capt" x-model="capt" model-filter="\${this.digits}"></cl-input-text>
+    <cl-input-text id="aemu" value="\${this.state.aemu}" on-change="\${(e, v) => { const out = String(v).replace(/\\D/g, ''); this.state.aemu = out; const i = e.currentTarget.querySelector('input'); if (i.value !== out) i.value = out; }}"></cl-input-text>
+    <cl-chips id="chips" x-model="chips"></cl-chips>
+    <input id="c3vf" value="\${this.state.n3}" model-filter="clamp" on-input="\${(e) => { this.state.n3 = Number(e.target.value); }}">
+    <cl-input-text id="lit" x-model="lit" model-filter="digits"></cl-input-text>
+    <input id="numf" type="number" model-filter="digits">
+    <t-nofilter id="nof" model-filter="digits"></t-nofilter>
+    <input id="ime" x-model="ime" model-filter="digits">
+    <input id="bare" model-filter="upper">\`; }
+}
+class NoFilter extends Component { template() { return html\`<input class="nf">\`; } }
+defineComponent('t-nofilter', NoFilter);
+defineComponent('t-all', T); document.body.append(document.createElement('t-all'));
+requestAnimationFrame(() => { window.initWarns = window.warns.slice(); window.ready = true; });`;
+
+// f5-probe.mjs: same-task set-then-reset.
+PAGES.f5 = `
+import { defineComponent, Component, html } from '/lib/framework.js';
+class T extends Component {
+  constructor(p){ super(p); this.state = { x: '', tags: [], y: '' }; }
+  add(e){ if (e.key !== 'Enter') return; this.state.x = e.target.value; this.state.tags = [...this.state.tags, this.state.x]; this.state.x = ''; }
+  addY(e){ if (e.key !== 'Enter') return; this.state.tags = [...this.state.tags, this.state.y]; this.state.y = ''; }
+  template(){ return html\`<input id="a" value="\${this.state.x}" on-keydown="add">
+   <input id="b" value="\${this.state.y}" on-input="\${e => this.state.y = e.target.value}" on-keydown="addY">
+   <p>\${this.state.tags.join(',')}</p>\`; }
+}
+defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
+
+// f32-probe.mjs: radio with a dynamic value under x-model; cl-input-number number mode.
+PAGES.f32 = `
+import { defineComponent, Component, html, each } from '/lib/framework.js';
+import '/ui/form/input-number.js';
+class A extends Component {
+  constructor(p){ super(p); this.state = { n: 50, top: 100, top2: 100, pick: 'b', opts: ['a','b','c'] }; }
+  template(){ return html\`
+    <cl-input-number id="num" x-model="n" min="10" max="100"></cl-input-number>
+    <cl-input-number id="top" x-model="top" min="10" max="100"></cl-input-number>
+    <cl-input-number id="top2" x-model="top2" min="10" max="100"></cl-input-number>
+    \${each(this.state.opts, o => html\`<label><input type="radio" name="g" id="r-\${o}" value="\${o}" x-model="pick">\${o}</label>\`)}
+    <input type="radio" name="h" id="s-a" value="a" x-model="pick"><input type="radio" name="h" id="s-b" value="b" x-model="pick">
+    <button id="tick">t</button>\`; }
+}
+defineComponent('t-all', A); document.body.append(document.createElement('t-all')); window.ready = true;`;
+
+// B6: cl-* form bugs on main.
+PAGES.cl = `
+import { defineComponent, Component, html } from '/lib/framework.js';
+import '/ui/form/checkbox.js'; import '/ui/form/input-mask.js';
+class T extends Component {
+  state = { nb: null, ph: '', tick: 0 };
+  template() { return html\`
+    <cl-checkbox id="nb" x-model="nb" binary="\${false}" checkbox-value="yes" label="non-binary"></cl-checkbox>
+    <cl-input-mask id="ph" x-model="ph" mask="(999) 999-9999"></cl-input-mask>
+    <button id="tick" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>\`; }
+}
+defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
+
+// slider-probe.mjs: cl-slider and a raw range, both clamped by the parent at 50.
+PAGES.slider = `
+import { defineComponent, Component, html } from '/lib/framework.js'; import '/ui/form/slider.js';
+class T extends Component {
+  constructor(p){ super(p); this.state = { n: 50, r: 50, tick: 0 }; }
+  template(){ return html\`<cl-slider id="cs" min="0" max="100" value="\${this.state.n}" on-change="\${e => { this.state.n = Math.min(50, e.detail.value); }}"></cl-slider>
+   <input id="rr" type="range" min="0" max="100" value="\${this.state.r}" on-input="\${e => { this.state.r = Math.min(50, Number(e.target.value)); }}">
+   <button id="t" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>\`; }
+}
+defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
+
+// ---------------------------------------------------------------------------
+// Rows. run(h) returns `got`; the row passes when got equals want.
+
+const ROWS = [];
+const row = (page, id, kind, want, run, note) => ROWS.push({ page, id, kind, want, run, note });
+
+// --- o1 (measure-o1.md) -------------------------------------------------------
+row('o1', 'A1', 'regress', [true, true], async h => { await h.click('#a1'); await wait(40); return [await h.chk('#a1'), await h.st('a1')]; },
+    '<div on-click> > checkbox checked + on-change (Fg A1; the injected spike reconcile must fail this)');
+row('o1', 'A2', 'regress', [true, true], async h => { await h.click('#a2'); await wait(40); return [await h.chk('#a2'), await h.st('a2')]; }, '<div on-click> > x-model checkbox');
+row('o1', 'A3', 'regress', [true, true], async h => { await h.click('#a3'); await wait(40); return [await h.chk('#a3'), await h.st('a3')]; }, 'own non-writing on-click + on-change');
+row('o1', 'A5', 'regress', [true, true], async h => { await h.click('#a5 label'); await wait(60); return [await h.chk('#a5 input'), await h.st('a5')]; }, '<div on-click> > <cl-checkbox x-model>');
+row('o1', 'A7', 'regress', true, async h => { await h.click('#a7 label'); await wait(60); return h.chk('#a7 input'); }, 'bare <cl-checkbox label>');
+row('o1', 'A7h', 'regress', [true, true], async h => { await h.click('#a7h label'); await wait(60); return [await h.chk('#a7h input'), await h.st('seen')]; }, '<cl-checkbox on-change>, nothing bound');
+row('o1', 'A7r', 'regress', true, async h => { await h.click('#a7r label'); await wait(60); return h.chk('#a7r input'); }, 'bare cl-checkbox inside <div on-click>');
+row('o1', 'O1', 'regress', true, async h => { await h.click('#o1 .w'); await wait(40); return h.chk('#o1 .w'); }, 'own wrapper, checked not passed');
+row('o1', 'W1', 'regress', [true, true, [true]], async h => {
+    await h.spyChecked('#w1 .w'); await h.click('#w1 .w'); await wait(60);
+    return [await h.chk('#w1 .w'), await h.st('w'), await h.p.evaluate(() => window.writes)];
+}, 'wrapper answered by parent, + the inner .checked write count (B1 must not port the spike equality guard)');
+row('o1', 'F1', 'regress', [true, true], async h => { await h.click('#f1'); await wait(40); return [await h.chk('#f1'), await h.p.evaluate(() => document.querySelector('t-all')._plain)]; }, 'checked bound to a plain field');
+row('o1', 'F2', 'regress', [true, true], async h => { await h.click('#f2'); await wait(40); return [await h.chk('#f2'), await h.p.evaluate(() => !!document.querySelector('t-all').state.sel[1])]; }, 'memoEach row, key omits selection');
+row('o1', 'E1', 'regress', [true, true], async h => { await h.click('#e1'); await wait(30); const mid = await h.chk('#e1'); await wait(250); return [mid, await h.chk('#e1')]; }, 'async save, promise not returned');
+row('o1', 'E3', 'regress', [true, true], async h => { await h.click('#e3'); await wait(30); const mid = await h.chk('#e3'); await wait(250); return [mid, await h.chk('#e3')]; }, 'write deferred by setTimeout');
+row('o1', 'H1', 'regress', [true, false], async h => { await h.click('#h1'); await wait(40); return [await h.chk('#h1'), await h.st('h1')]; }, 'bound, no handler, in a handled row: main leaves [true,false]');
+row('o1', 'R1', 'known', 'dom==state', async h => { await h.click('#r1'); await wait(40); return h.domEqState('#r1', 'r1'); }, 'on-change refuses: sibling recipe:R1');
+row('o1', 'R1c', 'known', 'dom==state', async h => { await h.click('#r1c'); await wait(40); return h.domEqState('#r1c', 'r1c'); }, 'on-click refuses, no preventDefault: sibling recipe:R1');
+row('o1', 'R2', 'known', [true, false, 'a'], async h => { await h.click('#rb'); await wait(40); return [await h.chk('#ra'), await h.chk('#rb'), await h.st('rr')]; }, 'radio on-change refuses: sibling recipe:R2');
+row('o1', 'R3', 'known', 'dom==state', async h => { await h.click('#r3'); await wait(280); return h.domEqState('#r3', 'r3'); }, 'async on-change refuses after 120 ms: siblings recipe:B7-2/B7-3');
+row('o1', 'R4', 'known', 'dom==state', async h => { await h.click('#r4 label'); await wait(60); return h.domEqState('#r4 input', 'r4'); }, 'parent refuses <cl-checkbox>: no recipe (B7 "Not covered", release-noted)');
+row('o1', 'R5', 'known', 'dom==state', async h => { await h.click('#r5'); await wait(40); return h.domEqState('#r5', 'r5'); }, 'R1 + unrelated host dispatch: sibling recipe:R5');
+row('o1', 'S1', 'regress', [[false, true, true, true, true, false], [1, 2, 3, 4]], async h => {
+    await h.click(sc(1)); await h.p.keyboard.down('Shift'); await h.click(sc(4)); await h.p.keyboard.up('Shift'); await wait(60); return h.queue();
+}, 'mrepo queue: click row 1, shift-click row 4');
+row('o1', 'S2', 'regress', [[false, true, true, true, true, false], [1, 2, 3, 4]], async h => {
+    await h.p.keyboard.down('Shift'); await h.click(sc(2)); await h.p.keyboard.up('Shift'); await wait(60); return h.queue();
+}, 'then shift-click row 2, already in range (the original trigger)');
+function sc(n) { return `#queue .qi:nth-child(${n + 1}) .sc`; }
+
+// --- recipe (B7) ----------------------------------------------------------------
+row('recipe', 'R1', 'recipe', [true, true], async h => { await h.click('#r1'); await wait(40); return [await h.chk('#r1'), await h.st('r1')]; }, '(1) refuse = preventDefault in on-click');
+row('recipe', 'R2', 'recipe', [true, false, 'a'], async h => { await h.click('#rb'); await wait(40); return [await h.chk('#ra'), await h.chk('#rb'), await h.st('rr')]; }, '(1) on a radio');
+row('recipe', 'R5', 'recipe', [true, true], async h => { await h.click('#r5'); await wait(40); return [await h.chk('#r5'), await h.st('r5')]; }, '(1) with an unrelated host dispatch');
+row('recipe', 'B7-2', 'recipe', [false, false, true, true], async h => {
+    await h.click('#def'); await wait(30); const mid = [await h.chk('#def'), await h.st('def')]; await wait(250); return [...mid, await h.chk('#def'), await h.st('def')];
+}, '(2) deferred accept: preventDefault, await, write state [dom,state mid; dom,state end]');
+row('recipe', 'B7-3', 'recipe', [false, false, true, true], async h => {
+    await h.click('#rev'); await wait(30); const mid = [await h.chk('#rev'), await h.st('rev')]; await wait(250); return [...mid, await h.chk('#rev'), await h.st('rev')];
+}, '(3) accept, then revert state when the await refuses [dom,state mid; dom,state end]');
+row('recipe', 'B7-4', 'recipe', ['a', 'a'], async h => { await h.p.select('#pv', '__new'); await wait(60); return [await h.val('#pv'), await h.st('pv')]; },
+    '(4) select pseudo-option: write e.target.value back in the handler');
+
+// --- refuse (refuse-probe.mjs) --------------------------------------------------
+row('refuse', 'RF1', 'recipe', { dom: [true, false, true], st: [true, false, true] }, async h => {
+    await h.click('#a'); await h.click('#b'); await h.click('#x'); await wait(60); return h.p.evaluate(() => window.snap());
+}, '(1) under an ancestor on-click, conditional, and on x-model: refusing clicks');
+row('refuse', 'RF2', 'recipe', { dom: [true, false, true], st: [true, false, true] }, async h => { await h.click('#t'); await wait(60); return h.p.evaluate(() => window.snap()); }, 'then an unrelated re-render');
+row('refuse', 'RF3', 'regress', [true, true], async h => {
+    await h.p.evaluate(() => { document.querySelector('t-all').state.allowB = true; }); await wait(30); await h.click('#b'); await wait(60);
+    const s = await h.p.evaluate(() => window.snap()); return [s.dom[1], s.st[1]];
+}, 'the conditional recipe accepts when allowed [dom,state of b]');
+
+// --- probe (spike probe.html) ---------------------------------------------------
+row('probe', 'reject', 'known', true, async h => { await h.click('#reject'); await wait(60); return h.chk('#reject'); }, 'R1c shape: sibling recipe:R1');
+row('probe', 'race-mid', 'fix:B1', 'hello world', async h => {
+    await h.click('#deb'); await h.p.keyboard.type('hello world', { delay: 30 }); const mid = await h.val('#deb'); h.mem.raceAfter = (await wait(400), await h.val('#deb')); return mid;
+}, 'typing race: debounced write, template re-renders every 15 ms (REL check)');
+row('probe', 'race-end', 'fix:B1', 'hello world', async h => h.mem.raceAfter, 'typing race: after the debounce');
+row('probe', 'sel-plain', 'fix:B3', 'c', async h => h.val('#sel-plain'), 'select value= starts on its bound option');
+row('probe', 'sel-model', 'fix:B3', 'c', async h => h.val('#sel-model'), 'select x-model + each() starts on its bound option (REL check)');
+row('probe', 'async-ok', 'regress', ['steady', true], async h => {
+    await h.p.evaluate(() => { window.samples = []; const el = document.getElementById('async-ok'); window._iv = setInterval(() => window.samples.push(el.checked), 10); });
+    await h.click('#async-ok'); await wait(250);
+    const s = await h.p.evaluate(() => { clearInterval(window._iv); return window.samples; });
+    return [s.includes(false) && s.indexOf(false) > 0 ? 'flickered' : 'steady', await h.chk('#async-ok')];
+}, 'async toggle commits after an await, never flips back');
+row('probe', 'async-no-mid', 'regress', true, async h => { await h.click('#async-no'); await wait(30); const d = await h.chk('#async-no'); await wait(200); return d; }, 'async refused: shows the choice during the await');
+row('probe', 'async-no-end', 'known', false, async h => h.chk('#async-no'), 'async refused: reverts after the await - R3 shape: sibling recipe:B7-3');
+row('probe', 'radio', 'known', [true, false], async h => { await h.click('#rb'); await wait(60); return [await h.chk('#ra'), await h.chk('#rb')]; }, 'R2 shape: sibling recipe:R2');
+row('probe', 'pseudo', 'known', 'a', async h => { await h.p.select('#pseudo', '__new'); await wait(60); return h.val('#pseudo'); }, 'select pseudo-option, no write-back: sibling recipe:B7-4');
+row('probe', 'filt-d1', 'fix:B4', '123', async h => { await h.click('#f-digits'); await h.p.keyboard.type('12a3', { delay: 20 }); await wait(30); return h.val('#f-digits'); }, 'model-filter digits rejects a letter');
+row('probe', 'filt-d2', 'fix:B4', ['1923', 2], async h => {
+    await h.p.keyboard.press('ArrowLeft'); await h.p.keyboard.press('ArrowLeft'); await h.p.keyboard.type('x9'); await wait(30);
+    return h.p.$eval('#f-digits', i => [i.value, i.selectionStart]);
+}, 'model-filter: mid-string reject, caret kept');
+row('probe', 'filt-u', 'fix:B4', ['ABXC', 3], async h => {
+    await h.click('#f-upper'); await h.p.keyboard.type('abc'); await h.p.keyboard.press('ArrowLeft'); await h.p.keyboard.type('x'); await wait(30);
+    return h.p.$eval('#f-upper', i => [i.value, i.selectionStart]);
+}, 'model-filter transforms, caret kept');
+row('probe', 'filt-st', 'fix:B4', ['1923', 'ABXC'], async h => h.p.evaluate(() => { const c = document.querySelector('p-filt'); return [c.state.d, c.state.u]; }), 'model-filter: state holds the filtered text');
+
+// --- fable (fable-groundwork.md appendix) ----------------------------------------
+const fr = (id, kind, want, run, note) => row('fable', id, kind, want, run, note);
+fr('A1', 'regress', [true, true], async h => { await h.click('#a1'); await wait(40); return [await h.chk('#a1'), await h.st('a1')]; }, 'on-change checkbox under an ancestor on-click');
+fr('A2', 'regress', [true, true], async h => { await h.click('#a2'); await wait(40); return [await h.chk('#a2'), await h.st('a2')]; }, 'x-model checkbox under an ancestor on-click');
+fr('A3', 'regress', [true, true], async h => { await h.click('#a3'); await wait(40); return [await h.chk('#a3'), await h.st('a3')]; }, 'own non-writing on-click + on-change');
+fr('A4', 'regress', [true, true], async h => { await h.click('#a4'); await wait(40); return [await h.chk('#a4'), await h.st('form')]; }, 'x-model checkbox inside <form on-input>');
+fr('G1', 'regress', ['b', 'b'], async h => { await h.p.focus('#g1'); await h.p.keyboard.press('ArrowDown'); await wait(40); return [await h.val('#g1'), await h.st('s')]; }, 'on-change select inside <form on-input>, keyboard');
+fr('A7', 'regress', true, async h => { await h.click('#a7 label'); await wait(60); return h.chk('#a7 input'); }, '<cl-checkbox> with nothing bound');
+fr('B1', 'regress', [true, true], async h => { await h.click('#b1'); await wait(40); await h.click('#tick'); await wait(60); return [await h.chk('#b1'), await h.st('b1')]; }, 'preventDefault + state write, then an unrelated re-render');
+fr('C1', 'fix:B1', 'draft', async h => { await h.click('#c1'); await h.p.keyboard.type('draft'); await h.click('#reset'); await wait(60); return h.val('#c1'); },
+   'NAMED CHANGE (P2): no-handler field, reset replaces the object with an equal value; main "" - release-noted');
+fr('C3', 'fix:B1', ['105', 10], async h => { await h.click('#c3', { clickCount: 3 }); await h.p.keyboard.type('105'); await h.click('#tick'); await wait(60); return [await h.val('#c3'), await h.st('n')]; },
+   'NAMED CHANGE (P4): value= + on-input clamp to the same value, then a re-render; main ["10",10] - release-noted');
+fr('D3', 'known', ['zz', 'zz'], async h => { await h.p.select('#d3', 'b'); await wait(60); return [await h.val('#d3'), await h.st('pv')]; }, 'select bound to a value with no option; handler rejects (broken on both): recipe:B7-4');
+fr('E3', 'regress', [true, true], async h => { await h.click('#e3'); await wait(30); const mid = await h.chk('#e3'); await wait(250); return [mid, await h.chk('#e3')]; }, 'write deferred by setTimeout');
+fr('F1', 'regress', [true, true], async h => { await h.click('#f1'); await wait(40); return [await h.chk('#f1'), await h.p.evaluate(() => document.querySelector('t-all')._plain)]; }, 'checked bound to a plain field');
+fr('F2', 'regress', [true, true], async h => { await h.click('#f2'); await wait(40); return [await h.chk('#f2'), await h.p.evaluate(() => !!document.querySelector('t-all').state.sel[1])]; }, 'memoEach row, key omits selection');
+fr('A5', 'regress', [true, true], async h => { await h.click('#a5 label'); await wait(60); return [await h.chk('#a5 input'), await h.st('a5')]; }, '<cl-checkbox x-model> under an ancestor on-click');
+fr('G2', 'regress', [false, true, 'b'], async h => { await h.click('#rb'); await wait(40); return [await h.chk('#ra'), await h.chk('#rb'), await h.st('r')]; }, 'x-model radios under an ancestor on-click');
+fr('G5', 'regress', [true, true], async h => { await h.p.focus('#kb'); await h.p.keyboard.press('Space'); await wait(40); return [await h.chk('#kb'), await h.st('kb')]; }, 'x-model checkbox under an ancestor on-click, Space key');
+fr('G4', 'regress', [false, false], async h => { await h.p.evaluate(() => { document.getElementById('a2').click(); }); await wait(40); return [await h.chk('#a2'), await h.st('a2')]; }, 'A2 again via el.click() from script (on purpose)');
+fr('O1', 'regress', true, async h => { await h.click('#o1 .w'); await wait(40); return h.chk('#o1 .w'); }, 'own wrapper, checked prop not passed');
+fr('W1', 'regress', [true, true, [true]], async h => {
+    await h.spyChecked('#w1 .w'); await h.click('#w1 .w'); await wait(60); return [await h.chk('#w1 .w'), await h.st('w'), await h.p.evaluate(() => window.writes)];
+}, 'wrapper answered by its parent + inner .checked write count');
+fr('E1', 'regress', [true, true], async h => { await h.click('#e1'); await wait(30); const mid = await h.chk('#e1'); await wait(250); return [mid, await h.chk('#e1')]; }, 'async save, promise not returned');
+fr('D1', 'regress', ['c', 'c'], async h => { const a = await h.val('#d1'); await h.click('#tick'); await wait(60); return [a, await h.val('#d1')]; }, 'select bound "c", each() options arrive at 50 ms (Fg D1)');
+fr('D2', 'known', ['c', 'c'], async h => { await h.p.evaluate(() => { document.querySelector('t-all').state.dv = 'c'; }); await h.p.select('#d1', '__new'); await wait(60); return [await h.val('#d1'), await h.st('dv')]; }, 'pseudo-option the handler rejects (broken on both): recipe:B7-4');
+fr('X1', 'regress', 'typed-no-event', async h => { await h.p.evaluate(() => { document.getElementById('xm').value = 'typed-no-event'; }); await h.click('#tick'); await wait(60); return h.val('#xm'); }, 'x-model field changed with no event, then a re-render');
+fr('X2', 'regress', 'bound', async h => { await h.p.evaluate(() => { document.getElementById('xo').value = 'typed-no-event'; }); await h.click('#xoeq'); await wait(60); return h.val('#xo'); },
+   'x-model field changed with no event, then its state replaced by an equal object - main rewrites it; rule 1 is raw value= only, x-model unchanged');
+fr('K1', 'fix:B1', ['', '', 'draft'], async h => { await h.click('.k'); await h.p.keyboard.type('draft'); await h.click('#rev'); await wait(60); return h.p.$$eval('.k', a => a.map(i => i.value)); },
+   'NAMED CHANGE (improvement): a typed draft moves with its keyed row; main ["","",""]');
+
+// --- o2o6 (fable-o2o6-probe.mjs) -------------------------------------------------
+const pr = (id, kind, want, run, note) => row('o2o6', id, kind, want, run, note);
+pr('P1', 'fix:B1', ['draft', 'draft'], async h => { await h.typeIn('#c1f', 'draft'); await h.click('#resetf'); await wait(60); const a = await h.val('#c1f'); await h.tick(); return [a, await h.val('#c1f')]; },
+   'NAMED CHANGE: no handler, reset assigns an equal primitive; main ["draft",""] - release-noted (G1 shape)');
+pr('P2', 'fix:B1', 'draft', async h => { await h.typeIn('#c1', 'draft'); await h.click('#reset'); await wait(60); return h.val('#c1'); }, 'NAMED CHANGE: no handler, reset replaces the object; main ""');
+pr('P3', 'regress', ['', ''], async h => { await h.typeIn('#c1x', 'draft'); await h.click('#resetx'); await wait(60); return [await h.val('#c1x'), await h.p.evaluate(() => document.querySelector('t-all').state.xdraft.name)]; }, 'the same as x-model');
+pr('P4', 'fix:B1', ['105', '105', 10], async h => { await h.typeIn('#c3', '105', true); const a = await h.val('#c3'); await h.tick(); return [a, await h.val('#c3'), await h.st('n')]; },
+   'NAMED CHANGE: value= + on-input clamp; main ["105","10",10] - release-noted (G1 shape)');
+pr('P5', 'regress', ['10', '10', 10], async h => { await h.typeIn('#c3w', '105', true); const a = await h.val('#c3w'); await h.tick(); return [a, await h.val('#c3w'), await h.st('n2')]; }, 'P4 with the one-line fix e.target.value = ...');
+pr('P6', 'fix:B4', ['10', '10'], async h => { await h.typeIn('#c3f', '105', true); return [await h.val('#c3f'), await h.st('fn')]; }, 'x-model + model-filter clamp');
+pr('P7', 'fix:B4', ['abc', 'abc'], async h => { await h.typeIn('#c3mf', 'de'); return [await h.val('#c3mf'), await h.st('ft')]; }, 'x-model + model-filter truncate');
+pr('P8', 'regress', [[false, true], [true, true], [true, false]], async h => {
+    await h.click('#b1'); await wait(40); const a = [await h.chk('#b1'), await h.st('b1')]; await h.tick(); const b = [await h.chk('#b1'), await h.st('b1')];
+    await h.click('#b1'); await wait(40); return [a, b, [await h.chk('#b1'), await h.st('b1')]];
+}, 'checkbox preventDefault + state toggle: wrong until a re-render on 1.2, unchanged in 1.3 (rule 1 is off checked)');
+pr('P9', 'regress', [[true, true], [false, false]], async h => {
+    await h.click('#b2'); await wait(40); const a = [await h.chk('#b2'), await h.st('b2')]; await h.click('#b2'); await wait(40); return [a, [await h.chk('#b2'), await h.st('b2')]];
+}, 'on-change toggles state, no preventDefault');
+pr('P9b', 'regress', [[true, true], [true, true]], async h => {
+    await h.click('#b3'); await wait(40); const a = [await h.chk('#b3'), await h.st('b3')]; await h.tick(); return [a, [await h.chk('#b3'), await h.st('b3')]];
+}, 'on-change veto writes e.target.checked back');
+pr('P10', 'fix:B4', ['12', '12', 0], async h => {
+    await h.p.evaluate(() => { window.warns.length = 0; }); await h.typeIn('#comp input', '1a2');
+    return [await h.val('#comp input'), await h.st('cname'), await h.p.evaluate(() => window.warns.length)];
+}, '<cl-input-text x-model model-filter>, type 1a2 [inner, state, warnings]');
+pr('P11', 'known', ['12', '12', '12'], async h => {
+    await h.typeIn('#cvv input', '12a'); const a = [await h.val('#cvv input'), await h.st('cvv')]; await h.tick(); await h.tick(); return [...a, await h.val('#cvv input')];
+}, 'checkout shape without model-filter: a rejection cannot travel through props (fails on both trees); sibling P11mf');
+pr('P11mf', 'fix:B4', ['12', '12', '12'], async h => {
+    await h.typeIn('#cvvf input', '12a'); const a = [await h.val('#cvvf input'), await h.st('cvvf')]; await h.tick(); await h.tick(); return [...a, await h.val('#cvvf input')];
+}, 'checkout shape with model-filter forwarded (B4 adoption at checkout-page.js)');
+pr('P12', 'fix:B4', ['1923', '1923', '1923', 2], async h => {
+    await h.typeIn('#capt input', '1a2b3'); await h.p.keyboard.press('ArrowLeft'); await h.p.keyboard.press('ArrowLeft'); await h.p.keyboard.type('x9'); await wait(40);
+    return [await h.val('#capt input'), await h.p.evaluate(() => document.getElementById('capt').state.internalValue), await h.st('capt'), await h.p.$eval('#capt input', i => i.selectionStart)];
+}, '<cl-input-text model-filter>: type 1a2b3, caret left 2, type x9 [inner, internalValue, state, caret]');
+pr('P13', 'known', ['1', '1', '1'], async h => {
+    await h.typeIn('#aemu input', '1a'); return [await h.val('#aemu input'), await h.p.evaluate(() => document.getElementById('aemu').state.internalValue), await h.st('aemu')];
+}, 'parent filters in the change listener and writes the inner field: the mirror overwrites it (fails on both trees); model-filter form is P10/P12');
+pr('P15', 'regress', ['', '', '["a","b"]'], async h => {
+    await h.click('#chips input'); await h.p.keyboard.sendCharacter('a,b,'); await wait(80);
+    return [await h.val('#chips input'), await h.p.evaluate(() => document.getElementById('chips').state.inputValue), await h.p.evaluate(() => JSON.stringify(document.querySelector('t-all').state.chips))];
+}, 'cl-chips: one input event inserting a,b, (B5: red on the B1 build, M2 exception)');
+
+pr('P4mf', 'fix:B4', ['10', 10], async h => { await h.typeIn('#c3vf', '105', true); return [await h.val('#c3vf'), await h.st('n3')]; },
+   'C3 shape kept as value= + on-input, with model-filter clamp (no x-model)');
+pr('MF-lit', 'fix:B4', ['12', '12'], async h => { await h.typeIn('#lit input', '1a2'); return [await h.val('#lit input'), await h.st('lit')]; },
+   'literal model-filter="digits" on a component tag resolves on the rendering component');
+pr('MF-bare', 'fix:B4', 'ABC', async h => { await h.typeIn('#bare', 'abc'); return h.val('#bare'); }, 'model-filter on an otherwise static <input> (no binding, no handler)');
+pr('MF-type', 'fix:B4', 1, async h => { await h.typeIn('#numf', '123'); return h.p.evaluate(() => window.warns.filter(w => w.includes('model-filter ignored on type=number')).length); },
+   'type=number: warns once for three keys, not per keystroke');
+pr('MF-undecl', 'fix:B4', 1, async h => h.p.evaluate(() => window.initWarns.filter(w => w.includes('<t-nofilter> has no modelFilter prop')).length),
+   'a component that does not declare modelFilter gets a warning');
+pr('MF-ime', 'fix:B4', ['1', '1'], async h => {
+    await h.typeIn('#ime', '1'); const cdp = await h.p.target().createCDPSession();
+    await cdp.send('Input.imeSetComposition', { text: 'か', selectionStart: 1, selectionEnd: 1 }); await wait(30);
+    await cdp.send('Input.insertText', { text: '漢' }); await wait(60);
+    return [await h.val('#ime'), await h.st('ime')];
+}, 'IME: a composition is not filtered mid-way; the committed text is, and x-model hears the filtered text');
+
+// --- f5 ----------------------------------------------------------------------
+row('f5', 'F5a', 'fix:B1', 'newtag', async h => { await h.click('#a'); await h.p.keyboard.type('newtag'); await h.p.keyboard.press('Enter'); await wait(60); return h.val('#a'); },
+    'NAMED CHANGE (B2, owner: named change): same-task set-then-reset with no on-input keeps the typed text; main ""; fix: e.target.value = \'\'');
+row('f5', 'F5b', 'regress', ['', 'newtag,other'], async h => { await h.click('#b'); await h.p.keyboard.type('other'); await h.p.keyboard.press('Enter'); await wait(60); return [await h.val('#b'), await h.p.evaluate(() => document.querySelector('t-all').state.tags.join(','))]; },
+    'with on-input writing the bound key: the field clears');
+
+// --- f32 (B6) ------------------------------------------------------------------
+const radios = (h, ids) => h.p.evaluate(ids => ids.map(i => document.getElementById(i).checked), ids);
+row('f32', 'F32a-1', 'fix:B6', [[false, true, false], [false, true]], async h => [await radios(h, ['r-a', 'r-b', 'r-c']), await radios(h, ['s-a', 's-b'])],
+    'x-model radio with value="${v}" starts on the bound option [dynamic, static]');
+row('f32', 'F32a-2', 'fix:B6', ['c', [false, false, true], [false, false]], async h => { await h.click('#r-c'); await wait(60); return [await h.st('pick'), await radios(h, ['r-a', 'r-b', 'r-c']), await radios(h, ['s-a', 's-b'])]; },
+    'click the dynamic "c" [state, dynamic, static]');
+row('f32', 'F32a-3', 'fix:B6', [[true, false, false], [true, false]], async h => { await h.p.evaluate(() => { document.querySelector('t-all').state.pick = 'a'; }); await wait(60); return [await radios(h, ['r-a', 'r-b', 'r-c']), await radios(h, ['s-a', 's-b'])]; },
+    'state set to "a" [dynamic, static]');
+row('f32', 'F32b-1', 'fix:B6', ['25', 25], async h => { await h.click('#num input', { clickCount: 3 }); await h.p.keyboard.type('25', { delay: 40 }); await wait(40); return [await h.val('#num input'), await h.st('n')]; },
+    'cl-input-number min=10: select-all, type 25');
+row('f32', 'F32b-2', 'fix:B6', '', async h => { await h.click('#num input', { clickCount: 3 }); await h.p.keyboard.press('Backspace'); await wait(40); return h.val('#num input'); },
+    'clearing leaves the field empty while focused');
+row('f32', 'F32b-3', 'fix:B6', ['100', 100], async h => { await h.click('#top input', { clickCount: 3 }); await h.p.keyboard.type('150', { delay: 40 }); await h.click('#tick'); await wait(60); return [await h.val('#top input'), await h.st('top')]; },
+    'parent already at max=100, type 150, blur: the field shows the clamp (sweep S-C hit)');
+
+row('f32', 'F32b-4', 'fix:B6', ['100', 100], async h => { await h.click('#top2 input', { clickCount: 3 }); await h.p.keyboard.sendCharacter('150'); await h.click('#tick'); await wait(60); return [await h.val('#top2 input'), await h.st('top2')]; },
+    'parent at max=100, paste 150 in one input event (nothing emitted while typing), blur: clamped field');
+row('f32', 'F32b-5', 'fix:B6', ['10', 10], async h => { await h.click('#num input', { clickCount: 3 }); await h.p.keyboard.press('Backspace'); await h.click('#tick'); await wait(60); return [await h.val('#num input'), await h.st('n')]; },
+    'cleared field, blur: clamps to min (main emits the unclamped 0 on change)');
+
+// --- cl (B6) -------------------------------------------------------------------
+row('cl', 'F33-1', 'fix:B6', [true, 'yes'], async h => { await h.click('#nb label'); await wait(60); return [await h.chk('#nb input'), await h.st('nb')]; },
+    'non-binary <cl-checkbox x-model checkbox-value="yes">: click ticks it, state "yes"');
+row('cl', 'F33-2', 'fix:B6', [false, null], async h => { await h.click('#nb label'); await wait(60); return [await h.chk('#nb input'), await h.st('nb')]; },
+    'click again: unticked, state null');
+row('cl', 'MASK-1', 'fix:B6', '(555) 123-4567', async h => { await h.click('#ph input'); await h.p.keyboard.sendCharacter('5551234567'); await wait(60); return h.val('#ph input'); },
+    'cl-input-mask: a paste (one input event, no keydown) shows the masked value at once');
+row('cl', 'MASK-2', 'fix:B6', ['(555) 123-4567', '(555) 123-4567'], async h => { await h.click('#tick'); await wait(60); return [await h.val('#ph input'), await h.st('ph')]; },
+    'then blur and a re-render: the masked value stays, and x-model holds it');
+row('cl', 'MASK-3', 'fix:B6', '(555) 123-4567', async h => { await h.click('#ph input'); await h.p.keyboard.sendCharacter('99'); await wait(60); return h.val('#ph input'); },
+    'a paste into a full field changes nothing');
+
+// --- slider --------------------------------------------------------------------
+row('slider', 'SL1', 'fix:B1', [{ cs: '53', n: 50, rr: '53', r: 50 }, { cs: '53', n: 50, rr: '53', r: 50 }], async h => {
+    await h.p.focus('#cs input'); for (let i = 0; i < 3; i++) await h.p.keyboard.press('ArrowRight'); await wait(40);
+    await h.p.focus('#rr'); for (let i = 0; i < 3; i++) await h.p.keyboard.press('ArrowRight'); await wait(40);
+    const g = () => h.p.evaluate(() => { const c = document.querySelector('t-all'); return { cs: document.querySelector('#cs input').value, n: c.state.n, rr: document.getElementById('rr').value, r: c.state.r }; });
+    const a = await g(); await h.click('#t'); await wait(60); return [a, await g()];
+}, 'NAMED CHANGE (P4 on range): raw range clamp stays 53 after a re-render (main 50); cl-slider unchanged');
+
+// ---------------------------------------------------------------------------
+
+const browser = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox'], executablePath });
+const results = [];
+const pageIds = [...new Set(ROWS.map(r => r.page))];
+for (const pid of pageIds) {
+    const rows = ROWS.filter(r => r.page === pid && (!only || `${r.page}:${r.id}`.startsWith(only) || r.page.startsWith(only)));
+    if (!rows.length) continue;
+    const p = await browser.newPage();
+    const errors = [];
+    await p.evaluateOnNewDocument((s) => { window.__strip = s; }, strip);
+    await p.setRequestInterception(true);
+    p.on('request', req => {
+        const u = new URL(req.url());
+        if (u.hostname !== 'vdx.test') return req.respond({ status: 204, body: '' });
+        if (u.pathname === '/') return req.respond({ status: 200, contentType: 'text/html', body: '<!doctype html><meta charset=utf-8><body><script type=module src="/page.js"></script>' });
+        if (u.pathname === '/page.js') return req.respond({ status: 200, contentType: 'text/javascript', body: PAGES[pid] });
+        const f = path.join(tree, u.pathname);
+        if (!f.startsWith(tree + path.sep) || !fs.existsSync(f)) return req.respond({ status: 404, body: '' });
+        req.respond({ status: 200, contentType: types[path.extname(f)] || 'text/plain', body: fs.readFileSync(f) });
+    });
+    p.on('pageerror', e => errors.push(e.message));
+    await p.goto('http://vdx.test/');
+    await p.waitForFunction('window.ready', { timeout: 10000 });
+    await p.evaluate(() => { window.snap = () => { const c = document.querySelector('t-all'); return { dom: ['a', 'b', 'x'].map(i => document.getElementById(i).checked), st: [c.state.a, c.state.b, c.state.x] }; }; });
+    await wait(150);
+    const h = {
+        p, mem: {},
+        click: (s, o) => p.click(s, o),
+        st: k => p.evaluate(k => { const v = document.querySelector('t-all').state[k]; return v && typeof v.has === 'function' ? Array.from(v).sort() : v; }, k),
+        chk: s => p.$eval(s, i => i.checked),
+        val: s => p.$eval(s, i => i.value),
+        tick: async () => { await p.click('#tick'); await wait(60); },
+        typeIn: async (s, text, all) => { await p.click(s, all ? { clickCount: 3 } : {}); await p.keyboard.type(text); await wait(40); },
+        domEqState: async (s, k) => { const d = await p.$eval(s, i => i.checked); const v = await p.evaluate(k => document.querySelector('t-all').state[k], k); return d === v ? 'dom==state' : `dom=${d} state=${v}`; },
+        spyChecked: s => p.evaluate(s => {
+            const el = document.querySelector(s); window.writes = [];
+            const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked');
+            Object.defineProperty(el, 'checked', { get() { return d.get.call(this); }, set(v) { window.writes.push(v); d.set.call(this, v); } });
+        }, s),
+        queue: async () => [await p.$$eval('#queue .sc', a => a.map(i => i.checked)), await p.evaluate(() => Array.from(document.querySelector('t-all').state.selIdx).sort())],
+    };
+    for (const r of rows) {
+        let got;
+        try { got = await r.run(h); } catch (e) { got = `THREW ${e.message.split('\n')[0]}`; }
+        const ok = same(got, r.want);
+        const expectFail = r.kind === 'known' || (strip && r.kind === 'recipe');
+        const status = ok ? (expectFail ? 'XPASS' : 'PASS') : (expectFail ? 'KNOWN' : 'FAIL');
+        results.push({ ...r, got, ok, status });
+        const tag = `[${r.kind}]`.padEnd(10);
+        console.log(`${status.padEnd(5)} ${tag} ${(pid + ':' + r.id).padEnd(18)} ${ok ? '' : `got=${JSON.stringify(got)} want=${JSON.stringify(r.want)}  `}- ${r.note || ''}`);
+    }
+    if (errors.length) { console.log(`PAGEERROR on ${pid}: ${errors.join(' | ')}`); results.push({ page: pid, id: 'pageerror', kind: 'regress', status: 'FAIL' }); }
+    await p.close();
+}
+await browser.close();
+
+const fails = results.filter(r => r.status === 'FAIL');
+const byKind = {};
+for (const r of fails) (byKind[r.kind] ||= []).push(`${r.page}:${r.id}`);
+const n = s => results.filter(r => r.status === s).length;
+console.log(`\n== tree=${tree}${strip ? ' (recipes stripped)' : ''}: ${n('PASS')} pass, ${fails.length} fail, ${n('KNOWN')} known-fail, ${n('XPASS')} xpass`);
+for (const [k, ids] of Object.entries(byKind)) console.log(`   ${k}: ${ids.join(' ')}`);
+process.exit(fails.length ? 1 : 0);

@@ -277,6 +277,48 @@ That's it! The framework automatically:
 - Stores the `value` of the selected radio button
 - All radios should use the same state property
 
+#### Refusing or delaying a toggle
+
+The browser flips a checkbox or radio before any handler runs. A handler that declines by
+writing nothing leaves the box showing the click while state does not; nothing puts it back,
+because state did not change. Refuse with the DOM's own tool, `preventDefault()` in `on-click`:
+
+```javascript
+// (1) Refuse: the box never changes
+<input type="checkbox" checked="${this.state.locked}"
+       on-click="${(e) => { if (!this.canChange()) e.preventDefault(); }}">
+
+// (2) Decide after an await: hold the click, then write state
+async toggle(e) {
+    e.preventDefault();
+    const next = !this.state.enabled;
+    if (await this.api.save(next)) this.state.enabled = next;
+}
+<input type="checkbox" checked="${this.state.enabled}" on-click="toggle">
+
+// (3) Accept at once, revert if an await refuses - a state revert, not a checkbox one
+async onChange(e) {
+    const prev = this.state.enabled;
+    this.state.enabled = e.target.checked;
+    if (!(await this.api.save(this.state.enabled))) this.state.enabled = prev;
+}
+<input type="checkbox" checked="${this.state.enabled}" on-change="onChange">
+```
+
+A `<select>` choice cannot be prevented. To refuse one (a "New..." pseudo-option, say), write the
+bound value back in the handler:
+
+```javascript
+onPick(e) {
+    if (e.target.value === '__new') { e.target.value = this.state.pick; this.openNewDialog(); return; }
+    this.state.pick = e.target.value;
+}
+```
+
+A parent cannot refuse a toggle through a `cl-checkbox`'s `change` event: by then the inner box
+has changed and the component's `checked` prop has not. Disable the component instead, or keep
+its state in step.
+
 #### Select Dropdowns
 ```javascript
 <select x-model="country">
@@ -429,7 +471,9 @@ The framework runs both handlers:
 
 Use manual binding if you need:
 - **Value transformation**: `on-input="${(e) => { this.state.price = parseFloat(e.target.value) * 1.1; }}"`
-- **Validation**: Check value before updating state
+- **Validation**: Check value before updating state. To keep the *field* from showing what you
+  rejected or changed, use [`model-filter`](#filtering-what-the-user-types-model-filter): a
+  handler that declines to write state leaves the typed text on screen
 - **Debouncing**: Delay state updates
 - **Custom logic**: Any processing beyond simple assignment
 
@@ -446,6 +490,35 @@ Use manual binding if you need:
         }
     }}">
 ```
+
+### Filtering what the user types (model-filter)
+
+`model-filter` on a text field (`<input>` of a text-like type, or `<textarea>`) names a method,
+or takes `${fn}`. It is called as `filter(nextText, prevText)` on every edit and returns the text
+to keep; returning `prevText` rejects the edit. It runs before the field's own `on-input` and
+`x-model` listeners, so they see the filtered text, and it keeps the caret where the user was
+typing. It does not need `x-model`.
+
+```javascript
+digits(next, prev) { return /^\d*$/.test(next) ? next : prev; }
+upper(next) { return next.toUpperCase(); }
+
+<input x-model="pin" model-filter="digits">
+<input value="${this.state.code}" model-filter="upper"
+       on-input="${(e) => { this.state.code = e.target.value; }}">
+```
+
+- During IME composition the filter waits, then runs once on the committed text.
+- A filtered keystroke is a script write to the field, which clears the browser's undo history
+  for it.
+- On `type="number"`, `date` and other non-text types it does nothing and warns once.
+- The text components (`cl-input-text`, `cl-input-password`, `cl-input-search`, `cl-textarea`,
+  `cl-input-number` with `mode="string"`) forward it to their field. `cl-slider`, `cl-otp`,
+  `cl-input-mask` and number-mode `cl-input-number` filter through their own props
+  (`min`/`max`/`step`, `type`, `mask`). A component that does not declare a `modelFilter` prop
+  ignores it, with a console warning. To forward it from your own component, declare
+  `modelFilter: undefined` in `static props` and put `model-filter="${this.props.modelFilter}"`
+  on the inner field.
 
 ### Using x-model with Custom Components
 
@@ -1299,7 +1372,7 @@ async handleSubmit(e) {
     await this.saveData();
 }
 
-// ✅ No afterRender() needed! Framework handles value syncing automatically
+// ✅ No afterRender() needed: x-model keeps the field and state in step
 ```
 
 ### Select Dropdowns

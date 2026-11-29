@@ -67,6 +67,9 @@ export class ClChips extends Component {
         }
 
         this.state.inputValue = value;
+        // inputValue may already equal value ('' after pasting "a,b,"), and then the
+        // value= binding does not re-run (rule 1): clear the separators ourselves.
+        if (e.target.value !== value) e.target.value = value;
     }
 
     handleBlur() {

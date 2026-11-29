@@ -900,6 +900,13 @@ propsChanged(prop, newValue, oldValue) {
 - Not called if the prop value is the same as before (strict equality)
 - Multiple prop changes in a single update will result in multiple calls
 
+**Wrapping a text field.** A component that binds an inner field to a prop
+(`<input value="${this.props.value}">`) shows the prop only when the prop changes. A parent that
+clamps or rejects what was typed often leaves the prop where it was, so the field keeps the typed
+text. If your parent may do that, forward
+[`model-filter`](templates.md#filtering-what-the-user-types-model-filter) to the inner field, or
+keep a mirror in state and write the field yourself.
+
 ### afterRender()
 
 Called after each render. **Use sparingly** - the framework handles most DOM sync automatically.
@@ -910,7 +917,7 @@ Called after each render. **Use sparingly** - the framework handles most DOM syn
 - Reading DOM measurements
 
 **When NOT to use:**
-- ❌ Value syncing (framework handles this)
+- ❌ Value syncing (bind `value`/`checked`, or use `x-model`)
 - ❌ Event binding (use `on-*` attributes)
 - ❌ Setting select values (use `value` attribute)
 
@@ -923,7 +930,7 @@ afterRender() {
     }
 }
 
-// ❌ WRONG - Framework handles value syncing automatically
+// ❌ WRONG - bind the value instead: <select value="${this.state.selected}">
 afterRender() {
     this.querySelector('select').value = this.state.selected;
 }

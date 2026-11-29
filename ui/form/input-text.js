@@ -19,6 +19,7 @@ let inputTextIdCounter = 0;
 export class ClInputText extends Component {
     static props = {
         value: '',
+        modelFilter: undefined,
         placeholder: '',
         disabled: false,
         required: false,
@@ -140,6 +141,7 @@ export class ClInputText extends Component {
                 `)}
                 <input
                     type="text"
+                    model-filter="${this.props.modelFilter}"
                     id="${inputId}"
                     class="${(this.props.error || this.state.internalError) ? 'error' : ''}"
                     value="${this.state.internalValue}"

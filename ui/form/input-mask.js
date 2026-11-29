@@ -209,8 +209,28 @@ export class ClInputMask extends Component {
     }
 
     handleInput(e) {
-        // We handle everything through keydown, prevent default input behavior
-        e.preventDefault();
+        // Typing is handled in keydown. What reaches here bypassed it (paste,
+        // drop, IME): take the text through the mask and show the result. The
+        // field is written here because an unchanged buffer re-renders nothing.
+        const before = this.getRawValue();
+        this.bufferFromText(e.target.value);
+        e.target.value = this.displayValue;
+        if (this.getRawValue() !== before) this.emitInput();
+    }
+
+    // Fill the placeholders in order from free text, skipping slot and
+    // literal characters and anything a placeholder does not accept.
+    bufferFromText(text) {
+        const mask = this.props.mask || '';
+        const literals = new Set([...mask].filter(c => !this.isMaskChar(c)));
+        const chars = [...String(text)].filter(c => c !== this.props.slotChar && !literals.has(c));
+        const buffer = [];
+        for (const pos of this.getPlaceholderPositions()) {
+            const def = this.getMaskDef(mask[pos]);
+            while (chars.length && !(def && def.test(chars[0]))) chars.shift();
+            buffer.push(chars.length ? chars.shift() : '');
+        }
+        this.state.buffer = buffer;
     }
 
     handleKeyDown(e) {

@@ -361,6 +361,12 @@ defineComponent('user-form', class extends Component {
 | textarea | string | Multi-line text |
 | file | FileList | Read-only binding |
 
+A bound field shows its bound value when that value changes; an unrelated re-render leaves what
+the user typed alone. To change or reject keystrokes, use
+[`model-filter`](templates.md#filtering-what-the-user-types-model-filter). To refuse a checkbox
+click, call `e.preventDefault()` in `on-click` - see
+[Refusing or delaying a toggle](templates.md#refusing-or-delaying-a-toggle).
+
 ### Complete Form Example
 
 ```javascript

@@ -135,6 +135,10 @@ export class ShopCheckoutPage extends Component {
         this.state.payment.cardNumber = value;
     }
 
+    cvvDigits(next) {
+        return next.replace(/\D/g, '').slice(0, 4);
+    }
+
     formatExpiry(e) {
         let value = (e.detail?.value || '').replace(/\D/g, '');
         if (value.length >= 2) {
@@ -326,6 +330,7 @@ export class ShopCheckoutPage extends Component {
                                         <cl-input-text
                                             value="${this.state.payment.cvv}"
                                             placeholder="123"
+                                            model-filter="cvvDigits"
                                             on-input="${e => this.state.payment.cvv = (e.detail?.value || '').replace(/\D/g, '')}"
                                             error="${this.state.errors.cvv || ''}">
                                         </cl-input-text>

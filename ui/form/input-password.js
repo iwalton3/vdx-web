@@ -10,6 +10,7 @@ import { defineComponent, html, when, each, boolProp, Component } from '../../li
 export class ClInputPassword extends Component {
     static props = {
         value: '',
+        modelFilter: undefined,
         placeholder: '',
         disabled: false,
         required: false,
@@ -205,6 +206,7 @@ export class ClInputPassword extends Component {
                 <div class="password-input-wrapper">
                     <input
                         type="${this.state.passwordVisible ? 'text' : 'password'}"
+                        model-filter="${this.props.modelFilter}"
                         class="${(this.props.error || this.state.internalError) ? 'error' : ''}"
                         value="${this.state.internalValue}"
                         placeholder="${this.props.placeholder}"

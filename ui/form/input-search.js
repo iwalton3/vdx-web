@@ -14,6 +14,7 @@ import { defineComponent, html, when, each, boolProp, Component } from '../../li
 export class ClInputSearch extends Component {
     static props = {
         value: '',
+        modelFilter: undefined,
         placeholder: 'Search...',
         disabled: false,
         label: '',
@@ -209,6 +210,7 @@ export class ClInputSearch extends Component {
                     <input
                         type="text"
                         class="search-input"
+                        model-filter="${this.props.modelFilter}"
                         value="${this.state.internalValue}"
                         placeholder="${this.props.placeholder}"
                         disabled="${boolProp(this.props.disabled)}"

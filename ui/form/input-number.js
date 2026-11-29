@@ -93,6 +93,7 @@ function isBounded(bound) {
 export class ClInputNumber extends Component {
     static props = {
         value: 0,
+        modelFilter: undefined,   // mode="string" only: number mode filters through min/max/step
         min: null,
         max: null,
         step: 1,
@@ -150,8 +151,16 @@ export class ClInputNumber extends Component {
             this.emitChange(null, e.target.value);
             return;
         }
-        const value = parseFloat(e.target.value) || 0;
-        this.emitValue(value);
+        // The field's text is the draft: emit only a number the parent can
+        // keep. "", "-", "2" under min=10 and "150" over max stay on screen
+        // unemitted until change clamps them.
+        const n = parseFloat(e.target.value);
+        if (!Number.isNaN(n) && this.inRange(n)) this.emitChange(null, n);
+    }
+
+    inRange(n) {
+        return !(isBounded(this.props.min) && n < parseFloat(this.props.min)) &&
+            !(isBounded(this.props.max) && n > parseFloat(this.props.max));
     }
 
     handleChange(e) {
@@ -164,7 +173,11 @@ export class ClInputNumber extends Component {
             this.emitChange(e, this.clampString(e.target.value));
             return;
         }
-        const value = parseFloat(e.target.value) || 0;
+        const typed = parseFloat(e.target.value);
+        const value = this.clampNumber(Number.isNaN(typed) ? 0 : typed);
+        // A parent already at the clamped value passes no new prop, so the
+        // value= binding would not rewrite the field: do it here.
+        if (value !== typed) e.target.value = String(value);
         this.emitChange(e, value);
     }
 
@@ -183,10 +196,10 @@ export class ClInputNumber extends Component {
         this.emitChange(null, this.coerceOut(clamped));
     }
 
-    emitValue(value) {
+    clampNumber(value) {
         if (isBounded(this.props.min) && value < parseFloat(this.props.min)) value = parseFloat(this.props.min);
         if (isBounded(this.props.max) && value > parseFloat(this.props.max)) value = parseFloat(this.props.max);
-        this.emitChange(null, value);
+        return value;
     }
 
     template() {
@@ -222,6 +235,7 @@ export class ClInputNumber extends Component {
                     <input
                         type="${stringMode ? 'text' : 'number'}"
                         inputmode="${stringMode ? 'decimal' : undefined}"
+                        model-filter="${stringMode ? this.props.modelFilter : undefined}"
                         id="${inputId}"
                         value="${this.props.value}"
                         min="${stringMode ? undefined : this.props.min}"

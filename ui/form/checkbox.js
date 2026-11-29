@@ -32,6 +32,10 @@ export class ClCheckbox extends Component {
         if (typeof this.props.value === 'boolean') {
             return this.props.value;
         }
+        // Non-binary under x-model: value is checkboxValue when ticked, null when not
+        if (!boolProp(this.props.binary) && this.props.value !== null && this.props.value !== undefined) {
+            return this.props.value === this.props.checkboxValue;
+        }
         return boolProp(this.props.checked);
     }
 
