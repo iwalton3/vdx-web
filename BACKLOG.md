@@ -42,13 +42,6 @@ mechanics for cutting the tag:
   predecessors' failures.
 - **`resource(depsFn, fetcher)`** (async computed, Solid-style) — buildable on
   createTask additively; not freezing a third async idiom at v1.
-- **Handler closure freshness unification** — top-level inline handlers freeze
-  their first-render closure (deliberate: function-valued props like
-  `renderItem` need stable identity to avoid child re-render churn); handlers
-  inside each()/nested templates re-read per event. Documented in
-  docs/templates.md ("read state at call time"). A post-v1 design could give
-  *event positions* getter freshness while keeping *prop positions* stable —
-  needs its own perf-verified change.
 
 ## Post-v1: known small issues (LOW, from the 2026-07-12 review)
 
@@ -68,6 +61,3 @@ mechanics for cutting the tag:
   .then closure; utils `fetchJSON` forces Content-Type on GETs (extra CORS
   preflights); utils `throttle()` drops the trailing call; debug.js
   vnodeToString/diffVNodes expect a vnode shape the framework never produces.
-- Unconfirmed: a template compiled before its component's `defineComponent()`
-  runs may cache `isCustomElement: false` (children not deferred) — needs a
-  browser repro against lazy-loading scenarios.

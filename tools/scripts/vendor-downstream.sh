@@ -24,6 +24,10 @@ mrepo)
         if [ -e "$src/ui/$f" ]; then cp "$src/ui/$f" "$dst/frontend/componentlib/$f"
         else echo "WARN no ui/$f in the vdx tree"; fi
     done
+    # files those copies import that mrepo did not carry yet (1.3: the shared scroll lock)
+    if [ -d "$dst/frontend/componentlib/overlay" ]; then
+        cp "$src/ui/overlay/scroll-lock.js" "$dst/frontend/componentlib/overlay/"
+    fi
     # tools: mrepo keeps html-parser.js beside template-lint.js (one-line import divergence)
     cp "$src/tools/optimize.js" "$src/tools/bundler-esm.js" "$src/tools/js-scan.js" "$src/tools/parse-check.js" "$dst/tools/"
     sed 's#\.\./lib/core/html-parser\.js#./html-parser.js#' "$src/tools/template-lint.js" > "$dst/tools/template-lint.js"

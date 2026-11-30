@@ -10,6 +10,8 @@
  * Returns null when it parses, else the parser's error line.
  */
 import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { execFileSync } from 'child_process';
 
 function check(content, probe) {
@@ -24,8 +26,12 @@ function check(content, probe) {
     }
 }
 
-export function parseError(content, file) {
-    const asModule = check(content, file + '.check.mjs');
+// Probes go to the OS temp dir: the output's own directory may not exist (--dry-run).
+let probeId = 0;
+const probe = (ext) => path.join(os.tmpdir(), `vdx-parse-check-${process.pid}-${++probeId}${ext}`);
+
+export function parseError(content) {
+    const asModule = check(content, probe('.mjs'));
     if (!asModule || /^\s*(import|export)\b/m.test(content)) return asModule;
-    return check(content, file + '.check.cjs') ? asModule : null;
+    return check(content, probe('.cjs')) ? asModule : null;
 }

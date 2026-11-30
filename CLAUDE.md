@@ -57,6 +57,22 @@ node tests/node/site-numbers.mjs
 
 # Attribute contract matrix - the cross product, in a browser
 cd tests/e2e && node run-attr-matrix.js
+
+# Trusted-input suite (real clicks/keys/IME via CDP), no server. Rows tagged
+# known-fail are the refusal shapes 1.x does not reconcile; --strip-recipes
+# must turn every recipe row red. --tree <dir> runs another checkout
+node tests/e2e/run-trusted.mjs
+
+# Keyed moves have two paths: the bundled Chrome 121 has no Element.moveBefore,
+# so run the suites once more on a browser that has it (Chrome 133+)
+VDX_BROWSER=/usr/bin/google-chrome node tests/e2e/run-framework-tests.js
+
+# One framework test file, no server, against any tree (red-first on main)
+node tests/e2e/run-framework-file.mjs [tree] tests/framework/x.test.js
+
+# Entity table, both minifiers' class-field ASI - node, no server
+node tests/node/entities.mjs
+node tools/scripts/test-optimize.mjs && node tools/scripts/test-bundler-asi.mjs
 ```
 
 ## Regenerating Bundles

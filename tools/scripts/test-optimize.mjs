@@ -30,6 +30,10 @@ try {
         const r2 = spawnSync(process.execPath, ['--check', f], { encoding: 'utf8' });
         check(`minify ${flags.join(' ')}: class fields separated by comments still parse`, r2.status === 0, (r2.stderr || '').split('\n').slice(0, 4).join(' | '));
     }
+    // --dry-run writes nothing and creates no output directory; the parse check must not need it.
+    const dry = spawnSync(process.execPath, [OPT, '-i', path.join(FIX, 'class-asi'), '-o', path.join(tmp, 'never-created'), '--dry-run', '-m'], { encoding: 'utf8' });
+    check('--dry-run into a directory that does not exist: exit 0, nothing written',
+        dry.status === 0 && !fs.existsSync(path.join(tmp, 'never-created')), `exit ${dry.status} ${(dry.stderr || '').split('\n').slice(0, 2).join(' | ')}`);
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(`\n${pass} passed, ${fail} failed (${OPT})`);
 process.exit(fail ? 1 : 0);

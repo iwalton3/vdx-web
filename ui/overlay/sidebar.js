@@ -12,6 +12,7 @@
  * - aria-label on close button
  */
 import { defineComponent, html, when, Component, boolProp } from '../../lib/framework.js';
+import { lockBodyScroll } from './scroll-lock.js';
 
 // Counter for unique IDs
 let sidebarIdCounter = 0;
@@ -49,12 +50,16 @@ export class ClSidebar extends Component {
         document.addEventListener('keydown', this._handleKeyDown);
     }
 
+    // Release the shared scroll lock if this instance holds it (scroll-lock.js)
+    _unlockScroll() {
+        if (this._releaseScroll) { this._releaseScroll(); this._releaseScroll = null; }
+    }
+
     unmounted() {
         if (this._handleKeyDown) {
             document.removeEventListener('keydown', this._handleKeyDown);
         }
-        // Restore body scroll
-        document.body.style.overflow = '';
+        this._unlockScroll();
     }
 
     propsChanged(prop, newValue, oldValue) {
@@ -65,7 +70,8 @@ export class ClSidebar extends Component {
 
                 // Prevent body scroll when modal
                 if (boolProp(this.props.modal)) {
-                    document.body.style.overflow = 'hidden';
+                    this._unlockScroll();
+                    this._releaseScroll = lockBodyScroll();
                 }
 
                 // Focus first focusable element after render
@@ -74,7 +80,7 @@ export class ClSidebar extends Component {
                 });
             } else if (!newValue && oldValue) {
                 // Sidebar closing - restore focus
-                document.body.style.overflow = '';
+                this._unlockScroll();
                 if (this._previousFocus && typeof this._previousFocus.focus === 'function') {
                     this._previousFocus.focus();
                 }

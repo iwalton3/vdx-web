@@ -2721,7 +2721,7 @@ function processJsFile(inputPath, outputPath, options) {
         hasSourceMap: !!sourceMap,
         fixedCount,
         unfixableCount,
-        parseError: parseError(content, outputPath)
+        parseError: parseError(content)
     };
 }
 

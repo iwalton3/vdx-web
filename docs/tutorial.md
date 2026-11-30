@@ -1917,7 +1917,8 @@ Each component should do one thing well:
 ```javascript
 mounted() {
     this._timer = setInterval(() => this.refresh(), 5000);
-    this._unsubscribe = store.subscribe(s => this.state.data = s);
+    // subscribe() re-runs when what the callback READS changes - read the keys you need
+    this._unsubscribe = store.subscribe(s => { this.state.count = s.count; });
 }
 
 unmounted() {

@@ -767,7 +767,7 @@ export default defineComponent('my-component', MyComponent);
 
 ### Store Methods
 
-**subscribe(callback)** - Listen to state changes. The callback also runs once immediately when you subscribe. Factory stores pass the state; class stores pass the store instance (equivalent reads in practice, since state keys are promoted onto it):
+**subscribe(callback)** - Runs the callback now and again whenever the state *it reads* changes (it is an effect: a callback that reads no key, like `s => this.data = s`, never runs again). Factory stores pass the state; class stores pass the store instance (equivalent reads in practice, since state keys are promoted onto it):
 ```javascript
 const unsubscribe = myStore.subscribe(state => {
     console.log('State:', state);  // Runs now, then on every change

@@ -29,7 +29,7 @@ import fs from 'fs';
  * hits at load. Refuse loudly, with a non-zero exit.
  */
 function assertParses(content, file) {
-    const why = parseError(content, file);
+    const why = parseError(content);
     if (!why) return;
     console.error(`\n✗ refusing to write ${file}: it does not parse\n  ${why}`);
     process.exit(1);

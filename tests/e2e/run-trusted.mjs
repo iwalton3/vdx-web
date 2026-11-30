@@ -1,6 +1,9 @@
 // Trusted-input suite (plan 2026-11-29-v1x-path, A1).
 //
-//   node tests/e2e/run-trusted.mjs [--tree <dir>] [--only <id-prefix>] [--strip-recipes] [--browser <path>]
+//   node tests/e2e/run-trusted.mjs [--tree <dir>] [--only <id-prefix>] [--strip-recipes] [--browser <path>] [--dist]
+//
+// --dist serves dist/<name>.js for /lib/<name>.js (framework, router, utils, windowing, gestures,
+// overlay): the suite then runs on the shipped bundle, not lib/.
 //
 // No server: every request is answered from <tree> (default: this checkout) by
 // interception. All input is CDP-trusted (page.click / page.keyboard), never el.click(),
@@ -29,6 +32,8 @@ const here = path.dirname(new URL(import.meta.url).pathname);
 const tree = path.resolve(arg('--tree', path.resolve(here, '../..')));
 const only = arg('--only', null);
 const strip = argv.includes('--strip-recipes');
+const useDist = argv.includes('--dist');
+const DIST = new Set(['framework', 'router', 'utils', 'windowing', 'gestures', 'overlay']);
 const executablePath = arg('--browser', undefined);
 const puppeteer = createRequire(path.join(here, 'package.json'))('puppeteer');
 
@@ -587,7 +592,8 @@ for (const pid of pageIds) {
         if (u.hostname !== 'vdx.test') return req.respond({ status: 204, body: '' });
         if (u.pathname === '/') return req.respond({ status: 200, contentType: 'text/html', body: '<!doctype html><meta charset=utf-8><body><script type=module src="/page.js"></script>' });
         if (u.pathname === '/page.js') return req.respond({ status: 200, contentType: 'text/javascript', body: PAGES[pid] });
-        const f = path.join(tree, u.pathname);
+        const m = useDist && u.pathname.match(/^\/lib\/([a-z]+)\.js$/);
+        const f = path.join(tree, m && DIST.has(m[1]) ? `/dist/${m[1]}.js` : u.pathname);
         if (!f.startsWith(tree + path.sep) || !fs.existsSync(f)) return req.respond({ status: 404, body: '' });
         req.respond({ status: 200, contentType: types[path.extname(f)] || 'text/plain', body: fs.readFileSync(f) });
     });
@@ -631,6 +637,6 @@ const fails = results.filter(r => r.status === 'FAIL');
 const byKind = {};
 for (const r of fails) (byKind[r.kind] ||= []).push(`${r.page}:${r.id}`);
 const n = s => results.filter(r => r.status === s).length;
-console.log(`\n== tree=${tree}${strip ? ' (recipes stripped)' : ''}: ${n('PASS')} pass, ${fails.length} fail, ${n('KNOWN')} known-fail, ${n('XPASS')} xpass`);
+console.log(`\n== tree=${tree}${useDist ? ' (dist/)' : ''}${strip ? ' (recipes stripped)' : ''}: ${n('PASS')} pass, ${fails.length} fail, ${n('KNOWN')} known-fail, ${n('XPASS')} xpass`);
 for (const [k, ids] of Object.entries(byKind)) console.log(`   ${k}: ${ids.join(' ')}`);
 process.exit(fails.length ? 1 : 0);
