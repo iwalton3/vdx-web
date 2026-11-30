@@ -48,7 +48,8 @@ export default defineComponent('todo-list', TodoList);   // import the class to 
 - **Getters must read ONLY `state`/`stores`/`props`** - never refs, DOM measurements, or
   non-reactive instance fields. A getter mixing a reactive dep with a non-reactive read caches
   on the reactive dep and silently goes stale on the rest. A getter with NO reactive dep at
-  all (and no props read) is detected at mount and re-evaluated per read instead of cached.
+  all (and no props read) is detected at its first read and re-evaluated per read instead of
+  cached. Getters are lazy: one that is never read never runs.
 - **Migrating `data()` to a constructor changes timing**: `data()` saw prop *defaults* (values
   arrive later); the constructor sees *real* prop values. `data(){ return {v: this.props.value} }`
   moved to `constructor(props){ ...this.state = {v: props.value}; }` now seeds real data on
@@ -289,9 +290,9 @@ focus() { this.refs.myInput.focus(); }
 ```
 
 **Refs are for already-mounted nodes.** A `ref` on a node that is *conditionally shown this
-tick* is not populated synchronously - even right after `flushSync(() => this.state.editing = true)`,
-`this.refs.myInput` can still be empty. `await this.nextRender()` waits through branch
-mounting, so the node IS there afterwards:
+tick* is populated once the branch mounts. `await this.nextRender()` waits through branch
+mounting in every case; `flushSync()` covers `when()` branches but not a `template()` that
+switches to a different whole template (see [docs/reactivity.md](docs/reactivity.md#flushsync---synchronous-rendering)):
 
 ```javascript
 async startEdit() {

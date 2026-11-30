@@ -81,7 +81,7 @@ describe('Component computed: option', function(it) {
         const el = document.createElement('test-computed-cache');
         document.body.appendChild(el);
 
-        assert.equal(computeCount, 1, 'Getter runs once at creation');
+        assert.equal(computeCount, 0, 'Getter does not run before its first read (v2: lazy)');
 
         assert.equal(el.doubled, 2, 'Returns computed value');
         assert.equal(el.doubled, 2, 'Repeated reads hit the cache');

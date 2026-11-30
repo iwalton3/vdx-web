@@ -199,7 +199,7 @@ template() {
 **Note:** Getters must be pure derivations of state/stores/props. Names that collide with props or methods are skipped with a warning. (In the legacy options format, the equivalent is the `computed: { total() {...} }` option, which uses plain functions rather than `get` accessors.)
 
 #### this.emitChange(event, value, [propName])
-Helper to emit change events for x-model compatibility. Stops propagation of the original event and dispatches a `change` CustomEvent with `detail: { value }`. `propName` defaults to `'value'`.
+Helper to emit change events for x-model compatibility. Stops propagation of the original event and dispatches a `change` CustomEvent with `detail: { value }`. **Deprecated:** the third argument, `propName`, has no effect; omit it.
 
 ```javascript
 handleInput(e) {
@@ -552,7 +552,7 @@ Clears the lazy loading cache. Rarely needed - mainly for testing or memory opti
 
 ### pruneTemplateCache()
 
-Conditionally prunes the template compilation cache: least-recently-used entries are evicted only once the cache has grown past half its cap (500 entries). Usually a no-op; the router calls it on navigation. Eviction is harmless - a live component whose template is evicted recompiles to an identical tree and keeps its DOM (statics-anchored identity).
+**Deprecated; does nothing since 1.3.** The template compilation cache is a `WeakMap` keyed by each call site's strings array, so an entry lives exactly as long as its template can be used and nothing needs pruning. Kept so 1.x callers keep working.
 
 **Parameters:** None
 
@@ -883,7 +883,7 @@ defineComponent('my-form', MyForm);
 
 **When to use:** Genuinely synchronous needs - rAF-driven code that must commit in the current frame (virtual-scroll range commits), measure-after-write, tests.
 
-**Note:** Use sparingly - bypasses automatic batching and can hurt performance if overused. `flushSync()` does **NOT** mount new conditional branches - a node shown by `when()` this tick can still be missing afterwards. Use `await nextRender()` for that (see below).
+**Note:** Use sparingly - bypasses automatic batching and can hurt performance if overused. `flushSync()` renders until nothing is pending, child components and their `when()` branches included; a component whose `template()` switches to a different whole template mounts it on a microtask - use `await nextRender()` for that (see below).
 
 ### nextRender()
 
@@ -936,7 +936,8 @@ expect(component.textContent).toBe('5');
 
 ### createMemoCache()
 
-Creates a memoization cache for use with `memoEach()`.
+**Deprecated** (kept for all of 1.x): `memoEach()` manages its own cache, and so does its
+`cache` option. Creates a memoization cache for use with `memoEach()`.
 
 **Returns:** Map for caching
 
@@ -1377,7 +1378,8 @@ range(1, 10, 2);    // [1, 3, 5, 7, 9]
 
 ### opt(templateFn)
 
-Enables fine-grained reactivity by transforming a template function to wrap all expressions in `html.contain()`. Use with `eval()` for runtime transformation.
+**Deprecated** (kept for all of 1.x): use the build-time optimizer (`tools/optimize.js`) or write
+`contain()` yourself. Enables fine-grained reactivity by transforming a template function to wrap all expressions in `html.contain()`. Use with `eval()` for runtime transformation.
 
 **Parameters:**
 - `templateFn` (function) - Template function that returns `html\`...\``

@@ -114,7 +114,7 @@ export interface ComponentInstance<
    * Emit a change event for x-model binding.
    * @param e - The original event (will have propagation stopped)
    * @param value - The new value to emit
-   * @param propName - The prop name (default: 'value')
+   * @param propName - Ignored. @deprecated The third argument has no effect; omit it.
    */
   emitChange(e: Event | null, value: unknown, propName?: string): void;
 
@@ -440,7 +440,7 @@ export abstract class Component<P = any, S = any, St = any> extends HTMLElement 
    * Emit a change event for x-model binding.
    * @param e - The original event (will have propagation stopped)
    * @param value - The new value to emit
-   * @param propName - The prop name (default: 'value')
+   * @param propName - Ignored. @deprecated The third argument has no effect; omit it.
    */
   emitChange(e: Event | null, value: unknown, propName?: string): void;
 
@@ -1014,14 +1014,14 @@ export interface MemoEachOptions {
   deps?: unknown[];
   /**
    * Explicit cache Map (for advanced use cases).
-   * Usually not needed - memoEach() automatically manages caches inside component templates.
+   * @deprecated Not needed: memoEach() manages its cache. Kept for all of 1.x.
    */
   cache?: MemoCache;
 }
 
 /**
  * Create a memoization cache for use with memoEach().
- * Usually not needed - memoEach() automatically manages caches inside component templates.
+ * @deprecated Not needed: memoEach() manages its cache. Kept for all of 1.x.
  *
  * @returns Cache map for memoEach
  *
@@ -1094,8 +1094,8 @@ export function awaitThen<T>(
 ): HtmlTemplate;
 
 /**
- * Clear the template compilation cache.
- * Rarely needed - only for memory optimization in long-running apps.
+ * Does nothing since 1.3: the template cache is a WeakMap and frees itself.
+ * @deprecated Kept for 1.x callers.
  */
 export function pruneTemplateCache(): void;
 

@@ -811,13 +811,13 @@ class ExampleDialog extends Component {
                 <cl-button label="Form Dialog" severity="success" on-click="${() => this.state.formVisible = true}"></cl-button>
 
                 <!-- Basic Dialog -->
-                <cl-dialog visible="${this.state.basicVisible}" header="Basic Dialog" style="width: 500px;"
+                <cl-dialog visible="${this.state.basicVisible}" header="Basic Dialog" dialog-style="width: 500px;"
                     on-change="${(e, val) => this.state.basicVisible = val}">
                     <p>This is a basic dialog with just content.</p>
                 </cl-dialog>
 
                 <!-- Confirmation Dialog with Footer -->
-                <cl-dialog visible="${this.state.confirmVisible}" header="Confirm Action" style="width: 400px;"
+                <cl-dialog visible="${this.state.confirmVisible}" header="Confirm Action" dialog-style="width: 400px;"
                     on-change="${(e, val) => this.state.confirmVisible = val}">
                     <p>Are you sure you want to proceed with this action?</p>
                     <div slot="footer">
@@ -827,7 +827,7 @@ class ExampleDialog extends Component {
                 </cl-dialog>
 
                 <!-- Form Dialog with Footer -->
-                <cl-dialog visible="${this.state.formVisible}" header="Edit Profile" style="width: 500px;"
+                <cl-dialog visible="${this.state.formVisible}" header="Edit Profile" dialog-style="width: 500px;"
                     on-change="${(e, val) => this.state.formVisible = val}">
                     <cl-input-text label="Name" placeholder="Enter name..."></cl-input-text>
                     <cl-input-text label="Email" placeholder="Enter email..." style="margin-top: 16px;"></cl-input-text>

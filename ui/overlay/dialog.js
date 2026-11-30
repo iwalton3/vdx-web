@@ -30,7 +30,7 @@ export class ClDialog extends Component {
         modal: true,
         closable: true,
         dismissablemask: true,
-        style: ''
+        dialogStyle: ''   // inline style for the dialog box; style="" styles the host
     }
 
     constructor(props) {
@@ -171,7 +171,7 @@ export class ClDialog extends Component {
                      on-click="handleMaskClick"
                      aria-hidden="true">
                     <div class="cl-dialog"
-                         style="${this.props.style}"
+                         style="${this.props.dialogStyle}"
                          role="dialog"
                          aria-modal="${boolProp(this.props.modal) ? 'true' : undefined}"
                          aria-labelledby="${ariaLabelledby}"

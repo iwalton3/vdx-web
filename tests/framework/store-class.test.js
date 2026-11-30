@@ -31,6 +31,22 @@ describe('Store class: authoring', function(it) {
         assert.equal(c.state.items.length, 1, 'auto-bound method works detached');
     });
 
+    it('a getter first read after dispose() creates nothing that outlives the store', () => {
+        // v2 (J1) makes store getters lazy: an unread getter has no computed yet. Reading it
+        // after dispose() must not create one that nothing will ever dispose.
+        let runs = 0;
+        class Cart extends Store {
+            constructor() { super(); this.state = { items: [{ price: 2 }] }; }
+            get total() { runs++; return this.state.items.reduce((s, i) => s + i.price, 0); }
+        }
+        const c = new Cart();
+        c.dispose();
+        const read = c.total;
+        c.state.items.push({ price: 3 });
+        c.total;
+        assert.deepEqual([read, runs], [undefined, 0], 'value read after dispose, getter runs');
+    });
+
     it('getters become cached computeds', () => {
         let computeRuns = 0;
         class Cart extends Store {

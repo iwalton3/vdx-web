@@ -399,6 +399,14 @@ describe('Template Compiler Edge Cases', function(it) {
 });
 
 describe('Template Compiler Performance', function(it) {
+    it('a template never recompiles, however many others are compiled (D3: WeakMap cache)', () => {
+        clearTemplateCache();
+        const first = ['<p>', '</p>'];
+        const a = compileTemplate(first);
+        for (let i = 0; i < 700; i++) compileTemplate([`<i class="d3-${i}">`, '</i>']);
+        assert.ok(compileTemplate(first) === a, 'same compiled object after 700 more templates');
+    });
+
     it('caches same reference templates (HTM-style optimization)', () => {
         clearTemplateCache();
 

@@ -89,8 +89,10 @@ export default defineComponent('user-card', UserCard);
 - **Getters must read only `state`/`stores`/`props`** - they're cached and only invalidated by
   reactive changes. Never read refs, DOM measurements, or non-reactive instance fields in a
   getter: mixed reads cache on the reactive part and silently go stale on the rest (use a
-  method instead). Getters with no reactive dependency at all are detected at mount and re-run
-  on every read (correct, but uncached).
+  method instead). Getters are lazy - each runs at its first read, not at connect. Getters with
+  no reactive dependency at all are detected at that first read and re-run on every read
+  (correct, but uncached). `node tools/scripts/getters.mjs <dir>` lists getters that read a
+  non-reactive field.
 - **Migrating from `data()`? The timing differs.** `data()` ran at element construction and saw
   prop *defaults*; the class constructor runs at first connect and sees *real* prop values:
 

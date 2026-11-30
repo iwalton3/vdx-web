@@ -824,7 +824,7 @@ template() {
             header="Dialog Title"
             modal="true"
             closable="true"
-            style="width: 500px;"
+            dialog-style="width: 500px;"
             on-change="${(e, val) => this.state.visible = val}">
             <p>Dialog content here.</p>
             <div slot="footer">
@@ -841,6 +841,7 @@ template() {
 - `header` - Dialog title
 - `modal` - Show modal backdrop
 - `closable` - Show close button
+- `dialog-style` - Inline style for the dialog box (`style=""` styles the `<cl-dialog>` host element)
 
 ### cl-sidebar
 

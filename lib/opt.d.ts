@@ -47,4 +47,5 @@
  *     }))
  * });
  */
+/** @deprecated Use the build-time optimizer (tools/optimize.js) or contain(). Kept for all of 1.x. */
 export function opt(templateFn: () => ReturnType<typeof import('./framework.js').html>): string;

@@ -115,7 +115,7 @@ defineComponent('my-component', MyComponent);
 **Key points:**
 - If no flush is pending, one is scheduled - `mutate; await nextRender()` always works.
 - Waits through `mounted()` hooks of newly mounted children: state they write during `mounted()` is rendered by the time the promise resolves.
-- Newly mounted conditional branches are present when the promise resolves. This is what `flushSync()` can NOT give you (see below).
+- Newly mounted conditional branches are present when the promise resolves, including a component that switched to a different whole template - the one case `flushSync()` does not cover (see below).
 - Also available as `this.nextRender()` on components. It delegates to the global function - rendering is globally batched, so there is no per-component variant.
 - Prefer `this.querySelector(...)` over `this.refs` for nodes in a freshly shown branch (see [Refs in components.md](components.md#refs-dom-references)).
 - To wait for a **child component** (including one whose definition lazy-loads), use `this.whenMounted('child-tag')` instead - see [components.md](components.md#waiting-for-the-dom-nextrender--whenmounted).
@@ -142,7 +142,12 @@ class MyList extends Component {
 defineComponent('my-list', MyList);
 ```
 
-**⚠️ flushSync does NOT mount new conditional branches.** A node shown by `when()` this tick is re-instantiated on a microtask after the flush - even right after `flushSync(() => this.state.editing = true)`, the branch's nodes (and their refs) can still be missing. Use `await nextRender()` whenever the state change reveals new template branches.
+**What flushSync() guarantees.** It renders until nothing is pending: the change, the child
+components it reaches through props (and their children), and the `when()` branches they show
+are all in the DOM when it returns. One boundary: a component whose `template()` returns a
+*different whole template* (`return a ? html\`...\` : html\`...\``) mounts the new one on a
+microtask, so right after `flushSync` its nodes and refs are still missing. Use
+`await nextRender()` for that case, and whenever you don't need synchronous rendering.
 
 **Use `flushSync()` sparingly** - it bypasses batching and forces immediate rendering, which can hurt performance if overused.
 
