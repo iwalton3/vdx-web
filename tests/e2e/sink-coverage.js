@@ -57,6 +57,12 @@ const EXPLAINED = {
         'shadows the prototype accessor forever (ATTR-CONTRACT-HANDOFF.md, "Do not")',
     "} catch {":
         'a native DOM setter that throws; no attribute in the matrix has one',
+    "if (name === 'value' && boundSelectValues.has(el)) boundSelectValues.set(el, value);":
+        'a bound <select> value going nullish - the matrix binds no <select> value; ' +
+        'B3 rows in tests/e2e/run-trusted.mjs (probe:sel-plain, sel-model)',
+    "if (el.tagName === 'SELECT') trackSelectValue(el, value);":
+        'a bound <select> value - the matrix binds no <select> value; ' +
+        'B3 rows in tests/e2e/run-trusted.mjs (probe:sel-plain, sel-model)',
     "return isBooleanAttr(name, notHtmlElement) ? true : value;":
         'a literal boolean attribute inside a dynamic subtree - the matrix has none; ' +
         'pinned by tests/framework/boolean-attrs.test.js'

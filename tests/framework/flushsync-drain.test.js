@@ -3,7 +3,7 @@
  * Ported from controlled-vdx:tests/framework/v2-round.test.js (S16, S16b, A2 contract).
  */
 import { describe, assert } from './test-runner.js';
-import { defineComponent, Component, html, when, flushSync, nextRender } from '../../lib/framework.js';
+import { defineComponent, Component, html, when, flushSync, nextRender, reactive, createEffect } from '../../lib/framework.js';
 
 const tick = (ms = 60) => new Promise(r => setTimeout(r, ms));
 let n = 0;
@@ -71,5 +71,18 @@ describe('D1: flushSync drains', function (it) {
         const later = !!el.querySelector('.alt');
         el.remove();
         assert.deepEqual([sync, later], [false, true], 'absent right after flushSync, present after nextRender');
+    });
+
+    it('flushSync inside an effect (a re-entrant flush) returns without spinning or logging', async () => {
+        const s = reactive({ x: 0, y: 0 });
+        let other = 0;
+        const errs = []; const e = console.error; console.error = (...a) => { errs.push(a.join(' ')); };
+        const e1 = createEffect(() => { if (s.x) { s.y = 1; flushSync(() => {}); } });
+        const e2 = createEffect(() => { s.y; other++; });
+        try {
+            s.x = 1;
+            await tick(20);
+        } finally { console.error = e; e1.dispose(); e2.dispose(); }
+        assert.deepEqual([errs.filter(m => m.includes('not quiet')).length, other], [0, 2], '[not-quiet logs, runs of the other effect]');
     });
 });

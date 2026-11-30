@@ -1,9 +1,11 @@
 /*! VDX utils v1.2.0 | MIT | https://vanilladx.dev | https://github.com/iwalton3/vdx-web */
-import{createStore,withoutTracking,boolProp}from'./framework.js';export{boolProp};export function memoize(fn){let cache=null;let deps=[];let hasCache=false;return function(...currentDeps){if (hasCache&&depsEqual(deps,currentDeps)){return cache;}deps=currentDeps;cache=fn.apply(this,currentDeps);hasCache=true;return cache;};}
+import{createStore,withoutTracking,boolProp}from'./framework.js';export{boolProp};export function memoize(fn){let cache=null;let deps=[];let hasCache=false;return function(...currentDeps){if (hasCache&&depsEqual(deps,currentDeps)){return cache;}
+deps=currentDeps;cache=fn.apply(this,currentDeps);hasCache=true;return cache;};}
 function depsEqual(a,b){if (a.length!==b.length) return false;for (let i=0;i<a.length;i++){if (!shallowEqual(a[i],b[i])) return false;}
 return true;}
 function shallowEqual(a,b){if (a===b) return true;if (a==null||b==null) return false;if (typeof a!=='object'||typeof b!=='object') return false;if (Array.isArray(a)&&Array.isArray(b)){if (a.length!==b.length) return false;for (let i=0;i<a.length;i++){if (a[i]!==b[i]) return false;}
-return true;}const keysA=Object.keys(a);const keysB=Object.keys(b);if (keysA.length!==keysB.length) return false;for (const key of keysA){if (a[key]!==b[key]) return false;}
+return true;}
+const keysA=Object.keys(a);const keysB=Object.keys(b);if (keysA.length!==keysB.length) return false;for (const key of keysA){if (a[key]!==b[key]) return false;}
 return true;}
 export function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
 export function debounce(fn,delay=300){let timeout;return function(...args){clearTimeout(timeout);timeout=setTimeout(()=>fn.apply(this,args),delay);};}
@@ -41,13 +43,18 @@ return ()=>{unsubscribeStore();if (mq){if (mq.removeEventListener) mq.removeEven
 export function range(a,b=null,step=1){let start=0;let stop=a;if (b!==null){start=a;stop=b;}
 const result=[];for (let i=start;i<stop;i+=step){result.push(i);}
 return result;}
-const lazyCache=new Map();export function lazy(importFn){if (lazyCache.has(importFn)){return lazyCache.get(importFn);}const loadPromise=importFn().then(module=>{return true;}).catch(error=>{lazyCache.delete(importFn);throw error;});lazyCache.set(importFn,loadPromise);return loadPromise;}
+const lazyCache=new Map();export function lazy(importFn){if (lazyCache.has(importFn)){return lazyCache.get(importFn);}
+const loadPromise=importFn().then(module=>{return true;}).catch(error=>{lazyCache.delete(importFn);throw error;});lazyCache.set(importFn,loadPromise);return loadPromise;}
 export function preloadLazy(importFn){return lazy(importFn);}
 export function clearLazyCache(){lazyCache.clear();}
-function stripProxies(obj,seen=new WeakSet()){if (obj===null||typeof obj!=='object'){return obj;}if (seen.has(obj)){return'[Circular]';}
-seen.add(obj);if (Array.isArray(obj)){return obj.map(item=>stripProxies(item,seen));}if (obj instanceof Date||obj instanceof RegExp||obj instanceof Error){return obj;}const plain={};for (const key in obj){if (key==='__isReactive') continue;try{plain[key]=stripProxies(obj[key],seen);}catch (e){plain[key]='[Error accessing property]';}}
+function stripProxies(obj,seen=new WeakSet()){if (obj===null||typeof obj!=='object'){return obj;}
+if (seen.has(obj)){return'[Circular]';}
+seen.add(obj);if (Array.isArray(obj)){return obj.map(item=>stripProxies(item,seen));}
+if (obj instanceof Date||obj instanceof RegExp||obj instanceof Error){return obj;}
+const plain={};for (const key in obj){if (key==='__isReactive') continue;try{plain[key]=stripProxies(obj[key],seen);}catch (e){plain[key]='[Error accessing property]';}}
 return plain;}
-export function rlog(fn,options={}){if (typeof fn!=='function'){console.warn('[rlog] First argument must be a function to avoid reactive tracking');console.log(fn);return;}const stripped=withoutTracking(()=>{const values=fn();const arr=Array.isArray(values)?values:[values];return arr.map(arg=>{if (arg===null||typeof arg!=='object'){return arg;}
+export function rlog(fn,options={}){if (typeof fn!=='function'){console.warn('[rlog] First argument must be a function to avoid reactive tracking');console.log(fn);return;}
+const stripped=withoutTracking(()=>{const values=fn();const arr=Array.isArray(values)?values:[values];return arr.map(arg=>{if (arg===null||typeof arg!=='object'){return arg;}
 return stripProxies(arg);});});if (options.json){const jsonArgs=stripped.map(arg=>{if (typeof arg==='string'){return arg;}
 try{return JSON.stringify(arg,null,2);}catch (e){return String(arg);}});console.log(...jsonArgs);}else{console.log(...stripped);}}
 export default notify;

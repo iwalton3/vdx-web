@@ -29,6 +29,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { parseError } from './parse-check.js';
 import {
     maskStringsAndComments,
     buildRegistry as buildTemplateRegistry,
@@ -2197,8 +2198,9 @@ function minifyCode(code, generateMap = false, filename = 'source.js') {
 
         // Skip single-line comments
         if (char === '/' && code[i + 1] === '/') {
+            // Leave the newline for the whitespace pass: it may be the ASI-significant
+            // break between two class fields (`static props = {...}` // c `static model`)
             while (i < len && code[i] !== '\n') advance();
-            if (i < len) advance();
             continue;
         }
 
@@ -2218,8 +2220,18 @@ function minifyCode(code, generateMap = false, filename = 'source.js') {
                 emit('\n');
             } else {
                 advance(); advance();
+                const blockStart = i;
                 while (i < len && !(code[i] === '*' && code[i + 1] === '/')) advance();
                 if (i < len) { advance(); advance(); }
+                // A comment spanning lines may be the only line break between a class
+                // field initializer and the next member: keep it (see the whitespace rule)
+                // (spaces/tabs after the `*/` may sit before the member: look past them)
+                let next = i;
+                while (code[next] === ' ' || code[next] === '\t') next++;
+                if (code.slice(blockStart, i).includes('\n') && /[}\]`'"]/.test(lastChar) && /[a-zA-Z_$#]/.test(code[next] ?? '')) {
+                    emit('\n');
+                    lastChar = '\n';
+                }
             }
             continue;
         }
@@ -2518,7 +2530,7 @@ function minifyCode(code, generateMap = false, filename = 'source.js') {
                 if (needsSpace) {
                     emit(' ');
                     lastChar = ' ';
-                } else if (hadNewline && /[}\]`'"]/.test(lastChar) && /[a-zA-Z_$]/.test(nextChar)) {
+                } else if (hadNewline && /[}\]`'"]/.test(lastChar) && /[a-zA-Z_$#]/.test(nextChar)) {
                     // Preserve an ASI-significant line break. A class field initializer
                     // (`static props = {...}`, `static styles = ` + backtick template) ends
                     // without a semicolon and relies on the newline to separate it from the
@@ -2708,7 +2720,8 @@ function processJsFile(inputPath, outputPath, options) {
         outputSize: content.length,
         hasSourceMap: !!sourceMap,
         fixedCount,
-        unfixableCount
+        unfixableCount,
+        parseError: parseError(content, outputPath)
     };
 }
 
@@ -3267,6 +3280,7 @@ function main() {
     let totalFixed = 0;
     let totalUnfixable = 0;
     const warningFiles = [];
+    const brokenFiles = [];
 
     for (const relativePath of files) {
         const inputPath = path.join(inputDir, relativePath);
@@ -3297,6 +3311,7 @@ function main() {
             if (result.fixedCount > 0) {
                 warningFiles.push({ path: relativePath, count: result.fixedCount });
             }
+            if (result.parseError) brokenFiles.push({ path: relativePath, why: result.parseError });
             if (options.verbose) {
                 const saved = result.originalSize - result.outputSize;
                 const percent = result.originalSize > 0 ? Math.round((saved / result.originalSize) * 100) : 0;
@@ -3350,6 +3365,15 @@ function main() {
             console.log(`    - ${filePath} (${count})`);
         }
         console.log(`  Run with --lint-only to see details.`);
+    }
+
+    // Output a browser would refuse at load: never report success over it
+    if (brokenFiles.length > 0) {
+        console.log(`\n\x1b[31m❌ ${brokenFiles.length} output file(s) do not parse:\x1b[0m`);
+        for (const { path: filePath, why } of brokenFiles) console.log(`    - ${filePath}: ${why}`);
+        console.log('   Usually an optimizer rewrite of a pattern it cannot handle (a shadowed name, say);');
+        console.log('   write that expression with contain() by hand, or exclude the file.\n');
+        process.exit(1);
     }
 
     // In --strict mode, fail if there are any unfixable issues

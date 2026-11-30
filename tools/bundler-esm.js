@@ -21,31 +21,23 @@
  */
 
 import fs from 'fs';
-import { execFileSync } from 'child_process';
 
 /**
  * A bundle that does not parse must never reach dist/. Concatenating modules
  * turns two top-level `const X` in different files into a SyntaxError that no
  * suite in this repo sees - they run lib/ - and that every downstream page
- * hits at load. Refuse loudly, with a non-zero exit. `node --check` on an
- * .mjs path is the parser that reads a bundle as the module it is.
+ * hits at load. Refuse loudly, with a non-zero exit.
  */
 function assertParses(content, file) {
-    const probe = file + '.check.mjs';
-    fs.writeFileSync(probe, content);
-    try {
-        execFileSync(process.execPath, ['--check', probe], { stdio: 'pipe' });
-    } catch (e) {
-        const why = String(e.stderr || e.message).trim().split('\n').filter(l => /Error/.test(l)).join(' ');
-        console.error(`\n✗ refusing to write ${file}: it does not parse\n  ${why}`);
-        process.exit(1);
-    } finally {
-        fs.unlinkSync(probe);
-    }
+    const why = parseError(content, file);
+    if (!why) return;
+    console.error(`\n✗ refusing to write ${file}: it does not parse\n  ${why}`);
+    process.exit(1);
 }
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { maskStringsAndComments } from './template-lint.js';
+import { parseError } from './parse-check.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1508,8 +1500,9 @@ function minifyCode(code, generateMap = false, fileMap = null) {
 
         // Skip single-line comments
         if (char === '/' && code[i + 1] === '/') {
+            // Leave the newline for the whitespace pass: it may be the ASI-significant
+            // break between two class fields (`static props = {...}` // c `static model`)
             while (i < len && code[i] !== '\n') advance();
-            if (i < len) advance(); // skip newline
             continue;
         }
 
@@ -1531,8 +1524,18 @@ function minifyCode(code, generateMap = false, fileMap = null) {
             } else {
                 // Skip regular comment
                 advance(); advance(); // skip /*
+                const blockStart = i;
                 while (i < len && !(code[i] === '*' && code[i + 1] === '/')) advance();
                 if (i < len) { advance(); advance(); } // skip */
+                // A comment spanning lines may be the only line break between a class
+                // field initializer and the next member: keep it (see the whitespace rule)
+                // (spaces/tabs after the `*/` may sit before the member: look past them)
+                let next = i;
+                while (code[next] === ' ' || code[next] === '\t') next++;
+                if (code.slice(blockStart, i).includes('\n') && /[}\]`'"]/.test(lastChar) && /[a-zA-Z_$#]/.test(code[next] ?? '')) {
+                    emit('\n');
+                    lastChar = '\n';
+                }
             }
             continue;
         }
@@ -1829,7 +1832,7 @@ function minifyCode(code, generateMap = false, fileMap = null) {
                 if (needsSpace) {
                     emit(' ');
                     lastChar = ' ';
-                } else if (hadNewline && /[}\]`'"]/.test(lastChar) && /[a-zA-Z_$]/.test(nextChar)) {
+                } else if (hadNewline && /[}\]`'"]/.test(lastChar) && /[a-zA-Z_$#]/.test(nextChar)) {
                     // Preserve an ASI-significant line break. A class field initializer
                     // (`static props = {...}`, `static styles = ` + backtick template) ends
                     // without a semicolon and relies on the newline to separate it from the
