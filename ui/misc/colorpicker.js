@@ -20,11 +20,20 @@ export class ClColorpicker extends Component {
 
         this.state = {
             showPicker: false,
-            internalValue: '#000000' // Will be synced in mounted()
+            internalValue: '#000000'
         };
+        this.seedState();
     }
 
     mounted() {
+        this.seedState();
+    }
+
+    // From props at construction, and on a connect only if they changed since: a move keeps the user's state.
+    seedState() {
+        const seen = [this.props.value, this.props.inline];
+        if (this._seededWith && seen.every((v, i) => Object.is(v, this._seededWith[i]))) return;
+        this._seededWith = seen;
         // Initialize internal value from props
         this.state.internalValue = this.props.value || '#000000';
 

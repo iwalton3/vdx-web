@@ -22,9 +22,18 @@ export class ClRating extends Component {
         super(props);
 
         this.state = { internalValue: 0, hover: null };
+        this.seedState();
     }
 
     mounted() {
+        this.seedState();
+    }
+
+    // From props at construction, and on a connect only if they changed since: a move keeps the user's state.
+    seedState() {
+        const seen = [this.props.value];
+        if (this._seededWith && seen.every((v, i) => Object.is(v, this._seededWith[i]))) return;
+        this._seededWith = seen;
         this.state.internalValue = Number(this.props.value) || 0;
     }
 

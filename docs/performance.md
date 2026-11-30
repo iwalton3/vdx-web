@@ -122,8 +122,12 @@ class SongList extends Component {
         this.state = { songs: versionedList([]) };
     }
 
+    mounted() {
+        this._win.attach();     // re-arms after a move; a no-op on first mount
+    }
+
     unmounted() {
-        this._win.destroy();
+        this._win.destroy();    // release until next use
     }
 
     template() {
@@ -143,7 +147,7 @@ class SongList extends Component {
 defineComponent('song-list', SongList);
 ```
 
-The controller's getters (`visibleStart`, `visibleEnd`, `offsetY`, `totalHeight`) are reactive - reading them in the template tracks them. With a `versionedList` (or fully reactive) item source, `count: () => this.state.songs.length` is a reactive read, so the controller picks up structural changes automatically - no manual `refresh()` calls. `refresh()` remains only for plain `untracked()` sources mutated in place; `scrollToIndex`/`scrollToTop`/`scrollToBottom` handle position math per scroll mode; `setScrollContainer()` re-wires the scroll mode; `attach()`/`detach()` support element reconnection (`destroy()` is full teardown).
+The controller's getters (`visibleStart`, `visibleEnd`, `offsetY`, `totalHeight`) are reactive - reading them in the template tracks them. With a `versionedList` (or fully reactive) item source, `count: () => this.state.songs.length` is a reactive read, so the controller picks up structural changes automatically - no manual `refresh()` calls. `refresh()` remains only for plain `untracked()` sources mutated in place; `scrollToIndex`/`scrollToTop`/`scrollToBottom` handle position math per scroll mode; `setScrollContainer()` re-wires the scroll mode; `attach()`/`detach()` support element reconnection; `destroy()` releases listeners and the count subscription until the next `attach()`.
 
 **Scroll anchoring**: windowed rows are constantly replaced, and browser
 scroll anchoring (worst on Android Chrome) compensates for replaced anchor

@@ -26,6 +26,9 @@ export class ClOtp extends Component {
 
     mounted() {
         this._applyValue(this.props.value);
+        // autofocus is for the first mount only: a move must not steal focus
+        if (this._autofocused) return;
+        this._autofocused = true;
         if (boolProp(this.props.autofocus) && !boolProp(this.props.disabled)) {
             const first = this._boxes()[0];
             if (first) first.focus();

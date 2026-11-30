@@ -542,7 +542,8 @@ constructor(props) {
     });
     this.state = { items: untracked([]) };
 }
-unmounted() { this._win.destroy(); }
+mounted() { this._win.attach(); }      // re-arms after a move (idempotent)
+unmounted() { this._win.destroy(); }   // release until next use
 template() {
     const win = this._win;
     return html`
@@ -628,7 +629,7 @@ unmounted() { this._overlay.destroy(); }
 | `open()` | Promote the panel to the top layer (`showPopover`), position it, attach scroll/resize/outside-pointerdown/Escape listeners. No-op if already open. |
 | `close()` | `hidePopover`, detach all listeners. Idempotent. |
 | `reposition()` | Recompute from the anchor's `getBoundingClientRect()` and write `position:fixed; top/left/width/max-height` onto the panel. Runs on scroll/resize; also exposed. |
-| `destroy()` | `close()` + mark dead. Call from `unmounted()`. |
+| `destroy()` | Release until next use: `close()`; the next `open()` re-arms. Call from `unmounted()` - a moved component opens again. |
 
 Give the panel `popover="manual"` in the template (starts it as a hidden popover, avoiding a
 one-frame flash in normal flow) and drop `position:absolute; top:100%` from its CSS - the helper

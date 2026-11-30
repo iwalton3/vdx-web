@@ -18,9 +18,18 @@ export class ClTabview extends Component {
         this.state = {
             activeTab: 0
         };
+        this.seedState();
     }
 
     mounted() {
+        this.seedState();
+    }
+
+    // From props at construction, and on a connect only if they changed since: a move keeps the user's state.
+    seedState() {
+        const seen = [this.props.activeindex];
+        if (this._seededWith && seen.every((v, i) => Object.is(v, this._seededWith[i]))) return;
+        this._seededWith = seen;
         // Convert to number since props from HTML attributes are strings
         this.state.activeTab = parseInt(this.props.activeindex, 10) || 0;
     }

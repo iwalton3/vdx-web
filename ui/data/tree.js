@@ -20,9 +20,18 @@ export class ClTree extends Component {
             expandedKeys: new Set(),
             selectedKeys: new Set()
         };
+        this.seedState();
     }
 
     mounted() {
+        this.seedState();
+    }
+
+    // From props at construction, and on a connect only if they changed since: a move keeps the user's state.
+    seedState() {
+        const seen = [this.props.selection];
+        if (this._seededWith && seen.every((v, i) => Object.is(v, this._seededWith[i]))) return;
+        this._seededWith = seen;
         if (this.props.selection) {
             const keys = Array.isArray(this.props.selection)
                 ? this.props.selection

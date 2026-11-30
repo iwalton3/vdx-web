@@ -44,9 +44,18 @@ export class ClDatatable extends Component {
             sortDirection: 1,
             datatableId: `cl-datatable-${++datatableIdCounter}`
         };
+        this.seedState();
     }
 
     mounted() {
+        this.seedState();
+    }
+
+    // From props at construction, and on a connect only if they changed since: a move keeps the user's state.
+    seedState() {
+        const seen = [this.props.sortfield, this.props.sortorder];
+        if (this._seededWith && seen.every((v, i) => Object.is(v, this._seededWith[i]))) return;
+        this._seededWith = seen;
         this.state.sortBy = this.props.sortfield;
         this.state.sortDirection = this.props.sortorder;
     }

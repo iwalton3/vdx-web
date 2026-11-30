@@ -19,6 +19,9 @@ class TestHelper {
     async setup() {
         this.browser = await puppeteer.launch({
             headless: 'new',
+            // VDX_BROWSER=/path/to/chrome: a browser with Element.moveBefore (Chrome 133+);
+            // the bundled Chrome 121 only exercises the move fallback.
+            executablePath: process.env.VDX_BROWSER || undefined,
             args: ['--no-sandbox', '--disable-setuid-sandbox']
         });
 

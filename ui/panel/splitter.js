@@ -21,9 +21,18 @@ export class ClSplitter extends Component {
             startPos: 0,
             startSizes: []
         };
+        this.seedState();
     }
 
     mounted() {
+        this.seedState();
+    }
+
+    // From props at construction, and on a connect only if they changed since: a move keeps the user's state.
+    seedState() {
+        const seen = [this.props.panelsizes];
+        if (this._seededWith && seen.every((v, i) => Object.is(v, this._seededWith[i]))) return;
+        this._seededWith = seen;
         this.state.sizes = [...this.props.panelsizes];
     }
 

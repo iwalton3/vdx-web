@@ -29,7 +29,9 @@ export class ClCodeBlock extends Component {
 
     mounted() {
         this._pre = this.refs.code;
-        if (this.props.src) {
+        // Fetch once per src: mounted() runs again after every move.
+        if (this.props.src && this._fetchedSrc !== this.props.src) {
+            this._fetchedSrc = this.props.src;
             fetch(this.props.src)
                 .then((r) => { if (!r.ok) throw new Error(`${r.status} ${r.statusText}`); return r.text(); })
                 .then((text) => this._setCode(text.replace(/\s+$/, '\n')))

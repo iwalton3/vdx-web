@@ -79,8 +79,11 @@ export default defineComponent('user-card', UserCard);
   shadows them. The framework deletes the field at mount and warns, and
   `node optimize.js --lint-only` flags it statically. Ditto fields named `children`, `slots`,
   or `style`.
-- **The constructor runs once per element** - reconnection (moving the element in the DOM) does
-  not re-run it, and `mounted()`/`unmounted()` may fire multiple times around it.
+- **The constructor runs once per element; `mounted()` runs on every connect.** Reconnection
+  (moving the element in the DOM) does not re-run the constructor, and `mounted()`/`unmounted()`
+  may fire several times around it. So seed state - from props or anything else - in the
+  constructor, and only acquire and release resources (listeners, timers, controllers) in
+  `mounted()`/`unmounted()`. State seeded in `mounted()` is reset by every move.
 - **Don't write to `el.state` before the element is connected** - class components create their
   state at first connect; pre-connect writes are discarded. Pass props instead.
 - **Getters must read only `state`/`stores`/`props`** - they're cached and only invalidated by
@@ -665,7 +668,7 @@ async mounted() {
 
 **Key points:**
 - Never rejects. Resolves `null` if **this** component (the waiter) unmounts while waiting - callers write `if (!el) return;`, no try/catch
-- Never resolves a **detached** element: if the awaited element unmounts mid-wait (e.g. a DOM move), the wait continues until it re-mounts (fresh render + `mounted()`) or the waiter unmounts
+- Never resolves a **detached** element: if the awaited element unmounts mid-wait (e.g. a DOM move in a browser without `moveBefore()`), the wait continues until it re-mounts (fresh render + `mounted()`) or the waiter unmounts
 - Works with lazily loaded definitions: it waits through `customElements.whenDefined()` for a not-yet-defined tag
 - A defined **non-VDX** custom element (third-party) has no first-render promise; it resolves after one render lap - "defined + present" is the strongest guarantee it can offer
 - Use it instead of `nextRender()` when you need a child's `mounted()` to have run (e.g. before calling its methods), not just the DOM to exist
@@ -861,9 +864,10 @@ Tasks created with `this.createTask()` have their in-flight runs cancelled autom
 
 ### Reconnection (DOM moves)
 
-Moving an element in the DOM (drag-reorder, re-parenting, list re-keying) disconnects and reconnects it **synchronously**. The framework guarantees:
+Moving an element in the DOM (drag-reorder, re-parenting, list re-keying) may disconnect and reconnect it, **synchronously** when it does. The framework guarantees:
 
-- `mounted()`/`unmounted()` fire as **balanced pairs** - a move delivers one `unmounted()` then one `mounted()`; `unmounted()` is never delivered for a mount that didn't complete
+- A move **may or may not** deliver `unmounted()` then `mounted()`, depending on the browser. Where the browser has `Element.moveBefore()` (Chromium 133+, Firefox 144+), the framework's keyed `each()`/`memoEach()` reorders and `moveNode()` move rows atomically: no lifecycle callback fires, and focus and open popovers are kept. Elsewhere, and for moves the framework does not make (`appendChild` of a connected element, re-parenting), the element disconnects and reconnects. Components must handle both
+- When they fire, `mounted()`/`unmounted()` are **balanced pairs**; `unmounted()` is never delivered for a mount that didn't complete
 - The class constructor still runs **once per element** - re-initialize per-connect resources in `mounted()`, release them in `unmounted()`
 - `props.children`/`props.slots` keep the original light-DOM capture (the component's own rendered output is never re-captured)
 - Attribute changes made while detached are applied on reconnect (`propsChanged` does not fire for them; the reconnect render reads fresh props)

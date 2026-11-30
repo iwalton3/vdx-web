@@ -788,6 +788,13 @@ export function memo<T extends (...args: any[]) => any>(
 export function flushSync<T>(fn: () => T): T;
 
 /**
+ * Move a node keeping its components alive where the browser supports atomic
+ * moves (Element.moveBefore: Chromium 133+, Firefox 144+); elsewhere
+ * unmounted()/mounted() fire, as for parent.insertBefore(node, before).
+ */
+export function moveNode(node: Node, parent: Node, before?: Node | null): void;
+
+/**
  * Flush any pending renders synchronously.
  * Useful for tests that need to verify DOM state immediately after state changes.
  * In normal application code, you don't need this - use flushSync() instead.
