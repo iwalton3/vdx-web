@@ -120,14 +120,14 @@ describe('F5: backlog patch fixes', function (it) {
     });
     it('BL33 S35: the style scoper passes non-selector and statement at-rules through', async () => {
         const tag = 'blf-s35';
-        defineComponent(tag, {
-            styles: `@import url("x.css");
+        defineComponent(tag, class extends Component {
+            static styles = `@import url("x.css");
 @font-face { font-family: X; src: url(x.woff); }
 @property --x { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @page { margin: 1cm; }
 @layer a, b;
 .q::after { content: "}"; }
-.last { color: red; }`,
+.last { color: red; }`;
             template() { return html`<div class="last">s</div>`; }
         });
         const el = document.createElement(tag); document.body.appendChild(el); await tick();

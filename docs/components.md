@@ -83,7 +83,9 @@ export default defineComponent('user-card', UserCard);
   (moving the element in the DOM) does not re-run the constructor, and `mounted()`/`unmounted()`
   may fire several times around it. So seed state - from props or anything else - in the
   constructor, and only acquire and release resources (listeners, timers, controllers) in
-  `mounted()`/`unmounted()`. State seeded in `mounted()` is reset by every move.
+  `mounted()`/`unmounted()`. State seeded in `mounted()` is reset by every move. A prop copied
+  into state needs a `propsChanged` path to follow later changes, including ones made while the
+  element was detached (delivered at reconnect).
 - **Don't write to `el.state` before the element is connected** - class components create their
   state at first connect; pre-connect writes are discarded. Pass props instead.
 - **Getters must read only `state`/`stores`/`props`** - they're cached and only invalidated by
@@ -872,7 +874,7 @@ Moving an element in the DOM (drag-reorder, re-parenting, list re-keying) may di
 - When they fire, `mounted()`/`unmounted()` are **balanced pairs**; `unmounted()` is never delivered for a mount that didn't complete
 - The class constructor still runs **once per element** - re-initialize per-connect resources in `mounted()`, release them in `unmounted()`
 - `props.children`/`props.slots` keep the original light-DOM capture (the component's own rendered output is never re-captured)
-- Attribute changes made while detached are applied on reconnect (`propsChanged` does not fire for them; the reconnect render reads fresh props)
+- Prop and attribute changes made while detached reach `propsChanged` on reconnect, before that connect's render: once per prop, with the last value (`oldValue` is the value at disconnect; a prop set back to that value is not delivered). So state set from a prop is kept across a move, and a prop changed later - connected or detached - reaches the component through `propsChanged`
 
 ### propsChanged(prop, newValue, oldValue)
 

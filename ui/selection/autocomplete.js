@@ -54,16 +54,14 @@ export class ClAutocomplete extends Component {
         this.seedState();
     }
 
-    mounted() {
-        this.seedState();
+    seedState() {
+        this.state.inputValue = this.props.value;
     }
 
-    // From props at construction, and on a connect only if they changed since: a move keeps the user's state.
-    seedState() {
-        const seen = [this.props.value];
-        if (this._seededWith && seen.every((v, i) => Object.is(v, this._seededWith[i]))) return;
-        this._seededWith = seen;
-        this.state.inputValue = this.props.value;
+    propsChanged(prop, newValue) {
+        // x-model writing back this component's own emit is not a change: the field
+        // shows the picked suggestion's label, or what was typed after the debounce
+        if (prop === 'value' && newValue !== this._emitted) this.state.inputValue = newValue;
     }
 
     unmounted() {
@@ -101,6 +99,7 @@ export class ClAutocomplete extends Component {
         // Delay filtering
         this.state.timeout = setTimeout(() => {
             this.filterSuggestions(value);
+            this._emitted = value;
             this.emitChange(e, value);
         }, this.props.delay);
     }
@@ -134,6 +133,7 @@ export class ClAutocomplete extends Component {
 
         this.state.inputValue = displayValue;
         this._hideSuggestions();
+        this._emitted = value;
         this.emitChange(null, value);
     }
 

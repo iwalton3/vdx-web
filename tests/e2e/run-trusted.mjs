@@ -568,12 +568,12 @@ row('cl', 'MASK-3', 'fix:B6', '(555) 123-4567', async h => { await h.click('#ph 
     'a paste into a full field changes nothing');
 
 // --- slider --------------------------------------------------------------------
-row('slider', 'SL1', 'fix:B1', [{ cs: '53', n: 50, rr: '53', r: 50 }, { cs: '53', n: 50, rr: '53', r: 50 }], async h => {
+row('slider', 'SL1', 'fix:B1', [{ cs: '53', n: 50, rr: '53', r: 50 }, { cs: '53', n: 50, rr: '50', r: 50 }], async h => {
     await h.p.focus('#cs input'); for (let i = 0; i < 3; i++) await h.p.keyboard.press('ArrowRight'); await wait(40);
     await h.p.focus('#rr'); for (let i = 0; i < 3; i++) await h.p.keyboard.press('ArrowRight'); await wait(40);
     const g = () => h.p.evaluate(() => { const c = document.querySelector('t-all'); return { cs: document.querySelector('#cs input').value, n: c.state.n, rr: document.getElementById('rr').value, r: c.state.r }; });
     const a = await g(); await h.click('#t'); await wait(60); return [a, await g()];
-}, 'NAMED CHANGE (P4 on range): raw range clamp stays 53 after a re-render (main 50); cl-slider unchanged');
+}, 'range is outside rule 1 (review r1, A1): a re-render rewrites the raw range to the handler clamp, 50, as on main; cl-slider 53 as on main');
 
 // ---------------------------------------------------------------------------
 

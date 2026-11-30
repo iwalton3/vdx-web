@@ -229,6 +229,8 @@ Text input with validation support.
 - `pattern` - Regex validation pattern
 - `helptext` - Help text below input
 - `value` - Current value (use x-model for binding)
+- `model-filter` - Text filter for what the user types (also on cl-input-password, cl-input-search,
+  cl-textarea): see [templates.md](templates.md#filtering-what-the-user-types-model-filter)
 
 ### cl-input-number
 
@@ -249,6 +251,10 @@ Number input with increment/decrement buttons.
 - `min` / `max` - Value range
 - `step` - Increment step
 - `value` - Current value
+- `mode` - `"number"` (default) or `"string"` (decimal string; takes `model-filter`)
+
+While typing, number mode emits only a value that parses and is within `min`/`max` (the field keeps
+the text you typed); on change (blur, Enter) the value is clamped, and an empty field becomes `min`.
 
 ### cl-textarea
 

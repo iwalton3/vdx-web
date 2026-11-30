@@ -145,3 +145,15 @@ describe('C3: props still reach state across connects', function(it) {
     });
   }
 });
+
+describe('C3: a prop change then a user change survive a move (review r1, B1)', function(it) {
+  it('cl-tabview: activeindex set to 1, user selects tab 2, move -> tab 2', async () => {
+    const el = await mountWith('cl-tabview', { activeindex: 0, tabs: [{ header: 'a' }, { header: 'b' }, { header: 'c' }] });
+    el.activeindex = '1'; await frame();
+    const afterProp = el.state.activeTab;
+    el.selectTab(2); await frame();
+    await move(el);
+    const got = [afterProp, el.state.activeTab]; el.remove();
+    assert.deepEqual(got, [1, 2], 'activeTab after the prop change, after the move');
+  });
+});

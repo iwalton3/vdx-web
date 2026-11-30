@@ -885,6 +885,19 @@ defineComponent('my-form', MyForm);
 
 **Note:** Use sparingly - bypasses automatic batching and can hurt performance if overused. `flushSync()` renders until nothing is pending, child components and their `when()` branches included; a component whose `template()` switches to a different whole template mounts it on a microtask - use `await nextRender()` for that (see below).
 
+### moveNode(node, parent, before?)
+
+Moves `node` into `parent` before `before` (`null`: at the end), keeping the components in it
+alive where the browser supports atomic moves (`Element.moveBefore()`: Chromium 133+, Firefox
+144+) - no `unmounted()`/`mounted()`, focus and open popovers kept. Elsewhere it is
+`parent.insertBefore(node, before)` and the lifecycle fires. Scroll positions inside `node` are
+put back on both paths. Keyed `each()`/`memoEach()` reorders use the same move.
+
+```javascript
+import { moveNode } from './lib/framework.js';
+moveNode(panelEl, otherColumn);          // append, components stay mounted where supported
+```
+
 ### nextRender()
 
 Returns a promise that resolves after the next effect flush AND DOM commit complete - **including newly mounted conditional branches**. If no flush is pending, one is scheduled, so `mutate; await nextRender()` always works. This is the recommended default for "update state, then touch the resulting DOM"; `flushSync()` covers the genuinely synchronous cases.
@@ -1525,6 +1538,14 @@ Append to any event name; multiple modifiers chain:
 ```
 
 ## Special Attributes
+
+### model-filter
+
+`model-filter="methodName"` or `model-filter="${fn}"` on a text `<input>` or `<textarea>`:
+`filter(nextText, prevText)` returns the text to keep (return `prevText` to reject). It runs
+before the field's own `on-input`/`x-model` listeners, keeps the caret, and waits out IME
+composition. Text components (`cl-input-text`, `-password`, `-search`, `cl-textarea`,
+`cl-input-number mode="string"`) forward it. Details: [templates.md](templates.md#filtering-what-the-user-types-model-filter).
 
 ### x-model
 

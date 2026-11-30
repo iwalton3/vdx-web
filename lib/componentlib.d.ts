@@ -142,6 +142,8 @@ export interface ClBreadcrumbProps {
  * </cl-input-text>
  */
 export interface ClInputTextProps {
+  /** Text filter, filter(nextText, prevText) => text to keep; forwarded to the inner field (model-filter) */
+  modelFilter?: (next: string, prev: string) => string;
   /** Current value */
   value?: string;
   /** Placeholder text */
@@ -168,6 +170,8 @@ export interface ClInputTextProps {
  * cl-input-number - Number input with increment/decrement
  */
 export interface ClInputNumberProps {
+  /** Text filter, filter(nextText, prevText) => text to keep; forwarded to the inner field (model-filter); mode="string" only */
+  modelFilter?: (next: string, prev: string) => string;
   /** Current value */
   value?: number;
   /** Minimum value */
@@ -190,6 +194,8 @@ export interface ClInputNumberProps {
  * cl-input-password - Password input with visibility toggle
  */
 export interface ClInputPasswordProps {
+  /** Text filter, filter(nextText, prevText) => text to keep; forwarded to the inner field (model-filter) */
+  modelFilter?: (next: string, prev: string) => string;
   /** Current value */
   value?: string;
   /** Placeholder text */
@@ -208,6 +214,8 @@ export interface ClInputPasswordProps {
  * cl-input-search - Search input with clear button
  */
 export interface ClInputSearchProps {
+  /** Text filter, filter(nextText, prevText) => text to keep; forwarded to the inner field (model-filter) */
+  modelFilter?: (next: string, prev: string) => string;
   /** Current value */
   value?: string;
   /** Placeholder text */
@@ -238,6 +246,8 @@ export interface ClInputMaskProps {
  * cl-textarea - Multi-line text input
  */
 export interface ClTextareaProps {
+  /** Text filter, filter(nextText, prevText) => text to keep; forwarded to the inner field (model-filter) */
+  modelFilter?: (next: string, prev: string) => string;
   /** Current value */
   value?: string;
   /** Placeholder text */
@@ -558,8 +568,8 @@ export interface ClDialogProps {
   closable?: boolean;
   /** Close on mask click */
   dismissablemask?: boolean;
-  /** Inline style */
-  style?: string;
+  /** Inline style for the dialog box (style="" styles the host element) */
+  dialogStyle?: string;
 }
 
 /**
