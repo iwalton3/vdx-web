@@ -362,8 +362,9 @@ defineComponent('user-form', class extends Component {
 | file | FileList | Read-only binding |
 
 A bound field shows its bound value when that value changes; an unrelated re-render leaves what
-the user typed alone. To change or reject keystrokes, use
-[`model-filter`](templates.md#filtering-what-the-user-types-model-filter). To refuse a checkbox
+the user typed alone. To change or reject keystrokes, write
+`e.target.value` in the field's `on-input` handler - see
+[Filtering what the user types](templates.md#filtering-what-the-user-types). To refuse a checkbox
 click, call `e.preventDefault()` in `on-click` - see
 [Refusing or delaying a toggle](templates.md#refusing-or-delaying-a-toggle).
 
@@ -530,6 +531,11 @@ ${each(this.state.items, item => html`
     </li>
 `, item => item.id)}  // Key function
 ```
+
+A keyed reorder moves rows rather than re-creating them. A scrolled element inside a moved row
+keeps its scroll in Chromium and loses it in Firefox and in browsers without `moveBefore` (Safari today); to keep it everywhere, pass
+`{ onReorder: keepScroll }` (from `lib/utils.js`) as the fourth argument. See
+[templates.md](templates.md#keyed-moves-and-scroll).
 
 ### Raw HTML with `raw()`
 
@@ -733,6 +739,49 @@ handleColorChange(e) {
 }
 ```
 
+### Values Both Sides Change (linked state fields)
+
+Some values are changed by the user *and* may be set by the page - which tab is open, a star
+rating, a field's text. Keep them in a `linked()` state field: it follows the prop until the
+user acts, then holds the user's value until the page passes a different one.
+
+```javascript
+import { linked, resetLinked } from './lib/utils.js';
+
+defineComponent('star-rating', class extends Component {
+    static props = { value: 0 };
+
+    constructor(props) {
+        super(props);
+        // value="3" arrives as the string "3": parse it where you read it
+        this.state = { stars: linked(() => Number(this.props.value) || 0, { deps: () => [this.props.value] }) };
+    }
+
+    pick(star) {
+        this.state.stars = star;            // the user's choice
+        this.emitChange(null, star);        // so the parent can x-model="score"
+    }
+
+    reset() { resetLinked(this.state); }    // show the page's value again
+
+    template() {
+        return html`${each([1, 2, 3, 4, 5], n => html`
+            <button class="${n <= this.state.stars ? 'on' : ''}"
+                    on-click="${() => this.pick(n)}">★</button>`)}`;
+    }
+});
+```
+
+- `<star-rating x-model="score">` - the page and the stars stay in step.
+- `<star-rating value="3">` - three stars to start; the user's pick then stays, even when the
+  page re-renders.
+- When the page passes a *different* value, it replaces the user's. `el.reset()` shows the
+  page's value again on demand.
+
+Flags arrive as written too: read them with `boolProp(this.props.disabled)`, which makes
+`disabled="false"` false. See
+[components.md](components.md#values-the-user-and-the-page-share-linked).
+
 ### Refs (Direct DOM Access)
 
 ```javascript
@@ -800,7 +849,8 @@ unmounted() {
 
 ### propsChanged(prop, newValue, oldValue)
 
-Called when a prop changes:
+Called when a prop changes (while the component is connected - a change made while it is
+detached is read by the next render, not delivered here):
 
 ```javascript
 propsChanged(prop, newValue, oldValue) {

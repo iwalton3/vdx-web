@@ -830,7 +830,9 @@ export function buildRegistry(fileEntries) {
             h.opaque = parent.opaque;
         }
         const own = decl.harvest;
-        for (const v of own.props) h.props.add(v);
+        // An own key replaces the parent's classification, as the runtime's
+        // Object.assign does for props (component-class.js)
+        for (const v of own.props) { h.props.add(v); h.boolProps.delete(v); h.valueProps.delete(v); }
         for (const v of own.boolProps) h.boolProps.add(v);
         for (const v of own.valueProps) h.valueProps.add(v);
         for (const v of own.methods) { h.methods.add(v); h.getters.delete(v); }
@@ -1163,15 +1165,44 @@ export function lintTemplates(source, filePath, registry, options = {}) {
         }
 
         const templateSrc = source.slice(tpl.start, tpl.end);
+        // The static text only: ${...} blanked, so a nested template's tags and
+        // attributes cannot be matched as this one's (newlines kept for lineOf)
+        const staticSrc = (() => {
+            const keep = new Uint8Array(templateSrc.length);
+            for (const p of tpl.parts) keep.fill(1, p.start - tpl.start, p.end - tpl.start);
+            let s = '';
+            for (let i = 0; i < templateSrc.length; i++) {
+                s += keep[i] || templateSrc[i] === '\n' ? templateSrc[i] : ' ';
+            }
+            // ...and HTML comments, so a commented-out element cannot take a report's line
+            return s.replace(/<!--[\s\S]*?-->/g, m => m.replace(/[^\n]/g, ' '));
+        })();
         const occurrence = new Map();
+        // The walk is in document order: elementStart is the current element's
+        // `<tag` in staticSrc, so a report lands on that element's line, not on the
+        // Nth textual match of its pattern - a skipped (e.g. mapped) element before
+        // it would otherwise shift every later report (review r3, C25b)
+        let cursor = 0, elementStart = -1;
+        const enterElement = (tag) => {
+            const re = new RegExp('<' + escapeRegex(tag) + '(?=[\\s/>])', 'gi');
+            re.lastIndex = cursor;
+            const m = re.exec(staticSrc);
+            elementStart = m ? m.index : -1;
+            if (m) cursor = m.index + 1;
+        };
 
-        // Locate the Nth occurrence of a pattern inside this template
-        // (N tracked per key, so repeated identical bindings map to
-        // successive lines). Falls back to the template start line.
+        // Locate a pattern on the current element; outside an element (or when the
+        // element was not found) the Nth occurrence per key, else the template start.
         const locate = (key, regexSource) => {
+            const re = new RegExp(regexSource, 'g');
+            if (elementStart >= 0) {
+                re.lastIndex = elementStart;
+                const m = re.exec(staticSrc);
+                if (m) return lineOf(tpl.start + m.index);
+            }
             const n = occurrence.get(key) || 0;
             occurrence.set(key, n + 1);
-            const re = new RegExp(regexSource, 'g');
+            re.lastIndex = 0;
             let m, hit = null, count = 0;
             while ((m = re.exec(templateSrc)) !== null) {
                 hit = m.index;
@@ -1414,6 +1445,7 @@ export function lintTemplates(source, filePath, registry, options = {}) {
         const walk = (node) => {
             if (!node) return;
             if (node.type === 'element') {
+                if (node.tag) enterElement(node.tag);
                 if (node.events) {
                     for (const [eventName, defChain] of Object.entries(node.events)) {
                         let def = defChain;

@@ -791,6 +791,7 @@ export function flushSync<T>(fn: () => T): T;
  * Move a node keeping its components alive where the browser supports atomic
  * moves (Element.moveBefore: Chromium 133+, Firefox 144+); elsewhere
  * unmounted()/mounted() fire, as for parent.insertBefore(node, before).
+ * Focus is kept; scroll is the browser's - bracket with keepScroll() (lib/utils.js).
  */
 export function moveNode(node: Node, parent: Node, before?: Node | null): void;
 
@@ -989,8 +990,21 @@ export function when<T, E = null>(
 export function each<T>(
   array: T[] | null | undefined,
   mapFn: (item: T, index: number) => HtmlTemplate,
-  keyFn?: (item: T, index: number) => string | number
+  keyFn?: (item: T, index: number) => string | number,
+  options?: ListOptions
 ): HtmlTemplate;
+
+/**
+ * Options for a keyed list (each() with a keyFn, memoEach()).
+ */
+export interface ListOptions {
+  /**
+   * Called once per update that moves a row, before the first move, with the
+   * reused rows' nodes; a function it returns runs after the last move.
+   * `keepScroll` (lib/utils.js) keeps scrolled elements in moved rows.
+   */
+  onReorder?: (nodes: Node[]) => void | (() => void);
+}
 
 /**
  * Memoization cache for memoEach.
@@ -1000,7 +1014,7 @@ export type MemoCache = Map<string | number, { item: unknown; result: HtmlTempla
 /**
  * Options for memoEach().
  */
-export interface MemoEachOptions {
+export interface MemoEachOptions extends ListOptions {
   /**
    * If true, only compare keys (not item references).
    * Useful for virtual scroll where items may be different object refs with same key.

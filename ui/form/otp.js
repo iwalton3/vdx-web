@@ -7,7 +7,8 @@
  * reads them on demand. That keeps native typing/IME behaviour intact and avoids
  * a reactive value binding re-rendering (and clobbering) the input mid-keystroke.
  */
-import { defineComponent, html, each, boolProp, Component } from '../../lib/framework.js';
+import { linked, resetLinked } from '../../lib/utils.js';
+import { defineComponent, html, each, boolProp, Component, watch } from '../../lib/framework.js';
 
 /**
  * @fires input - detail: { value }
@@ -24,8 +25,14 @@ export class ClOtp extends Component {
         autofocus: false
     }
 
+    // The boxes hold the text; they are written from state.value - at mount (a
+    // move keeps the user's value) and, while mounted, when the value changes.
+    // The user's value, until the page changes the prop
+    state = { value: linked(() => this.props.value) };
+
     mounted() {
-        this._applyValue(this.props.value);
+        this._applyValue(this.state.value);
+        this._stopValue = watch(() => this.state.value, (v) => this._showValue(v));
         // autofocus is for the first mount only: a move must not steal focus
         if (this._autofocused) return;
         this._autofocused = true;
@@ -35,12 +42,18 @@ export class ClOtp extends Component {
         }
     }
 
-    propsChanged(prop, newValue) {
-        // Controlled updates only. Ignore null/undefined: those are never a
-        // meaningful controlled value and can arrive as a stray echo (a bound
-        // parent briefly clearing its model), which must not wipe the boxes.
-        // Clearing is done with value="".
-        if (prop === 'value' && newValue != null && String(newValue) !== this._read()) {
+    unmounted() {
+        this._stopValue();
+    }
+
+    // Drop the user's value: follow the page's prop again
+    reset(name) { resetLinked(this.state, name); }
+
+    _showValue(newValue) {
+        // Ignore null/undefined: those are never a meaningful value and can
+        // arrive as a stray echo (a bound parent briefly clearing its model),
+        // which must not wipe the boxes. Clearing is done with value="".
+        if (newValue != null && String(newValue) !== this._read()) {
             this._applyValue(newValue);
         }
     }
@@ -68,6 +81,7 @@ export class ClOtp extends Component {
 
     _emit() {
         const value = this._read();
+        this.state.value = value;
         this.emitChange(null, value);
         this.dispatchEvent(new CustomEvent('input', {
             bubbles: true, composed: true, detail: { value }

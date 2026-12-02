@@ -8,9 +8,9 @@
  *         { label: 'Payment', icon: '💳' },
  *         { label: 'Review', icon: '✓' }
  *     ]}"
- *     activeIndex="${this.state.currentStep}"
+ *     activeIndex="${this.state.step}"
  *     linear="${true}"
- *     on-change="handleStepChange"
+ *     on-change="${(e, v) => { this.state.step = v.step; }}"
  *     on-complete="handleComplete">
  *
  *     <div slot="step-0">Shipping form content...</div>
@@ -18,6 +18,7 @@
  *     <div slot="step-2">Review content...</div>
  * </cl-stepper>
  */
+import { linked, resetLinked } from '../../lib/utils.js';
 import { defineComponent, html, when, each, Component, boolProp } from '../../lib/framework.js';
 
 /**
@@ -41,21 +42,11 @@ export class ClStepper extends Component {
         super(props);
 
         this.state = {
-            currentStep: 0,
+            // The user's value, until the page changes the prop
+            activeIndex: linked(() => parseInt(this.props.activeIndex, 10) || 0, { deps: () => [this.props.activeIndex] }),
             completedSteps: new Set(),
             validationError: ''
         };
-        this.seedState();
-    }
-
-    seedState() {
-        this.state.currentStep = this.props.activeIndex || 0;
-    }
-
-    propsChanged(prop, newValue) {
-        if (prop === 'activeIndex') {
-            this.state.currentStep = newValue;
-        }
     }
 
     /**
@@ -68,16 +59,16 @@ export class ClStepper extends Component {
         if (index < 0 || index >= steps.length) return false;
 
         // If linear, can only go forward one step at a time or back freely
-        if (boolProp(this.props.linear) && index > this.state.currentStep + 1) {
+        if (boolProp(this.props.linear) && index > this.state.activeIndex + 1) {
             return false;
         }
 
         // If linear and going forward, validate current step
-        if (boolProp(this.props.linear) && index > this.state.currentStep) {
+        if (boolProp(this.props.linear) && index > this.state.activeIndex) {
             // Emit validation event, parent can call preventDefault
             const event = new CustomEvent('validate', {
                 detail: {
-                    step: this.state.currentStep,
+                    step: this.state.activeIndex,
                     nextStep: index
                 },
                 cancelable: true
@@ -88,8 +79,8 @@ export class ClStepper extends Component {
             }
         }
 
-        const oldStep = this.state.currentStep;
-        this.state.currentStep = index;
+        const oldStep = this.state.activeIndex;
+        this.state.activeIndex = index;
         this.state.validationError = '';
 
         // Mark previous step as completed when moving forward
@@ -111,8 +102,8 @@ export class ClStepper extends Component {
      */
     nextStep() {
         const steps = this.props.steps || [];
-        if (this.state.currentStep < steps.length - 1) {
-            return this.goToStep(this.state.currentStep + 1);
+        if (this.state.activeIndex < steps.length - 1) {
+            return this.goToStep(this.state.activeIndex + 1);
         }
         return false;
     }
@@ -121,8 +112,8 @@ export class ClStepper extends Component {
      * Go to previous step
      */
     prevStep() {
-        if (this.state.currentStep > 0) {
-            return this.goToStep(this.state.currentStep - 1);
+        if (this.state.activeIndex > 0) {
+            return this.goToStep(this.state.activeIndex - 1);
         }
         return false;
     }
@@ -133,7 +124,7 @@ export class ClStepper extends Component {
     complete() {
         // Emit validation for final step
         const event = new CustomEvent('validate', {
-            detail: { step: this.state.currentStep, isComplete: true },
+            detail: { step: this.state.activeIndex, isComplete: true },
             cancelable: true
         });
         const allowed = this.dispatchEvent(event);
@@ -174,9 +165,9 @@ export class ClStepper extends Component {
     canClickStep(index) {
         if (!boolProp(this.props.linear)) return true;
         // Can always go back
-        if (index <= this.state.currentStep) return true;
+        if (index <= this.state.activeIndex) return true;
         // Can go to next step only
-        if (index === this.state.currentStep + 1) return true;
+        if (index === this.state.activeIndex + 1) return true;
         return false;
     }
 
@@ -201,20 +192,23 @@ export class ClStepper extends Component {
      */
     handleNextClick() {
         const steps = this.props.steps || [];
-        if (this.state.currentStep === steps.length - 1) {
+        if (this.state.activeIndex === steps.length - 1) {
             this.complete();
         } else {
             this.nextStep();
         }
     }
 
+    // Drop the user's value(s): follow the page's props again
+    reset(name) { resetLinked(this.state, name); }
+
     template() {
         const steps = this.props.steps || [];
         const isHorizontal = this.props.orientation === 'horizontal';
-        const isLastStep = this.state.currentStep === steps.length - 1;
+        const isLastStep = this.state.activeIndex === steps.length - 1;
 
         // Get children for current step from slots
-        const stepSlotName = `step-${this.state.currentStep}`;
+        const stepSlotName = `step-${this.state.activeIndex}`;
         const stepContent = this.props.slots[stepSlotName] || this.props.children;
 
         return html`
@@ -224,10 +218,10 @@ export class ClStepper extends Component {
                     ${each(steps, (step, index) => html`
                         <div class="step-wrapper">
                             <div
-                                class="step-item ${index === this.state.currentStep ? 'active' : ''} ${this.isCompleted(index) ? 'completed' : ''} ${this.canClickStep(index) ? 'clickable' : ''}"
+                                class="step-item ${index === this.state.activeIndex ? 'active' : ''} ${this.isCompleted(index) ? 'completed' : ''} ${this.canClickStep(index) ? 'clickable' : ''}"
                                 on-click="${() => this.handleStepClick(index)}">
                                 <div class="step-indicator">
-                                    ${when(this.isCompleted(index) && index !== this.state.currentStep,
+                                    ${when(this.isCompleted(index) && index !== this.state.activeIndex,
                                         html`<span class="check">✓</span>`,
                                         html`<span class="number">${step.icon || (index + 1)}</span>`
                                     )}
@@ -235,7 +229,7 @@ export class ClStepper extends Component {
                                 <div class="step-label">${step.label}</div>
                             </div>
                             ${when(index < steps.length - 1, html`
-                                <div class="step-connector ${index < this.state.currentStep ? 'completed' : ''}"></div>
+                                <div class="step-connector ${index < this.state.activeIndex ? 'completed' : ''}"></div>
                             `)}
                         </div>
                     `)}
@@ -257,7 +251,7 @@ export class ClStepper extends Component {
                 ${when(boolProp(this.props.showButtons), html`
                     <div class="stepper-actions">
                         <div class="left-actions">
-                            ${when(this.state.currentStep > 0, html`
+                            ${when(this.state.activeIndex > 0, html`
                                 <button class="btn-secondary" on-click="prevStep">
                                     ← ${this.props.backLabel}
                                 </button>

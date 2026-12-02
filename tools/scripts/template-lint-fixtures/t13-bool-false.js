@@ -7,7 +7,7 @@
 // information available: `flag: false` and `flag: ''` below are the same prop
 // name with different types, exactly like cl-button's `text: false` against
 // cl-tooltip's `text: ''`. A name-based rule cannot tell them apart.
-import { Component, defineComponent, html } from '../../../lib/framework.js';
+import { Component, defineComponent, html, boolProp } from '../../../lib/framework.js';
 
 class T13Flag extends Component {
     static props = { flag: false, outlined: false, label: '' };

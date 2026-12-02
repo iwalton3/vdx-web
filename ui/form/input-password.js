@@ -1,6 +1,7 @@
 /**
  * InputPassword - Password input with visibility toggle and strength meter
  */
+import { linked, resetLinked } from '../../lib/utils.js';
 import { defineComponent, html, when, each, boolProp, Component } from '../../lib/framework.js';
 
 /**
@@ -10,7 +11,6 @@ import { defineComponent, html, when, each, boolProp, Component } from '../../li
 export class ClInputPassword extends Component {
     static props = {
         value: '',
-        modelFilter: undefined,
         placeholder: '',
         disabled: false,
         required: false,
@@ -28,41 +28,18 @@ export class ClInputPassword extends Component {
         super(props);
 
         this.state = {
+            // The user's value, until the page changes the prop
+            value: linked(() => this.props.value || '', { deps: () => [this.props.value] }),
             internalError: '',
-            internalValue: '',
-            passwordVisible: false,
-            strength: 0,
-            strengthLabel: ''
+            passwordVisible: false
         };
-        this.seedState();
-    }
-
-    seedState() {
-        this.state.internalValue = this.props.value || '';
-        if (boolProp(this.props.showStrength)) {
-            this.calculateStrength(this.state.internalValue);
-        }
-    }
-
-    propsChanged(prop, newValue, oldValue) {
-        if (prop === 'value' && newValue !== this.state.internalValue) {
-            this.state.internalValue = newValue || '';
-            if (boolProp(this.props.showStrength)) {
-                this.calculateStrength(this.state.internalValue);
-            }
-        }
-        if (prop === 'showStrength' && boolProp(newValue)) this.calculateStrength(this.state.internalValue);
     }
 
     handleInput(e) {
         if (!e.target) return;
         const value = e.target.value;
-        this.state.internalValue = value;
+        this.state.value = value;
         this.validateInput(value);
-
-        if (boolProp(this.props.showStrength)) {
-            this.calculateStrength(value);
-        }
 
         this.emitInput(e, value);
         this.emitChange(e, value);
@@ -85,13 +62,13 @@ export class ClInputPassword extends Component {
     }
 
     handleChange(e) {
-        // Stop the native change event from bubbling up
-        // This prevents x-model from receiving the native event (which lacks detail.value)
+        // The native change only stops here: every keystroke already emitted
+        // change with this value. Re-emitting it raced a page that cleared the
+        // field in an Enter handler - the browser fires change right after that
+        // keydown, before the page's write reaches this component (next frame).
         if (e && e.stopPropagation) {
             e.stopPropagation();
         }
-        // Emit a proper change event with the current value
-        this.emitChange(e, this.state.internalValue);
     }
 
     toggleVisibility() {
@@ -118,12 +95,10 @@ export class ClInputPassword extends Component {
         return true;
     }
 
-    calculateStrength(password) {
-        if (!password) {
-            this.state.strength = 0;
-            this.state.strengthLabel = '';
-            return;
-        }
+    /** Derived from the value: { strength: 0-100, label } (0 and '' when showStrength is off). */
+    get strengthInfo() {
+        const password = this.state.value;
+        if (!boolProp(this.props.showStrength) || !password) return { strength: 0, label: '' };
 
         let score = 0;
         const checks = {
@@ -142,32 +117,25 @@ export class ClInputPassword extends Component {
         if (checks.special) score += 1;
         if (checks.longLength) score += 1;
 
-        // Normalize to 0-100
-        this.state.strength = Math.min(100, (score / 6) * 100);
-
-        // Set label
-        if (score <= 2) {
-            this.state.strengthLabel = 'Weak';
-        } else if (score <= 4) {
-            this.state.strengthLabel = 'Medium';
-        } else {
-            this.state.strengthLabel = 'Strong';
-        }
+        return {
+            strength: Math.min(100, (score / 6) * 100),
+            label: score <= 2 ? 'Weak' : score <= 4 ? 'Medium' : 'Strong'
+        };
     }
 
     getStrengthColor() {
-        if (this.state.strength <= 33) return 'var(--error-color, #dc3545)';
-        if (this.state.strength <= 66) return 'var(--warning-color, #ffc107)';
+        if (this.strengthInfo.strength <= 33) return 'var(--error-color, #dc3545)';
+        if (this.strengthInfo.strength <= 66) return 'var(--warning-color, #ffc107)';
         return 'var(--success-color, #28a745)';
     }
 
     getFeedback() {
-        if (!this.state.internalValue || !boolProp(this.props.showStrength) || !boolProp(this.props.feedback)) {
+        if (!this.state.value || !boolProp(this.props.showStrength) || !boolProp(this.props.feedback)) {
             return [];
         }
 
         const feedback = [];
-        const password = this.state.internalValue;
+        const password = this.state.value;
 
         if (password.length < 8) {
             feedback.push('Use at least 8 characters');
@@ -189,10 +157,13 @@ export class ClInputPassword extends Component {
     }
 
     get strengthClass() {
-        if (this.state.strength <= 33) return 'weak';
-        if (this.state.strength <= 66) return 'medium';
+        if (this.strengthInfo.strength <= 33) return 'weak';
+        if (this.strengthInfo.strength <= 66) return 'medium';
         return 'strong';
     }
+
+    // Drop the user's value(s): follow the page's props again
+    reset(name) { resetLinked(this.state, name); }
 
     template() {
         const feedback = this.getFeedback();
@@ -208,9 +179,8 @@ export class ClInputPassword extends Component {
                 <div class="password-input-wrapper">
                     <input
                         type="${this.state.passwordVisible ? 'text' : 'password'}"
-                        model-filter="${this.props.modelFilter}"
                         class="${(this.props.error || this.state.internalError) ? 'error' : ''}"
-                        value="${this.state.internalValue}"
+                        value="${this.state.value}"
                         placeholder="${this.props.placeholder}"
                         disabled="${boolProp(this.props.disabled)}"
                         on-input="handleInput"
@@ -230,16 +200,16 @@ export class ClInputPassword extends Component {
                         </button>
                     `)}
                 </div>
-                ${when(boolProp(this.props.showStrength) && this.state.internalValue, html`
+                ${when(boolProp(this.props.showStrength) && this.state.value, html`
                     <div class="strength-meter">
                         <div class="strength-bar">
                             <div
                                 class="strength-fill ${this.strengthClass}"
-                                style="width: ${this.state.strength}%;">
+                                style="width: ${this.strengthInfo.strength}%;">
                             </div>
                         </div>
                         <span class="strength-label ${this.strengthClass}">
-                            ${this.state.strengthLabel}
+                            ${this.strengthInfo.label}
                         </span>
                     </div>
                 `)}

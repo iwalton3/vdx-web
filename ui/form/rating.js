@@ -2,6 +2,7 @@
  * Rating - Star rating input/display with hover preview and optional half steps.
  * x-model compatible (emits the numeric value).
  */
+import { linked, resetLinked } from '../../lib/utils.js';
 import { defineComponent, html, each, when, boolProp, Component } from '../../lib/framework.js';
 
 /**
@@ -21,16 +22,11 @@ export class ClRating extends Component {
     constructor(props) {
         super(props);
 
-        this.state = { internalValue: 0, hover: null };
-        this.seedState();
-    }
-
-    seedState() {
-        this.state.internalValue = Number(this.props.value) || 0;
-    }
-
-    propsChanged(prop, newValue) {
-        if (prop === 'value') this.state.internalValue = Number(newValue) || 0;
+        this.state = {
+            // The user's value, until the page changes the prop
+            value: linked(() => Number(this.props.value) || 0, { deps: () => [this.props.value] }),
+            hover: null
+        };
     }
 
     interactive() {
@@ -55,10 +51,10 @@ export class ClRating extends Component {
         if (!this.interactive()) return;
         const v = this.valueFor(index, half);
         // Clicking the current value again clears it.
-        this.state.internalValue = (v === this.state.internalValue) ? 0 : v;
-        this.emitChange(null, this.state.internalValue);
+        this.state.value = (v === this.state.value) ? 0 : v;
+        this.emitChange(null, this.state.value);
         this.dispatchEvent(new CustomEvent('input', {
-            bubbles: true, composed: true, detail: { value: this.state.internalValue }
+            bubbles: true, composed: true, detail: { value: this.state.value }
         }));
     }
 
@@ -67,8 +63,11 @@ export class ClRating extends Component {
     }
 
     get effective() {
-        return this.state.hover != null ? this.state.hover : this.state.internalValue;
+        return this.state.hover != null ? this.state.hover : this.state.value;
     }
+
+    // Drop the user's value(s): follow the page's props again
+    reset(name) { resetLinked(this.state, name); }
 
     template() {
         const eff = this.effective;
@@ -81,7 +80,7 @@ export class ClRating extends Component {
 
         return html`
             <div class="${classes}" role="slider"
-                 aria-valuenow="${this.state.internalValue}" aria-valuemax="${this.props.max}"
+                 aria-valuenow="${this.state.value}" aria-valuemax="${this.props.max}"
                  on-mouseleave="clearHover">
                 ${each(this.stars, index => {
                     const fill = eff >= index ? 'full' : (eff >= index - 0.5 ? 'half' : 'empty');

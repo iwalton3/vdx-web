@@ -185,6 +185,12 @@ class TaskList extends Component<TaskProps, TaskState> {
 }
 ```
 
+**Attribute strings and `linked()` fields.** `Props` describes what the component reads from
+`this.props`; an attribute arrives as a string, so type a prop that may come from markup as
+`string | number` and parse where you read it. `linked()` is declared as returning its value
+function's type (`linked(() => 0)` is a `number`), so a state object holding one has the
+field's type (`lib/utils.d.ts`).
+
 The compiler enforces the class contract for free: a concrete subclass without `template()` is
 an error (`template` is abstract), and JS files with `// @ts-check` get the same inference.
 

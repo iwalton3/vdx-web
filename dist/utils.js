@@ -1,5 +1,5 @@
-/*! VDX utils v1.2.0 | MIT | https://vanilladx.dev | https://github.com/iwalton3/vdx-web */
-import{createStore,withoutTracking,boolProp}from'./framework.js';export{boolProp};export function memoize(fn){let cache=null;let deps=[];let hasCache=false;return function(...currentDeps){if (hasCache&&depsEqual(deps,currentDeps)){return cache;}
+/*! VDX utils v1.3.0 | MIT | https://vanilladx.dev | https://github.com/iwalton3/vdx-web */
+import{createStore,withoutTracking,boolProp,reactive,STATE_FIELD}from'./framework.js';export{boolProp};export function memoize(fn){let cache=null;let deps=[];let hasCache=false;return function(...currentDeps){if (hasCache&&depsEqual(deps,currentDeps)){return cache;}
 deps=currentDeps.map(d=>Array.isArray(d)?[...d]:(d&&Object.getPrototypeOf(d)===Object.prototype?{...d}:d));cache=fn.apply(this,currentDeps);hasCache=true;return cache;};}
 function depsEqual(a,b){if (a.length!==b.length) return false;for (let i=0;i<a.length;i++){if (!shallowEqual(a[i],b[i])) return false;}
 return true;}
@@ -57,5 +57,19 @@ export function rlog(fn,options={}){if (typeof fn!=='function'){console.warn('[r
 const stripped=withoutTracking(()=>{const values=fn();const arr=Array.isArray(values)?values:[values];return arr.map(arg=>{if (arg===null||typeof arg!=='object'){return arg;}
 return stripProxies(arg);});});if (options.json){const jsonArgs=stripped.map(arg=>{if (typeof arg==='string'){return arg;}
 try{return JSON.stringify(arg,null,2);}catch (e){return String(arg);}});console.log(...jsonArgs);}else{console.log(...stripped);}}
-export default notify;
+export default notify;const sameRaw=(a,b)=>a===b||(a!==a&&b!==b);const isPlain=(v)=>v!==null&&typeof v==='object'&&(Object.getPrototypeOf(v)===Object.prototype||Object.getPrototypeOf(v)===null);function sameShallow(a,b){if (sameRaw(a,b)) return true;if (Array.isArray(a)&&Array.isArray(b)){if (a.length!==b.length) return false;for (let i=0;i<a.length;i++) if (!sameRaw(a[i],b[i])) return false;return true;}
+if (isPlain(a)&&isPlain(b)){const ka=Object.keys(a),kb=Object.keys(b);return ka.length===kb.length&&ka.every(k=>Object.prototype.hasOwnProperty.call(b,k)&&sameRaw(a[k],b[k]));}
+return false;}
+const sameTuple=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>sameShallow(v,b[i]));const linkedRecords=new WeakMap();export function linked(value,{deps,keep}={}){return{[STATE_FIELD](raw,key,host){const tick=reactive({n:0});let has=false,written,over,shown;const follow=()=>(deps?deps():value(shown));const same=deps?sameTuple:sameShallow;const drop=()=>{if (has){has=false;written=undefined;tick.n++;}};const report=(what,e)=>console.error(`[VDX] linked field "${key}": ${what} threw - keeping the previous value`,e);function get(){void tick.n;host.track();let f;try{f=follow();}catch (e){if (!deps) throw e;report('deps()',e);return has?written:shown;}
+if (has){withoutTracking(()=>{let stands;try{stands=same(f,over)||(keep&&keep(written,deps?value(shown):f));}catch (e){report('keep()',e);stands=true;}
+if (stands) over=f;else{has=false;written=undefined;}});}
+return (shown=has?written:(deps?value(shown):f));}
+function set(v){over=withoutTracking(follow);written=v;has=true;tick.n++;}
+linkedRecords.set(get,{reset:drop,written(){void tick.n;get();return has;}});host.onProps(()=>{if (!has) return;try{withoutTracking(get);}catch (e){report('value()',e);}});get[STATE_FIELD]=drop;Object.defineProperty(raw,key,{get,set,enumerable:true,configurable:true});}};}
+const linkedRecord=(state,key)=>{const d=Object.getOwnPropertyDescriptor(state,key);return d&&d.get&&linkedRecords.get(d.get);};export function resetLinked(state,key){if (key===undefined){for (const k of Object.keys(state)){const rec=linkedRecord(state,k);if (rec) rec.reset();}
+return;}
+const rec=linkedRecord(state,key);if (!rec) throw new Error(`state.${String(key)} is not a linked() field`);rec.reset();}
+export function isWritten(state,key){const rec=linkedRecord(state,key);if (!rec) throw new Error(`state.${String(key)} is not a linked() field`);return rec.written();}
+export function keepScroll(nodes){const saved=[];for (const n of nodes){if (n.nodeType!==1) continue;for (const el of[n,...n.querySelectorAll('*')]){if (el.scrollTop||el.scrollLeft) saved.push([el,el.scrollTop,el.scrollLeft]);}}
+return ()=>{for (const[el,top,left]of saved){if (el.scrollTop!==top) el.scrollTop=top;if (el.scrollLeft!==left) el.scrollLeft=left;}};}
 //# sourceMappingURL=utils.js.map

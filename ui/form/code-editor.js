@@ -17,7 +17,8 @@
  *
  * @fires change - detail: { value } - fired live on every edit (x-model compatible)
  */
-import { defineComponent, html, when, boolProp, Component } from '../../lib/framework.js';
+import { linked, resetLinked } from '../../lib/utils.js';
+import { defineComponent, html, when, boolProp, Component, watch } from '../../lib/framework.js';
 import { highlightVdx } from './vdx-highlight.js';
 
 let codeEditorIdCounter = 0;
@@ -34,9 +35,15 @@ export class ClCodeEditor extends Component {
         spellcheck: false
     }
 
+    // The textarea holds the text; it is written from state.value at mount (a
+    // move keeps the user's text) and, while mounted, when the value changes.
     constructor(props) {
         super(props);
-        this.state = { editorId: `cl-code-editor-${++codeEditorIdCounter}` };
+        this.state = {
+            editorId: `cl-code-editor-${++codeEditorIdCounter}`,
+            // The user's text, until the page changes the prop
+            value: linked(() => this.props.value)
+        };
     }
 
     mounted() {
@@ -44,20 +51,25 @@ export class ClCodeEditor extends Component {
         this._pre = this.refs.highlight;
         // Soft-wrap so the caret layer wraps in lockstep with the highlighted <pre>.
         this._ta.wrap = 'soft';
-        this._ta.value = this.props.value || '';
+        this._ta.value = this.state.value || '';
         this._paint();
+        this._stopValue = watch(() => this.state.value, (v) => this._showValue(v));
     }
 
-    propsChanged(prop, newValue) {
-        if (!this._ta) return;
-        if (prop === 'value') {
-            const next = newValue == null ? '' : String(newValue);
-            // Only overwrite on a genuine external change - writing the value
-            // the user just typed back into the textarea would jump the caret.
-            if (this._ta.value !== next) {
-                this._ta.value = next;
-                this._paint();
-            }
+    unmounted() {
+        this._stopValue();
+    }
+
+    // Drop the user's text: follow the page's prop again
+    reset(name) { resetLinked(this.state, name); }
+
+    _showValue(newValue) {
+        const next = newValue == null ? '' : String(newValue);
+        // Only overwrite on a genuine external change - writing the value
+        // the user just typed back into the textarea would jump the caret.
+        if (this._ta.value !== next) {
+            this._ta.value = next;
+            this._paint();
         }
     }
 
@@ -77,6 +89,7 @@ export class ClCodeEditor extends Component {
 
     handleInput(e) {
         this._paint();
+        this.state.value = this._ta.value;
         this.emitChange(e, this._ta.value);
     }
 
@@ -155,6 +168,7 @@ export class ClCodeEditor extends Component {
         ta.selectionStart = selStart;
         ta.selectionEnd = selEnd;
         this._paint();
+        this.state.value = ta.value;
         this.emitChange(null, ta.value);
     }
 

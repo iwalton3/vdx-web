@@ -189,16 +189,7 @@ class Pseudo extends Component {
     <option value="a">a</option><option value="b">b</option><option value="__new">New</option></select>\`; }
 }
 defineComponent('p-pseudo', Pseudo);
-class Filt extends Component {
-  state = { d: '', u: '' };
-  digits(next, prev) { return /^\\d*$/.test(next) ? next : prev; }
-  upper(next) { return next.toUpperCase(); }
-  template() { return html\`
-    <input id="f-digits" x-model="d" model-filter="digits">
-    <input id="f-upper" x-model="u" model-filter="upper">\`; }
-}
-defineComponent('p-filt', Filt);
-document.body.append(...['p-reject', 'p-deb', 'p-sel', 'p-async', 'p-radio', 'p-pseudo', 'p-filt'].map(t => document.createElement(t)));
+document.body.append(...['p-reject', 'p-deb', 'p-sel', 'p-async', 'p-radio', 'p-pseudo'].map(t => document.createElement(t)));
 window.ready = true;`;
 
 // fable-groundwork.md appendix script.
@@ -249,7 +240,7 @@ class Wrap extends Component {
 defineComponent('t-wrap', Wrap);
 defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
 
-// fable-o2o6-probe.mjs (P1-P15). P12 here is the real model-filter, not Fable's emulation.
+// fable-o2o6-probe.mjs (P1-P15). Its model-filter rows went to branch model-filter-1.4 (review r4).
 PAGES.o2o6 = `
 window.warns = []; const w = console.warn; console.warn = (...a) => { window.warns.push(a.join(' ')); w(...a); };
 import { defineComponent, html, Component } from '/lib/framework.js';
@@ -269,26 +260,13 @@ class T extends Component {
     <input id="c1x" x-model="xdraft.name"><button id="resetx" on-click="\${() => { this.state.xdraft = { name: '' }; }}">r</button>
     <input id="c3" value="\${this.state.n}" on-input="\${(e) => { this.state.n = Math.min(10, Number(e.target.value) || 0); }}">
     <input id="c3w" value="\${this.state.n2}" on-input="\${(e) => { this.state.n2 = Math.min(10, Number(e.target.value) || 0); e.target.value = this.state.n2; }}">
-    <input id="c3f" x-model="fn" model-filter="clamp">
-    <input id="c3mf" x-model="ft" model-filter="trunc">
     <input id="b1" type="checkbox" checked="\${this.state.b1}" on-click="\${(e) => { e.preventDefault(); this.state.b1 = !this.state.b1; }}">
     <input id="b2" type="checkbox" checked="\${this.state.b2}" on-change="\${() => { this.state.b2 = !this.state.b2; }}">
     <input id="b3" type="checkbox" checked="\${this.state.b3}" on-change="\${(e) => { if (!e.target.checked) { e.target.checked = this.state.b3; return; } this.state.b3 = e.target.checked; }}">
-    <cl-input-text id="comp" x-model="cname" model-filter="\${this.digits}"></cl-input-text>
     <cl-input-text id="cvv" value="\${this.state.cvv}" on-input="\${e => { this.state.cvv = (e.detail?.value || '').replace(/\\D/g, ''); }}"></cl-input-text>
-    <cl-input-text id="cvvf" value="\${this.state.cvvf}" model-filter="\${this.digits}" on-input="\${e => { this.state.cvvf = e.detail?.value || ''; }}"></cl-input-text>
-    <cl-input-text id="capt" x-model="capt" model-filter="\${this.digits}"></cl-input-text>
     <cl-input-text id="aemu" value="\${this.state.aemu}" on-change="\${(e, v) => { const out = String(v).replace(/\\D/g, ''); this.state.aemu = out; const i = e.currentTarget.querySelector('input'); if (i.value !== out) i.value = out; }}"></cl-input-text>
-    <cl-chips id="chips" x-model="chips"></cl-chips>
-    <input id="c3vf" value="\${this.state.n3}" model-filter="clamp" on-input="\${(e) => { this.state.n3 = Number(e.target.value); }}">
-    <cl-input-text id="lit" x-model="lit" model-filter="digits"></cl-input-text>
-    <input id="numf" type="number" model-filter="digits">
-    <t-nofilter id="nof" model-filter="digits"></t-nofilter>
-    <input id="ime" x-model="ime" model-filter="digits">
-    <input id="bare" model-filter="upper">\`; }
+    <cl-chips id="chips" x-model="chips"></cl-chips>\`; }
 }
-class NoFilter extends Component { template() { return html\`<input class="nf">\`; } }
-defineComponent('t-nofilter', NoFilter);
 defineComponent('t-all', T); document.body.append(document.createElement('t-all'));
 requestAnimationFrame(() => { window.initWarns = window.warns.slice(); window.ready = true; });`;
 
@@ -342,6 +320,50 @@ class T extends Component {
   template(){ return html\`<cl-slider id="cs" min="0" max="100" value="\${this.state.n}" on-change="\${e => { this.state.n = Math.min(50, e.detail.value); }}"></cl-slider>
    <input id="rr" type="range" min="0" max="100" value="\${this.state.r}" on-input="\${e => { this.state.r = Math.min(50, Number(e.target.value)); }}">
    <button id="t" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>\`; }
+}
+defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
+
+// C5 (review r2, owner ECHO3): cl-input-text has no focus guard - a synchronous
+// write-back is the rule. A component's props commit at the next frame from the latest
+// state (measured: not within microtasks), so keys that span frames all land.
+PAGES.c5 = `
+import { defineComponent, Component, html } from '/lib/framework.js';
+import '/ui/form/input-text.js'; import '/ui/form/calendar.js'; import '/ui/form/input-mask.js';
+class T extends Component {
+  state = { fast: '', ent: '', esc: '', cal: '', tick: 0 };
+  clear(e) { if (e.key === 'Enter' || e.key === 'Escape') this.state[e.currentTarget.id] = ''; }
+  template() { return html\`
+    <cl-input-text id="fast" x-model="fast"></cl-input-text>
+    <cl-input-text id="ent" x-model="ent" on-keydown="clear"></cl-input-text>
+    <cl-input-text id="esc" x-model="esc" on-keydown="clear"></cl-input-text>
+    <cl-calendar id="cal" x-model="cal"></cl-calendar>
+    <button id="tick" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>\`; }
+}
+defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
+
+// Review r2 C5 follow-up (owner: "a one off and not a pattern of x-model concurrency
+// issues"): every text-like field under x-model, an Enter handler clearing state while
+// the field is focused. The browser fires a native change right after that keydown, in
+// the same task, before the page's write reaches a component (next frame).
+const ENTER_FIELDS = [
+  ['n-text', 'input', '<input id="n-text" x-model="v_n_text" on-keydown="clear">'],
+  ['n-val', 'input', '<input id="n-val" value="\${this.state.v_n_val}" on-input="\${e => { this.state.v_n_val = e.target.value; }}" on-keydown="clear">'],
+  ['c-text', 'cl-input-text input', '<cl-input-text id="c-text" x-model="v_c_text" on-keydown="clear"></cl-input-text>'],
+  ['c-pass', 'cl-input-password input', '<cl-input-password id="c-pass" x-model="v_c_pass" on-keydown="clear"></cl-input-password>'],
+  ['c-search', 'cl-input-search input', '<cl-input-search id="c-search" x-model="v_c_search" on-keydown="clear"></cl-input-search>'],
+  ['c-num', 'cl-input-number input', '<cl-input-number id="c-num" mode="string" x-model="v_c_num" on-keydown="clear"></cl-input-number>'],
+  ['c-mask', 'cl-input-mask input', '<cl-input-mask id="c-mask" mask="999" x-model="v_c_mask" on-keydown="clear"></cl-input-mask>'],
+  ['c-auto', 'cl-autocomplete input', '<cl-autocomplete id="c-auto" delay="\${0}" x-model="v_c_auto" on-keydown="clear"></cl-autocomplete>'],
+];
+PAGES.enter = `
+import { defineComponent, Component, html } from '/lib/framework.js';
+import '/ui/form/input-text.js'; import '/ui/form/input-password.js'; import '/ui/form/input-search.js';
+import '/ui/form/input-number.js'; import '/ui/form/input-mask.js'; import '/ui/selection/autocomplete.js';
+class T extends Component {
+  state = { ${ENTER_FIELDS.map(([id]) => `v_${id.replace('-', '_')}: ''`).join(', ')}, tick: 0 };
+  clear(e) { if (e.key === 'Enter') this.state['v_' + e.currentTarget.id.replace('-', '_')] = ''; }
+  template() { return html\`${ENTER_FIELDS.map(f => f[2]).join('\n')}
+    <button id="tick" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>\`; }
 }
 defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
 
@@ -425,16 +447,6 @@ row('probe', 'async-no-mid', 'regress', true, async h => { await h.click('#async
 row('probe', 'async-no-end', 'known', false, async h => h.chk('#async-no'), 'async refused: reverts after the await - R3 shape: sibling recipe:B7-3');
 row('probe', 'radio', 'known', [true, false], async h => { await h.click('#rb'); await wait(60); return [await h.chk('#ra'), await h.chk('#rb')]; }, 'R2 shape: sibling recipe:R2');
 row('probe', 'pseudo', 'known', 'a', async h => { await h.p.select('#pseudo', '__new'); await wait(60); return h.val('#pseudo'); }, 'select pseudo-option, no write-back: sibling recipe:B7-4');
-row('probe', 'filt-d1', 'fix:B4', '123', async h => { await h.click('#f-digits'); await h.p.keyboard.type('12a3', { delay: 20 }); await wait(30); return h.val('#f-digits'); }, 'model-filter digits rejects a letter');
-row('probe', 'filt-d2', 'fix:B4', ['1923', 2], async h => {
-    await h.p.keyboard.press('ArrowLeft'); await h.p.keyboard.press('ArrowLeft'); await h.p.keyboard.type('x9'); await wait(30);
-    return h.p.$eval('#f-digits', i => [i.value, i.selectionStart]);
-}, 'model-filter: mid-string reject, caret kept');
-row('probe', 'filt-u', 'fix:B4', ['ABXC', 3], async h => {
-    await h.click('#f-upper'); await h.p.keyboard.type('abc'); await h.p.keyboard.press('ArrowLeft'); await h.p.keyboard.type('x'); await wait(30);
-    return h.p.$eval('#f-upper', i => [i.value, i.selectionStart]);
-}, 'model-filter transforms, caret kept');
-row('probe', 'filt-st', 'fix:B4', ['1923', 'ABXC'], async h => h.p.evaluate(() => { const c = document.querySelector('p-filt'); return [c.state.d, c.state.u]; }), 'model-filter: state holds the filtered text');
 
 // --- fable (fable-groundwork.md appendix) ----------------------------------------
 const fr = (id, kind, want, run, note) => row('fable', id, kind, want, run, note);
@@ -479,8 +491,6 @@ pr('P3', 'regress', ['', ''], async h => { await h.typeIn('#c1x', 'draft'); awai
 pr('P4', 'fix:B1', ['105', '105', 10], async h => { await h.typeIn('#c3', '105', true); const a = await h.val('#c3'); await h.tick(); return [a, await h.val('#c3'), await h.st('n')]; },
    'NAMED CHANGE: value= + on-input clamp; main ["105","10",10] - release-noted (G1 shape)');
 pr('P5', 'regress', ['10', '10', 10], async h => { await h.typeIn('#c3w', '105', true); const a = await h.val('#c3w'); await h.tick(); return [a, await h.val('#c3w'), await h.st('n2')]; }, 'P4 with the one-line fix e.target.value = ...');
-pr('P6', 'fix:B4', ['10', '10'], async h => { await h.typeIn('#c3f', '105', true); return [await h.val('#c3f'), await h.st('fn')]; }, 'x-model + model-filter clamp');
-pr('P7', 'fix:B4', ['abc', 'abc'], async h => { await h.typeIn('#c3mf', 'de'); return [await h.val('#c3mf'), await h.st('ft')]; }, 'x-model + model-filter truncate');
 pr('P8', 'regress', [[false, true], [true, true], [true, false]], async h => {
     await h.click('#b1'); await wait(40); const a = [await h.chk('#b1'), await h.st('b1')]; await h.tick(); const b = [await h.chk('#b1'), await h.st('b1')];
     await h.click('#b1'); await wait(40); return [a, b, [await h.chk('#b1'), await h.st('b1')]];
@@ -491,43 +501,17 @@ pr('P9', 'regress', [[true, true], [false, false]], async h => {
 pr('P9b', 'regress', [[true, true], [true, true]], async h => {
     await h.click('#b3'); await wait(40); const a = [await h.chk('#b3'), await h.st('b3')]; await h.tick(); return [a, [await h.chk('#b3'), await h.st('b3')]];
 }, 'on-change veto writes e.target.checked back');
-pr('P10', 'fix:B4', ['12', '12', 0], async h => {
-    await h.p.evaluate(() => { window.warns.length = 0; }); await h.typeIn('#comp input', '1a2');
-    return [await h.val('#comp input'), await h.st('cname'), await h.p.evaluate(() => window.warns.length)];
-}, '<cl-input-text x-model model-filter>, type 1a2 [inner, state, warnings]');
-pr('P11', 'known', ['12', '12', '12'], async h => {
+pr('P11', 'regress', ['12', '12', '12'], async h => {
     await h.typeIn('#cvv input', '12a'); const a = [await h.val('#cvv input'), await h.st('cvv')]; await h.tick(); await h.tick(); return [...a, await h.val('#cvv input')];
-}, 'checkout shape without model-filter: a rejection cannot travel through props (fails on both trees); sibling P11mf');
-pr('P11mf', 'fix:B4', ['12', '12', '12'], async h => {
-    await h.typeIn('#cvvf input', '12a'); const a = [await h.val('#cvvf input'), await h.st('cvvf')]; await h.tick(); await h.tick(); return [...a, await h.val('#cvvf input')];
-}, 'checkout shape with model-filter forwarded (B4 adoption at checkout-page.js)');
-pr('P12', 'fix:B4', ['1923', '1923', '1923', 2], async h => {
-    await h.typeIn('#capt input', '1a2b3'); await h.p.keyboard.press('ArrowLeft'); await h.p.keyboard.press('ArrowLeft'); await h.p.keyboard.type('x9'); await wait(40);
-    return [await h.val('#capt input'), await h.p.evaluate(() => document.getElementById('capt').state.internalValue), await h.st('capt'), await h.p.$eval('#capt input', i => i.selectionStart)];
-}, '<cl-input-text model-filter>: type 1a2b3, caret left 2, type x9 [inner, internalValue, state, caret]');
-pr('P13', 'known', ['1', '1', '1'], async h => {
-    await h.typeIn('#aemu input', '1a'); return [await h.val('#aemu input'), await h.p.evaluate(() => document.getElementById('aemu').state.internalValue), await h.st('aemu')];
-}, 'parent filters in the change listener and writes the inner field: the mirror overwrites it (fails on both trees); model-filter form is P10/P12');
+}, 'checkout shape without model-filter: the parent\'s corrected value replaces the typed text (cl-input-text value is a linked() field; controllable in review r2; known on fe2c107)');
+pr('P13', 'regress', ['1', '1', '1'], async h => {
+    await h.typeIn('#aemu input', '1a'); return [await h.val('#aemu input'), await h.p.evaluate(() => document.getElementById('aemu').state.value), await h.st('aemu')];
+}, 'parent filters in the change listener and writes the inner field: the corrected value shows (a linked() field; controllable in review r2; known on fe2c107)');
 pr('P15', 'regress', ['', '', '["a","b"]'], async h => {
     await h.click('#chips input'); await h.p.keyboard.sendCharacter('a,b,'); await wait(80);
     return [await h.val('#chips input'), await h.p.evaluate(() => document.getElementById('chips').state.inputValue), await h.p.evaluate(() => JSON.stringify(document.querySelector('t-all').state.chips))];
 }, 'cl-chips: one input event inserting a,b, (B5: red on the B1 build, M2 exception)');
 
-pr('P4mf', 'fix:B4', ['10', 10], async h => { await h.typeIn('#c3vf', '105', true); return [await h.val('#c3vf'), await h.st('n3')]; },
-   'C3 shape kept as value= + on-input, with model-filter clamp (no x-model)');
-pr('MF-lit', 'fix:B4', ['12', '12'], async h => { await h.typeIn('#lit input', '1a2'); return [await h.val('#lit input'), await h.st('lit')]; },
-   'literal model-filter="digits" on a component tag resolves on the rendering component');
-pr('MF-bare', 'fix:B4', 'ABC', async h => { await h.typeIn('#bare', 'abc'); return h.val('#bare'); }, 'model-filter on an otherwise static <input> (no binding, no handler)');
-pr('MF-type', 'fix:B4', 1, async h => { await h.typeIn('#numf', '123'); return h.p.evaluate(() => window.warns.filter(w => w.includes('model-filter ignored on type=number')).length); },
-   'type=number: warns once for three keys, not per keystroke');
-pr('MF-undecl', 'fix:B4', 1, async h => h.p.evaluate(() => window.initWarns.filter(w => w.includes('<t-nofilter> has no modelFilter prop')).length),
-   'a component that does not declare modelFilter gets a warning');
-pr('MF-ime', 'fix:B4', ['1', '1'], async h => {
-    await h.typeIn('#ime', '1'); const cdp = await h.p.target().createCDPSession();
-    await cdp.send('Input.imeSetComposition', { text: 'か', selectionStart: 1, selectionEnd: 1 }); await wait(30);
-    await cdp.send('Input.insertText', { text: '漢' }); await wait(60);
-    return [await h.val('#ime'), await h.st('ime')];
-}, 'IME: a composition is not filtered mid-way; the committed text is, and x-model hears the filtered text');
 
 // --- f5 ----------------------------------------------------------------------
 row('f5', 'F5a', 'fix:B1', 'newtag', async h => { await h.click('#a'); await h.p.keyboard.type('newtag'); await h.p.keyboard.press('Enter'); await wait(60); return h.val('#a'); },
@@ -568,12 +552,60 @@ row('cl', 'MASK-3', 'fix:B6', '(555) 123-4567', async h => { await h.click('#ph 
     'a paste into a full field changes nothing');
 
 // --- slider --------------------------------------------------------------------
-row('slider', 'SL1', 'fix:B1', [{ cs: '53', n: 50, rr: '53', r: 50 }, { cs: '53', n: 50, rr: '50', r: 50 }], async h => {
+row('slider', 'SL1', 'regress', [{ cs: '53', n: 50, rr: '53', r: 50 }, { cs: '53', n: 50, rr: '50', r: 50 }], async h => {
     await h.p.focus('#cs input'); for (let i = 0; i < 3; i++) await h.p.keyboard.press('ArrowRight'); await wait(40);
     await h.p.focus('#rr'); for (let i = 0; i < 3; i++) await h.p.keyboard.press('ArrowRight'); await wait(40);
     const g = () => h.p.evaluate(() => { const c = document.querySelector('t-all'); return { cs: document.querySelector('#cs input').value, n: c.state.n, rr: document.getElementById('rr').value, r: c.state.r }; });
     const a = await g(); await h.click('#t'); await wait(60); return [a, await g()];
-}, 'range is outside rule 1 (review r1, A1): a re-render rewrites the raw range to the handler clamp, 50, as on main; cl-slider 53 as on main');
+}, 'range is outside rule 1 (review r1, A1): a re-render rewrites the raw range to the handler clamp, 50, as on main; cl-slider keeps 53, as on main - the clamp leaves its prop unchanged, so the user\'s value stays (review r2 CTRL; regress since B1 landed)');
+
+// --- c5: cl-input-text focus guard (review r2) ---------------------------------
+row('c5', 'C5-1', 'regress', ['the quick brown fox', 'the quick brown fox'], async h => {
+    await h.click('#fast input'); await h.p.keyboard.type('the quick brown fox', { delay: 0 }); await wait(60);
+    return [await h.val('#fast input'), await h.st('fast')];
+}, 'fast typing into a focused cl-input-text under x-model keeps every key');
+for (const ms of [5, 20, 40]) {
+    // A component's props commit at the next frame, not in a microtask: keys
+    // that span frames must still all land (deferred commits are last-write-wins)
+    row('c5', `C5-1@${ms}ms`, 'regress', ['the quick brown fox', 'the quick brown fox'], async h => {
+        await h.p.evaluate(() => { const c = document.querySelector('t-all'); c.state.fast = ''; });
+        await wait(60);
+        await h.click('#fast input', { clickCount: 3 }); await h.p.keyboard.press('Backspace');
+        await h.p.keyboard.type('the quick brown fox', { delay: ms }); await wait(80);
+        return [await h.val('#fast input'), await h.st('fast')];
+    }, `typing at ${ms}ms per key keeps every key`);
+}
+row('c5', 'C5-3@20ms', 'regress', ['03/15/2026', '2026-03-15'], async h => {
+    await h.p.evaluate(() => { document.querySelector('t-all').state.cal = ''; }); await wait(80);
+    await h.click('#cal cl-input-mask input', { clickCount: 3 }); await h.p.keyboard.press('Backspace');
+    await h.p.keyboard.type('03152026', { delay: 20 }); await h.p.keyboard.press('Tab'); await wait(100);
+    return [await h.val('#cal cl-input-mask input'), await h.st('cal')];
+}, "calendar's inner mask, 20ms per key");
+row('c5', 'C5-2', 'fix:C5', ['', ''], async h => {
+    await h.typeIn('#esc input', 'abc'); await h.p.keyboard.press('Escape'); await wait(60);
+    return [await h.val('#esc input'), await h.st('esc')];
+}, 'an Escape handler clears the focused field (the focus guard dropped it)');
+row('c5', 'C5-2e', 'fix:C5b', ['', ''], async h => {
+    await h.typeIn('#ent input', 'abc'); await h.p.keyboard.press('Enter'); await wait(60);
+    return [await h.val('#ent input'), await h.st('ent')];
+}, "Enter: the browser's native change after keydown re-emitted the typed value before the cleared prop arrived (next frame), so x-model wrote it back");
+row('c5', 'C5-3', 'regress', ['03/15/2026', '2026-03-15'], async h => {
+    await h.click('#cal cl-input-mask input'); await h.p.keyboard.type('03152026'); await h.p.keyboard.press('Tab'); await wait(80);
+    return [await h.val('#cal cl-input-mask input'), await h.st('cal')];
+}, "calendar's inner cl-input-mask round trip: typed date reaches the page and stays shown");
+
+// --- enter: an Enter handler clears a focused field, every text-like field ------
+// c-text/c-pass/c-num re-emitted the typed text on the native change (fe2c107 too);
+// c-mask is another shape: under x-model it reports only on blur, so the page's
+// state is still '' when the handler "clears" it - a reset to the value it holds.
+const ENTER_KIND = { 'c-text': 'fix:C5b', 'c-pass': 'fix:C5b', 'c-num': 'fix:C5b', 'c-mask': 'known' };
+for (const [id, sel] of ENTER_FIELDS) {
+    row('enter', id, ENTER_KIND[id] || 'regress', ['', ''], async h => {
+        const s = sel === 'input' ? `#${id}` : `#${id} input`;
+        await h.typeIn(s, '123'); await h.p.keyboard.press('Enter'); await wait(80);
+        return [await h.val(s), await h.st('v_' + id.replace('-', '_'))];
+    }, `${id}: Enter clears the focused field and state`);
+}
 
 // ---------------------------------------------------------------------------
 

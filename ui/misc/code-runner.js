@@ -17,7 +17,8 @@
  *
  * @fires change - detail: { files } - fired (debounced) after an edit
  */
-import { defineComponent, html, when, each, Component, boolProp } from '../../lib/framework.js';
+import { linked, resetLinked } from '../../lib/utils.js';
+import { defineComponent, html, when, each, Component, boolProp, watch } from '../../lib/framework.js';
 import { buildSandbox, normalizeFiles } from './vdx-sandbox.js';
 import '../form/code-editor.js';
 import '../form/input-text.js';
@@ -25,6 +26,11 @@ import '../button/button.js';
 import '../overlay/dialog.js';
 
 const RUN_DEBOUNCE_MS = 550;
+
+const sameFiles = (a, b) => {
+    const ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every(k => a[k] === b[k]);
+};
 
 export class ClCodeRunner extends Component {
     static props = {
@@ -39,11 +45,21 @@ export class ClCodeRunner extends Component {
         persistKey: ''
     }
 
+    // The working set (this._code) is the user's value of `files`: every edit,
+    // add and remove writes it, so a changed prop replaces it and Reset drops
+    // it. The runner initialises once - a move keeps the working set (L-POP) -
+    // and persistKey is read once (L-MODE).
+
     constructor(props) {
         super(props);
-        this.state = { fileNames: [], active: '', addOpen: false, addName: '', addError: '' };
+        this._persistKey = props.persistKey;
+        this.state = {
+            // The user's files and open tab, until the page changes the props
+            files: linked(() => this.props.files),
+            activeFile: linked(() => this.props.activeFile),
+            fileNames: [], active: '', addOpen: false, addName: '', addError: ''
+        };
         this._code = {};
-        this._original = {};
         this._timer = null;
         this._blobUrls = [];
     }
@@ -57,17 +73,51 @@ export class ClCodeRunner extends Component {
             if (dark !== this._dark) { this._dark = dark; this.run(); }
         });
         this._themeObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
-        this._init(this.props.files);
+        if (!this._started) {
+            this._started = true;
+            this._init(this.state.files);
+        } else if (!this._sync()) {
+            // A move re-rendered the editor and the preview: refill them
+            this._showInEditor(this._code[this.state.active] || '');
+            this.run();
+        }
+        this._stopSync = watch(() => [this.state.files, this.state.activeFile], () => this._sync());
     }
 
     unmounted() {
         if (this._timer) clearTimeout(this._timer);
         if (this._themeObserver) this._themeObserver.disconnect();
         this._revokeBlobs();
+        this._stopSync();
     }
 
-    propsChanged(prop, newValue) {
-        if (prop === 'files' && this._frame) this._init(newValue);
+    // Follow a change of the files or the open tab: from the page, or made while
+    // detached (seen at the next mount). True when it re-initialised.
+    _sync() {
+        const files = this.state.files;
+        // The runner's own write: the working set already is this value
+        if (!sameFiles(this._parseFiles(files), this._code)) {
+            this._init(files);
+            return true;
+        }
+        const tab = this.state.activeFile;
+        if (tab !== this.state.active && this.state.fileNames.includes(tab)) {
+            this.state.active = tab;
+            this._showInEditor(this._code[tab] || '');
+        }
+        return false;
+    }
+
+    _writeFiles() {
+        this.state.files = { ...this._code };
+    }
+
+    // The editor's text is its user's value too: what the runner puts in it must
+    // win over what the user typed there, even when the text equals its last prop
+    _showInEditor(text) {
+        if (!this._editor) return;
+        this._editor.value = text;
+        this._editor.reset('value');
     }
 
     _parseFiles(files) {
@@ -83,13 +133,12 @@ export class ClCodeRunner extends Component {
 
     _init(files) {
         const map = this._parseFiles(files);
-        this._original = { ...map };
         let code = { ...map };
         let names = Object.keys(map);
-        let active = this.props.activeFile && names.includes(this.props.activeFile)
-            ? this.props.activeFile : names[0] || '';
+        const wanted = this.state.activeFile;
+        let active = wanted && names.includes(wanted) ? wanted : names[0] || '';
         // Restore the persisted working set (may include added/removed files).
-        if (this.props.persistKey) {
+        if (this._persistKey) {
             const saved = this._loadPersisted();
             if (saved && saved.files && Object.keys(saved.files).length) {
                 code = { ...saved.files };
@@ -100,7 +149,7 @@ export class ClCodeRunner extends Component {
         this._code = code;
         this.state.fileNames = names;
         this.state.active = active;
-        if (this._editor) this._editor.value = this._code[active] || '';
+        this._showInEditor(this._code[active] || '');
         this.run();
     }
 
@@ -134,7 +183,9 @@ export class ClCodeRunner extends Component {
         this.state.fileNames = [...this.state.fileNames, name];
         this.state.active = name;
         this.state.addOpen = false;
-        if (this._editor) this._editor.value = stub;
+        this._showInEditor(stub);
+        this._writeFiles();
+        this.state.activeFile = name;
         this._persist();
         this.run();
     }
@@ -145,8 +196,10 @@ export class ClCodeRunner extends Component {
         this.state.fileNames = this.state.fileNames.filter((n) => n !== name);
         if (this.state.active === name) {
             this.state.active = this.state.fileNames[0];
-            if (this._editor) this._editor.value = this._code[this.state.active] || '';
+            this._showInEditor(this._code[this.state.active] || '');
+            this.state.activeFile = this.state.active;
         }
+        this._writeFiles();
         this._persist();
         this.run();
     }
@@ -154,11 +207,13 @@ export class ClCodeRunner extends Component {
     selectFile(name) {
         if (name === this.state.active) return;
         this.state.active = name;
-        if (this._editor) this._editor.value = this._code[name] || '';
+        this._showInEditor(this._code[name] || '');
+        this.state.activeFile = name;
     }
 
     handleEdit(e, value) {
         this._code[this.state.active] = value == null ? '' : String(value);
+        this._writeFiles();
         this._persist();
         if (this._timer) clearTimeout(this._timer);
         this._timer = setTimeout(() => {
@@ -174,13 +229,19 @@ export class ClCodeRunner extends Component {
 
     reset() {
         if (this._timer) { clearTimeout(this._timer); this._timer = null; }
-        this._code = { ...this._original };
-        this.state.fileNames = Object.keys(this._original);
+        // Back to the page's files; the restore below makes the working set equal
+        // them, so the watcher's _sync() finds nothing to do
+        resetLinked(this.state, 'files');
+        // The page's files as they stand: an echo of the runner's own write is
+        // accepted without a re-seed, and still moves the baseline (C7; 1.2 re-ran _init)
+        const original = this._parseFiles(this.props.files);
+        this._code = { ...original };
+        this.state.fileNames = Object.keys(original);
         if (!this.state.fileNames.includes(this.state.active)) {
             this.state.active = this.state.fileNames[0] || '';
         }
-        if (this.props.persistKey) { try { localStorage.removeItem(this.props.persistKey); } catch (e) {} }
-        if (this._editor) this._editor.value = this._code[this.state.active] || '';
+        if (this._persistKey) { try { localStorage.removeItem(this._persistKey); } catch (e) {} }
+        this._showInEditor(this._code[this.state.active] || '');
         this.run();
     }
 
@@ -202,16 +263,16 @@ export class ClCodeRunner extends Component {
     }
 
     _persist() {
-        if (!this.props.persistKey) return;
+        if (!this._persistKey) return;
         try {
-            localStorage.setItem(this.props.persistKey,
+            localStorage.setItem(this._persistKey,
                 JSON.stringify({ files: this._code, active: this.state.active }));
         } catch (e) {}
     }
 
     _loadPersisted() {
         try {
-            const raw = localStorage.getItem(this.props.persistKey);
+            const raw = localStorage.getItem(this._persistKey);
             return raw ? JSON.parse(raw) : null;
         } catch (e) { return null; }
     }

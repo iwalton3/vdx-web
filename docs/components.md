@@ -7,6 +7,8 @@ Complete guide to building components with the framework.
 - [Class Components](#class-components)
 - [Options Format (Legacy)](#options-format-legacy)
 - [Props System](#props-system)
+  - [Attribute strings and flags](#attribute-strings-and-flags)
+  - [Values the user and the page share (linked)](#values-the-user-and-the-page-share-linked)
 - [Passing Props to Child Components](#passing-props-to-child-components)
 - [Children Props (React-style Composition)](#children-props-react-style-composition)
 - [Refs (DOM References)](#refs-dom-references)
@@ -83,9 +85,9 @@ export default defineComponent('user-card', UserCard);
   (moving the element in the DOM) does not re-run the constructor, and `mounted()`/`unmounted()`
   may fire several times around it. So seed state - from props or anything else - in the
   constructor, and only acquire and release resources (listeners, timers, controllers) in
-  `mounted()`/`unmounted()`. State seeded in `mounted()` is reset by every move. A prop copied
-  into state needs a `propsChanged` path to follow later changes, including ones made while the
-  element was detached (delivered at reconnect).
+  `mounted()`/`unmounted()`. State seeded in `mounted()` is reset by every move. A value the
+  user can change that the page may also set is a [`linked()` field](#values-the-user-and-the-page-share-linked),
+  not a copy in state.
 - **Don't write to `el.state` before the element is connected** - class components create their
   state at first connect; pre-connect writes are discarded. Pass props instead.
 - **Getters must read only `state`/`stores`/`props`** - they're cached and only invalidated by
@@ -264,6 +266,123 @@ el.props.username = 'charlie';
 
 // From parent re-render (automatic)
 ```
+
+### Attribute strings and flags
+
+An attribute is always a string, so `<my-tabs activeindex="2">` hands the component `"2"`, and
+literal `disabled="false"` hands it the string `"false"`. `this.props.x` and `el.x` are the value
+written. Parse where you read: a getter with its own name for a value you read in several places,
+`boolProp(this.props.x)` for a flag (it is `false` for `"false"`, `null`, `undefined` and `false`).
+
+```javascript
+import { Component, defineComponent, html, boolProp } from 'vdx/lib/framework.js';
+
+class MyTabs extends Component {
+    static props = { activeindex: 0, disabled: false };
+    get activeIndexNum() { return parseInt(this.props.activeindex, 10) || 0; }
+    template() {
+        return html`<p class="${boolProp(this.props.disabled) ? 'off' : ''}">${this.activeIndexNum + 1}</p>`;
+    }
+}
+```
+
+### Values the user and the page share (linked)
+
+Some values belong to both sides: a tab strip's open tab, a field's text, a tree's selection.
+The user changes them, and the page may set them too - or may not care at all. Keep them in a
+`linked()` state field (`lib/utils.js`):
+
+```javascript
+import { Component, defineComponent, html, each } from 'vdx/lib/framework.js';
+import { linked, resetLinked } from 'vdx/lib/utils.js';
+
+class MyTabs extends Component {
+    static props = { tabs: [], activeindex: 0 };
+
+    constructor(props) {
+        super(props);
+        this.state = {
+            // the page's tab, until the user picks one; a new page value replaces the pick
+            active: linked(() => parseInt(this.props.activeindex, 10) || 0,
+                           { deps: () => [this.props.activeindex] })
+        };
+    }
+
+    select(i) {
+        this.state.active = i;                  // the user's choice
+        this.emitChange(null, i);
+    }
+
+    reset(name) { resetLinked(this.state, name); }   // page-facing: follow the props again
+
+    template() {
+        return html`${each(this.props.tabs, (tab, i) => html`
+            <button class="${i === this.state.active ? 'active' : ''}" on-click="${() => this.select(i)}">${tab}</button>`)}`;
+    }
+}
+```
+
+- `linked(value)` reads `value()` until the component writes the field, then the written value
+  (`undefined` included) until what it follows changes, then `value()` again.
+- **What "changes" means** is `value()`'s result, compared one level deep for arrays and plain
+  objects - so a page passing an equal copy (`files="${{ ...defaults }}"` on every render) does
+  not undo what the user did. Give `deps: () => [...]` to compare something else (above: the prop
+  as written, not its parsed number), and `keep: (written, value) => bool` to let a written value
+  stand through a change it still fits.
+- **A page that writes the value back stays in step.** With `x-model`, or `prop + on-change`,
+  the page's value and the user's are the same after each change. Write back synchronously in
+  the event handler: a component's props are committed at the next frame from the page's
+  latest state, so a synchronous write-back is never older than what the user has typed since.
+  A debounced or awaited write-back can be, and replaces the user's newer value when it lands.
+- **A page that only sets a starting value** (`activeindex="1"`, or `${}` without a write-back)
+  keeps the user's choice across its own re-renders, because the prop does not change.
+- **Moves keep it**, and a prop changed while the element is detached ends the written value as
+  it would connected (`A -> B -> A` counts as a change).
+- **Reset:** `delete this.state.x` (or `resetLinked(this.state, 'x')`) drops the written value;
+  `resetLinked(this.state)` drops every linked field's. Give your component a public `reset()`
+  for pages that want to re-assert a value equal to the one they last passed (a "reset"
+  button) - the `cl-*` components have `reset(name?)`. To start over completely, give the
+  component a new `key` instead - a new element.
+- `x-model="x"` binds to the field like any state key. `isWritten(this.state, 'x')` says whether
+  it holds the component's value.
+- **Running code when it changes**: the field is pulled, so nothing runs at a change by itself.
+  Start a `watch(() => this.state.x, fn)` in `mounted()` and stop it in `unmounted()`; for a prop
+  the field follows, `propsChanged` sees the new value too.
+- **Limits:** only top-level keys of the initial state (assigned in the constructor, a `state =`
+  field, or `data()`); the constructor itself reads the marker object, not the value - the field
+  is installed when the constructor returns; a followed array comes back wrapped by the state
+  proxy, not as the page's own array. A throw in `deps` or `keep` is logged and the field keeps
+  the value it had.
+
+#### Derived values and drafts
+
+What a component shows from a shared value is one of three kinds. Keeping them apart is what
+lets it follow the page without losing what the user is typing (the `cl-*` components follow
+this; `cl-calendar` is the worked example):
+
+- **Derived** - a pure function of props and state (the selected day, a label): a getter. A
+  getter reads current values while the element is detached; in the constructor it reads
+  `undefined`, so code the constructor runs calls plain methods.
+- **A draft** - what the user is in the middle of (typed text, a half-picked range): another
+  `linked()` field that follows the derived text, with `deps` naming its inputs and `keep`
+  saying when typed text still stands for the value (`"03/10/2026"` stands for `2026-03-10`;
+  `"03/1"` stands for nothing). The component's own edits write the draft first and the value
+  second, so they never end it.
+- **View state that follows the value** (the month a calendar shows): a `linked()` field whose
+  `deps` is the value, so it moves when the value changes, even while a draft stands.
+
+```javascript
+this.state = {
+    value: linked(() => this.props.value),
+    text: linked(() => this.formatValue(this.state.value), {
+        deps: () => [this.state.value, this.props.format],
+        keep: (typed) => typed === this.formatValue(this.state.value)
+    })
+};
+```
+
+Some values are none of these: a `selectedIndex` that keeps the last pick on `-1` depends on
+history, so it is remembered state checked against the last index seen, not a getter.
 
 ### Complete Example
 
@@ -874,7 +993,8 @@ Moving an element in the DOM (drag-reorder, re-parenting, list re-keying) may di
 - When they fire, `mounted()`/`unmounted()` are **balanced pairs**; `unmounted()` is never delivered for a mount that didn't complete
 - The class constructor still runs **once per element** - re-initialize per-connect resources in `mounted()`, release them in `unmounted()`
 - `props.children`/`props.slots` keep the original light-DOM capture (the component's own rendered output is never re-captured)
-- Prop and attribute changes made while detached reach `propsChanged` on reconnect, before that connect's render: once per prop, with the last value (`oldValue` is the value at disconnect; a prop set back to that value is not delivered). So state set from a prop is kept across a move, and a prop changed later - connected or detached - reaches the component through `propsChanged`
+- `propsChanged` runs only while the element is connected: a prop or attribute changed while it is detached is stored, read by the next render, and never delivered to `propsChanged` (as on 1.2). Reads see it: getters, effects and [`linked()` fields](#values-the-user-and-the-page-share-linked) read the new value while detached, and a changed prop ends a linked field's written value then
+- State, including what the component wrote to its linked fields, is kept across a move
 
 ### propsChanged(prop, newValue, oldValue)
 
@@ -905,15 +1025,17 @@ propsChanged(prop, newValue, oldValue) {
 **Important notes:**
 - Called BEFORE the component re-renders with the new props
 - Not called on initial mount - use `mounted()` for initial setup
+- Called only while the element is connected - a change made while it is detached is not delivered (read it in a getter or a [`linked()` field](#values-the-user-and-the-page-share-linked), which see it)
 - Not called if the prop value is the same as before (strict equality)
 - Multiple prop changes in a single update will result in multiple calls
 
 **Wrapping a text field.** A component that binds an inner field to a prop
 (`<input value="${this.props.value}">`) shows the prop only when the prop changes. A parent that
 clamps or rejects what was typed often leaves the prop where it was, so the field keeps the typed
-text. If your parent may do that, forward
-[`model-filter`](templates.md#filtering-what-the-user-types-model-filter) to the inner field, or
-keep a mirror in state and write the field yourself.
+text. If your parent may do that,
+keep the value in a [`linked()` field](#values-the-user-and-the-page-share-linked) - a parent that
+corrects the text then shows it, and one that rejects it outright can call your component's
+`reset()`.
 
 ### afterRender()
 

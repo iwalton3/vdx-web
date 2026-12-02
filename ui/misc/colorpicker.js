@@ -1,6 +1,7 @@
 /**
  * ColorPicker - Color picker component
  */
+import { linked, resetLinked } from '../../lib/utils.js';
 import { defineComponent, html, when, boolProp, Component } from '../../lib/framework.js';
 
 /**
@@ -18,32 +19,17 @@ export class ClColorpicker extends Component {
     constructor(props) {
         super(props);
 
+        // inline is a mode, read once (owner L-MODE)
+        this._inline = boolProp(props.inline);
         this.state = {
-            showPicker: false,
-            internalValue: '#000000'
+            // The user's value, until the page changes the prop
+            value: linked(() => this.props.value || '#000000', { deps: () => [this.props.value] }),
+            showPicker: this._inline
         };
-        this.seedState();
-    }
-
-    seedState() {
-        // Initialize internal value from props
-        this.state.internalValue = this.props.value || '#000000';
-
-        if (boolProp(this.props.inline)) {
-            this.state.showPicker = true;
-        }
-    }
-
-    propsChanged(prop, newValue, oldValue) {
-        // Sync internal value when prop changes (controlled mode)
-        if (prop === 'value' && newValue !== this.state.internalValue) {
-            this.state.internalValue = newValue || '#000000';
-        }
-        if (prop === 'inline' && boolProp(newValue)) this.state.showPicker = true;
     }
 
     closePanel() {
-        if (!boolProp(this.props.inline)) {
+        if (!this._inline) {
             this.state.showPicker = false;
         }
     }
@@ -51,7 +37,7 @@ export class ClColorpicker extends Component {
     handleColorInput(event) {
         // Handle 'input' event from color picker (fires during selection)
         const color = event.target.value;
-        this.state.internalValue = color;
+        this.state.value = color;
         // Emit change event with proper format
         this.emitChange(event, color);
     }
@@ -63,13 +49,13 @@ export class ClColorpicker extends Component {
             event.stopPropagation();
         }
         const color = event.target.value;
-        this.state.internalValue = color;
+        this.state.value = color;
         // Emit proper CustomEvent
         this.emitChange(event, color);
     }
 
     togglePicker() {
-        if (!boolProp(this.props.disabled) && !boolProp(this.props.inline)) {
+        if (!boolProp(this.props.disabled) && !this._inline) {
             this.state.showPicker = !this.state.showPicker;
         }
     }
@@ -85,11 +71,14 @@ export class ClColorpicker extends Component {
 
     get displayValue() {
         if (this.props.format === 'rgb') {
-            const rgb = this.hexToRgb(this.state.internalValue);
-            return rgb ? `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})` : this.state.internalValue;
+            const rgb = this.hexToRgb(this.state.value);
+            return rgb ? `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})` : this.state.value;
         }
-        return this.state.internalValue;
+        return this.state.value;
     }
+
+    // Drop the user's value(s): follow the page's props again
+    reset(name) { resetLinked(this.state, name); }
 
     template() {
         const displayValue = this.displayValue;
@@ -99,32 +88,32 @@ export class ClColorpicker extends Component {
                 ${when(this.props.label, html`
                     <label class="cl-label">${this.props.label}</label>
                 `)}
-                ${when(!boolProp(this.props.inline), html`
+                ${when(!this._inline, html`
                     <div class="color-trigger" on-click="togglePicker">
-                        <div class="color-preview" style="background: ${this.state.internalValue}"></div>
+                        <div class="color-preview" style="background: ${this.state.value}"></div>
                         <span class="color-value">${displayValue}</span>
                     </div>
                 `)}
-                ${when(this.state.showPicker && !boolProp(this.props.inline), html`
+                ${when(this.state.showPicker && !this._inline, html`
                     <div class="colorpicker-backdrop" on-click="closePanel"></div>
                 `)}
                 ${when(this.state.showPicker, html`
-                    <div class="color-picker ${boolProp(this.props.inline) ? 'inline' : ''}">
+                    <div class="color-picker ${this._inline ? 'inline' : ''}">
                         <input
                             type="color"
-                            value="${this.state.internalValue}"
+                            value="${this.state.value}"
                             disabled="${boolProp(this.props.disabled)}"
                             on-input="handleColorInput"
                             on-change="handleColorChange">
                         <div class="color-display">
-                            <div class="selected-color" style="background: ${this.state.internalValue}"></div>
+                            <div class="selected-color" style="background: ${this.state.value}"></div>
                             <div class="color-info">
-                                <div class="color-hex">${this.state.internalValue}</div>
-                                ${when(this.hexToRgb(this.state.internalValue), html`
+                                <div class="color-hex">${this.state.value}</div>
+                                ${when(this.hexToRgb(this.state.value), html`
                                     <div class="color-rgb">
-                                        RGB: ${this.hexToRgb(this.state.internalValue).r},
-                                        ${this.hexToRgb(this.state.internalValue).g},
-                                        ${this.hexToRgb(this.state.internalValue).b}
+                                        RGB: ${this.hexToRgb(this.state.value).r},
+                                        ${this.hexToRgb(this.state.value).g},
+                                        ${this.hexToRgb(this.state.value).b}
                                     </div>
                                 `)}
                             </div>

@@ -5,6 +5,362 @@ vendoring — check the banner comment at the top of your `dist/*.js` bundles
 (or `import { VERSION } from './vdx/lib/framework.js'`) to see which version
 you have.
 
+## 1.3.0 — unreleased
+
+A correctness release that keeps 1.x's data flow. Bound fields stay uncontrolled - the DOM leads
+while the user types, as in Svelte, Vue and Lit - and the three bugs that made that feel broken are
+fixed: a re-render overwriting what you are typing, a `<select>` showing the wrong option when its
+options arrive late, and components that lose their state or stop working when the DOM moves them.
+One authoring helper comes with it: **`linked()` state fields** (`lib/utils.js`) - a value the user
+changes and the page may also set, written `state = { value: linked(() => this.props.value) }`.
+The `cl-*` components use it.
+
+**Read [Upgrading](#upgrading) first.** A few shapes of code that relied on the framework re-syncing
+a text field now need a one-line change; everything else is a fix or an addition.
+
+### Upgrading
+
+Ordered by how likely your app is to hit it.
+
+1. **A raw `value="${}"` on a text input or textarea is written only when its bound value
+   changes.** Before, every re-render of the component rewrote the field from state - which is what
+   overwrote typing (a debounced search box lost keystrokes when anything else re-rendered).
+   `x-model` is unchanged: it already re-ran only when its own key changed. Checkbox and radio
+   `checked=` bindings are unchanged; a `<select>` has its own rule (Form fields). "Text input" means
+   a `<textarea>` or any `<input>` except checkbox, radio and range, so number and date inputs are
+   included. A range input is rewritten on every re-render, as in 1.2: the browser clamps it to
+   `min`/`max` without telling state, and only a re-render after `max` is raised shows the bound
+   value again - raising `max` alone does not (measured: value 150, max 100 -> 300 shows 100 until
+   the next re-render, then 150). Code that
+   relied on the framework re-syncing the field:
+   - **A handler that resets a field to the value state already holds** while changing other state
+     (a tag input: parse `a,b,`, add the chips, set the remainder to `''` when it was already `''`).
+     The field keeps the typed text. Fix: write the field in the handler (`e.target.value = rest`).
+     `cl-chips` had this shape and is fixed in this release.
+   - **A field with no handler, reset to the value state already holds** (`state.q = ''` while it
+     was `''`, after the user typed). Fix: use `x-model`, or write the element in the reset.
+   - **A field with no handler, reset by replacing its parent object** (`state.draft = { name: '' }`
+     while `draft.name` was already `''`). Fix: use `x-model`, or write the element in the reset.
+    
+   - **A handler that sets a field's value and resets it in the same handler**, with no `on-input`
+     keeping state in step (`state.x = e.target.value; addTag(state.x); state.x = ''` on Enter).
+     State ends where it started, so the field keeps the typed text. Fix: `e.target.value = ''` in
+     the handler, or bind with `x-model`. No downstream binding had this shape.
+   - **An `on-input` / `on-change` handler that clamps, trims or rejects to a value state already
+     holds** (`Math.min(10, ...)` with state at 10; `v.trim()` of a value that only gained spaces;
+     a number input clamped to its current value). Fix: write the field in the handler,
+     `e.target.value = ...`, then state. Writing state alone is not enough: with a `value=` binding
+     and an `on-input` that writes only the clamped state, 1.2 corrected the field at the next
+     unrelated re-render and 1.3 does not (measured).
+   - **This applies inside your own components too.** A component that binds an inner text field to
+     a prop follows the same rule. If its parent may clamp or reject, keep the value in a `linked()`
+     field (Components). `cl-input-number` and `cl-input-mask` had this shape and are fixed in this
+     release. A parent cannot filter what is typed into a `cl-*` text field (it could not on 1.2
+     either); filter on a native `<input>` with `e.target.value`.
+
+2. **Keyed list reorders keep components alive where the browser supports atomic moves.** In
+   Chromium 133+ and Firefox 144+ a keyed `each()`/`memoEach()` reorder moves rows with
+   `moveBefore()`: no `unmounted()`/`mounted()` pair fires, and focus and open popovers are kept.
+   In other browsers (Safari today) the move disconnects and reconnects as before. **Scroll is the
+   browser's**: Chromium's `moveBefore` keeps a moved element's `scrollTop`; Firefox's and the
+   plain insert reset it, as 1.2's insert did. A list that wants it kept opts in:
+   `each(rows, row, keyFn, { onReorder: keepScroll })` (Templates). The
+   lifecycle docs used to promise a balanced `unmounted()`/`mounted()` pair on "list re-keying";
+   they now say a move may or may not deliver one. **Write components to handle both:** set state
+   once in the constructor, and only acquire/release resources in `mounted()`/`unmounted()`.
+   In browsers without `moveBefore`, a focused row that moves gets `blur` then `focus` (focus is
+   put back), so `on-focus` handlers run during a keyed reorder; 1.2 lost the focus instead.
+  
+   Downstream: no keyed row in mrepo-web, codemap or the examples relies on remount-on-move.
+   **Your own `moveBefore()` on a VDX element** is atomic too: the element defines
+   `connectedMoveCallback`, so it gets no `unmounted()`/`mounted()` either. An enhancement that
+   could need handling, but probably won't.
+  
+
+3. **`destroy()` on an overlay, gesture or windowing controller means "release until next use".**
+   Before, a destroyed controller was dead: a `createAnchoredOverlay` overlay destroyed in `unmounted()`
+   never opened again, so a `cl-dropdown` (or any of the 8 popover-style `cl-*`) stopped opening
+   after being moved, or from the second open of an enclosing `cl-dialog`. Now the next `open()` /
+   handler call / `attach()` re-arms it. Code that destroyed a controller *to* disable it for good
+   should stop using it instead.
+
+4. **Computed getters are lazy.** A class-component getter now runs at its first read, not once at
+   connect. The docs already said getters must be pure; only a getter with a side effect (or one
+   reading something non-reactive) can tell. `node tools/scripts/getters.mjs <dir>` lists getters
+   that read a non-reactive field; run on mrepo-web and codemap it finds none in app code.
+   **A store getter read after `dispose()` returns `undefined`** (1.2 returned its value). No
+   caller of a store's `dispose()` in vdx-web, mrepo-web or codemap.
+
+5. **`propsChanged` is not called for a change made while a component is detached**, as in 1.2: the
+   next render reads the new value. (Pre-releases of 1.3 delivered it at reconnect; that was
+   removed.) Reads do see it: a getter read while detached returns the current value (1.2 and 1.3
+   pre-releases returned `undefined`), and an effect or `linked()` field reading a prop sees the
+   change. A component that reacts to a prop only in `propsChanged` still misses a detached change
+   - `cl-dialog` and `cl-sidebar` lock page scroll from there, which a detached one must not. What differs from 1.2 is the `cl-*` props read once - `cl-splitter` `panelsizes`,
+   `cl-calendar` and `cl-colorpicker` `inline`, `cl-accordion` `multiple`, `cl-code-runner`
+   `persistKey`: 1.2 re-read them in `mounted()` at every reconnect; 1.3 keeps them as first
+   rendered. Re-key the component to start over. As on 1.2, a change made while detached to
+   `cl-calendar` `date-format` / `selection-mode`, `cl-input-mask` `mask` and `cl-virtual-list`
+   `selected-index` is applied at reconnect.
+
+6. **Values the user changes in 23 `cl-*` components are now `linked()` fields**
+   ([componentlib.md](docs/componentlib.md#values-the-user-and-the-page-share)), read as
+   `el.state.value` (the prop, `el.value`, stays what the page wrote), and each of these
+   components has **`reset(name?)`**, which drops the user's value(s) and follows the page again:
+   `cl-tabview` `activeindex`, `cl-accordion` `activeindex`, `cl-stepper` `activeIndex`,
+   `cl-fieldset` `collapsed`, `cl-tree` `selection`, `cl-datatable` `sortfield` and `sortorder`,
+   `cl-virtual-list` `selectedKey`, `cl-code-runner` `files` and `activeFile`, `cl-code-editor`,
+   `cl-otp`, `cl-calendar`, `cl-input-mask`, `cl-input-text`, `cl-input-password`,
+   `cl-input-search`, `cl-inplace`, `cl-rating`, `cl-slider`, `cl-colorpicker`, `cl-chips`,
+   `cl-segmented` and `cl-autocomplete` `value`, `cl-toggle` `checked` and `value` (26 props,
+   counted from the declarations). What that changes from 1.2:
+   - **A different value from the page replaces the user's**, also after mount. 1.2 read
+     `cl-fieldset` `collapsed`, `cl-tabview`/`cl-accordion` `activeindex`, `cl-autocomplete` `value`,
+     `cl-datatable` `sortfield`/`sortorder` and `cl-tree` `selection` only at connect.
+   - **An equal value does not** - including an equal copy of an array or object passed on every
+     render (1.2 re-seeded `cl-chips` from it).
+   - **A move keeps the user's value** for `cl-toggle`, `cl-virtual-list`, `cl-otp`,
+     `cl-code-editor` and `cl-code-runner` (1.2 re-read the prop in `mounted()`).
+   - **A literal starting value works**: `activeindex="1"`, `active-index="1"`, `value="3"` arrive
+     as numbers where the prop is numeric (1.2 kept the string, so `activeindex="0"` opened no
+     accordion tab and highlighted no stepper step).
+   - **`cl-accordion` reports "nothing open" as `null`** in `change`'s `detail.value` (it was
+     `undefined`, which the framework then turned into tab 0 on a write-back).
+   - **`cl-input-text` no longer ignores a page write while it is focused** (an Enter or Escape
+     handler that clears the field now clears it). Write the value back synchronously in the event
+     handler; a debounced write-back can arrive after the user typed on.
+   - **`cl-input-text`, `cl-input-password` and `cl-input-number` emit one fewer `change`**: the
+     browser's own `change` on blur or Enter is no longer re-emitted with a value typing already
+     emitted (`cl-input-number` still emits when its commit clamps the value). The repeat raced an
+     Enter handler that cleared the field: it arrived before the cleared value reached the
+     component and x-model wrote the typed text back (1.2 too).
+   - **Known: `cl-input-mask` under `x-model` reports its value on blur**, so an Enter handler
+     that "clears" it sets state to the `''` it already holds and the typed text stays.
+     Unchanged from 1.2.
+   - **`cl-inplace`**: a page change while the editor is open is the value when it closes.
+   - **`cl-autocomplete`** shows the picked suggestion's label while the value is that pick, else
+     the label of the suggestion with that value, else the value - at construction too (1.2 showed
+     the raw value there and on a page change), and again when `suggestions` arrive after the
+     value (1.2 kept the raw value); new `suggestions` re-filter an open list at once. Text the
+     user typed stays as typed while it stands for the value (`apple` is not relabelled `Apple`).
+   - **`cl-calendar`** re-formats when `date-format` or `selection-mode` changes. A half-typed
+     date is replaced when `date-format` changes (1.2 kept the old-format text in the new mask).
+     A page write clears the typed text's error (1.2 kept "Invalid date format" under a valid
+     value).
+   - **`cl-autocomplete`**: picking a suggestion while the last keystroke's debounce is pending
+     keeps the pick (1.2 then overwrote it with the typed text); text typed just before the
+     component is moved is committed after the move (1.2 dropped it); a numeric value no longer
+     throws when the list re-filters.
+   - **A half-typed date or half-picked range (`cl-calendar`), or a half-typed mask
+     (`cl-input-mask`), survives a move** and the page's re-renders; 1.2 cleared it at reconnect. It is replaced when the value changes to
+     one it no longer stands for, or by the component's `reset()`.
+   - **`cl-input-mask` keeps its required error under `x-model`** when the user empties it (1.2
+     cleared it on the write-back).
+   - **`cl-code-editor`, `cl-otp`, `cl-input-mask` and `cl-code-runner` write a new value from the
+     page into their own DOM at the next render**, not inside the prop write: after `el.value = x`
+     in script, the inner textarea, boxes or mask show the old text until the render (1.2 wrote it
+     in `propsChanged`, during the write). Template writes are unaffected - they reach the
+     component at the render anyway.
+   - **`cl-tree`** treats keys `0` and `''` as keys (1.2 treated them as "nothing selected").
+   - **`cl-input-password` `show-strength` takes effect when it changes**, with the meter for the
+     current value (1.2 showed an empty meter until the next keystroke).
+   - **Two components write back another shape**, so "`prop` + `on-change` stays in step" needs
+     the right field: `cl-stepper`'s `change` carries `detail.value = { step, previousStep,
+     direction }` (write `step` to `activeIndex`; writing `detail.value` itself breaks the stepper,
+     as on 1.2), and `cl-code-runner`'s carries `detail.files`. Unchanged shapes, documented.
+  
+
+6c. **A getter read inside `propsChanged` sees the new value.** 1.2 returned the value from
+   before the write (getters were created at connect and invalidated after the hook). Now the
+   version is bumped first, so `propsChanged` reads current getters, for every prop of a
+   `setProps` batch - and a getter read while the component is detached is current too
+   (Upgrading 5). In vdx-web only `cl-autocomplete` reads one there (its
+   label, to re-filter an open list), and wants the current value; a scan of mrepo-web, codemap,
+   mod-viz and vdx-private finds none (class getters and options-format `computed:`; a getter
+   reached through a helper method is not followed).
+
+6d. **A component prop's change is one call, not two or every render.**
+   - A template that writes `undefined` or `false` to a component's prop (`x="${maybe}"`) calls
+     `propsChanged` once with the resolved value; 1.2 first called it with `null`. When the value
+     resolves to what is already stored, nothing is called and the attribute is removed - as for
+     a child never handed the prop (1.2 left the attribute).
+   - A re-delivered `NaN` is not a change: 1.2 called `propsChanged(NaN, NaN)` on every render
+     that passed it. `0` -> `-0` stays no change.
+
+7. **Keyed-list items are disposed in one order.** Two dispose paths disagreed on the order of
+   `unmounted()` across removed keyed items; they are now one path. Only code that depends on the
+   relative order of sibling items' `unmounted()` can tell.
+
+8. **Fixes you may have worked around** - check for a workaround that now double-applies:
+   `flushSync()` runs until nothing is pending (a wrapper's inner control is written once; it
+   stops after 50 passes with a `console.error`, for effects that keep re-scheduling each other);
+   `cl-input-number` emits only parsable, in-range values while typing; `optimize.js` exits non-zero
+   when its output does not parse (a build script that ignored its output now fails); `cl-*` keep
+   their state across a move instead of re-reading props; `pruneTemplateCache()` does nothing (the
+   cache is a `WeakMap`); a `<select>` takes its bound value when matching options are inserted.
+
+9. If you vendor `dist/` or the tools, **re-vendor both**: fixes land in the compiler, the renderer,
+   both minifiers and `optimize.js`. **The `cl-*` components now import `lib/utils.js`** (for
+   `linked()`): a vendored componentlib needs `utils.js` beside `framework.js`. Importing it runs
+   its module code once, which reads and writes one localStorage key for the theme store
+   (`<prefix>_dark`).
+
+### Form fields
+
+- **Typing is never overwritten by an unrelated re-render** (Upgrading 1).
+- **A bound `<select>` follows state whenever its options change** - options that load late or
+  reload (cleared and refilled) show state's value again, with `x-model` or `value=` +
+  `on-change`. A user's pick that the page never writes back is kept until the bound value next
+  changes, like a plain DOM select, and an unrelated re-render no longer undoes it (1.2 re-applied
+  the bound value).
+- **Changed: a bound `<select>` shows its bound value at first render.** 1.2 applied the value
+  before the template's options existed and never again, so a bound select first showed its markup
+  default (the option marked `selected`, else the first) whatever the value. Now a value no option
+  matches shows blank, then and whenever the options change.
+- **`''`, `null`, `undefined` and `false` behave as in 1.2**: at first render they leave the
+  browser default; after a value they select a `value=""` option, else show blank (a `''` that
+  arrives before its options still leaves the first option, as in 1.2). Pre-releases of 1.3
+  showed the browser default for `''` and `null` after a value; that was removed.
+- **Known, unchanged from 1.2:** a user's pick the page never writes back stops the select
+  re-applying the bound value until the bound value next changes; if it never changes, the
+  select keeps the pick even when its options reload. A pick the page refuses by writing
+  `e.target.value` back in its handler is not a pick: the select keeps following state.
+- **Known:** a bound `<select>` watches its options with a `MutationObserver` that is not
+  disconnected when the binding is disposed; only a select element reused after its component is
+  gone (DOM pooling) can tell.
+- **Refusing a checkbox toggle** is documented, using the platform's cancel. This is how 1.2 already
+  works; nothing needs to change. Refuse with `preventDefault()` in `on-click` (works inside a
+  clickable row and with `x-model`); a deferred accept with `preventDefault()`, then the state write
+  after the `await`; or accept and revert state if the `await` refuses (the last two are written
+  from the design and are not yet run). A `<select>`
+  choice is refused by writing `e.target.value` back. No framework machinery is involved.
+- **Known limitation, unchanged from 1.2:** a parent that refuses a `cl-checkbox`'s `change` cannot
+  untick it back.
+- **`x-model` on a radio with `value="${v}"`** is checked from state (it was never checked).
+ 
+- **`cl-input-number`** no longer clamps every keystroke: typing `25` with `min="10"` gives 25
+  (it gave 100); clearing the field leaves it empty while focused, and leaving it empty ends at
+  `min` (it ended at `0`, below `min`). A value past `max` typed or pasted while the parent
+  already holds `max` is clamped in the field on change.
+- **`cl-checkbox` with non-boolean values under `x-model`** ticks correctly.
+- **`cl-chips`** clears its box after a pasted list becomes chips.
+- **`cl-input-mask`** accepts pasted, dropped and IME input through its mask (it showed the raw
+  text, then lost it at the next re-render).
+
+### Components and lifecycle
+
+- **New: `linked()` state fields** (`lib/utils.js`). In a component's initial state,
+  `value: linked(() => this.props.value)` reads the prop until the component writes
+  `this.state.value = v`, then the written value until the prop changes (compared one level
+  deep), then the prop again. `delete this.state.value` (or `resetLinked(this.state, 'value')`)
+  goes back to following it; `resetLinked(this.state)` resets every linked field. Options:
+  `deps()` (what "changed" means, when it is not the value itself) and `keep(written, value)`
+  (the written value still stands). A move keeps the written value, and `x-model` binds to the
+  field like any state key. A throw in `deps` or `keep` is logged and the field keeps its
+  previous value. Limits: top-level keys of the initial state only; the constructor itself
+  reads the marker object, not the value (the field is installed when the constructor returns);
+  a followed array comes back wrapped by the state proxy. Something to run when the value
+  changes goes in `propsChanged`, or in a `watch()` started in `mounted()`.
+- **`cl-*` `reset(name?)`** drops the user's value and follows the page's props again; with no
+  name, every linked field, which for `cl-calendar` and `cl-autocomplete` includes the draft (a
+  half-typed date, typed text). `cl-input-mask`'s partial text is re-seeded only if the value it
+  goes back to differs. There is no form reset; it comes in 1.4.
+- **`json-*` hydration of a declared prop on a reconnect** is committed like any prop write, so a
+  new value replaces the user's; the first connect is unchanged. 
+- `cl-*` components keep their state and the user's values across a move (`cl-otp` no longer
+  re-grabs focus; `cl-code-block` fetches its `src` once).
+- **`cl-code-runner`'s Reset button resets the editor** (1.2 left the typed text in the editor
+  while the preview ran the original).
+- **Known limitation, unchanged from 1.2:** an overlay `cl-*` that is open while it is moved in a
+  browser without `moveBefore` comes back with its panel out of the top layer; toggling it closes
+  and reopens it normally.
+- `moveNode()` is exported for app-made moves that should keep components alive; it keeps focus,
+  and scroll with `keepScroll` (`const restore = keepScroll([node]); moveNode(...); restore();`).
+- `flushSync()` runs until nothing is pending, so a wrapper's inner control is not written wrong
+  then right (called from inside an effect it does one pass, as before).
+- Getters are lazy: a component or store getter runs at its first read, not at connect.
+- `cl-dialog` gains `dialog-style`; `style` keeps landing on the host.
+- **SVG attributes keep their case** (`gradientUnits`, `viewBox`...) when an SVG element is built
+  outside an `<svg>` (an inner template's root, or under a dynamic `<svg>`); they were lowercased
+  and ignored.
+
+### Templates, lists, reactivity (unreleased on main since 1.2.0)
+
+- **New: `onReorder`** on keyed `each(items, row, keyFn, { onReorder })` and `memoEach()`'s
+  options: called once per update that moves a row, before the first move, with the reused rows'
+  nodes; a function it returns runs after the last move. **`keepScroll`** (`lib/utils.js`) is the
+  one that keeps scrolled elements in moved rows where they were (Upgrading 2).
+- `memoEach()` that first renders empty populates later (`763b9e5`).
+- Scoped styles: `:host-context(X)` (new, `774b07d`); `:host(X)` matches parentheses by depth
+  (`9ede2ad`); styles no longer lose their tail when `:host` is expanded (`1310098`).
+- Router: an outlet attached before the first navigation resolves renders (`ea1f05e`);
+  `router-link` leaves modified and non-primary clicks to the browser (`f1b3546`).
+- Template parser: static text after a leading `${}` in an attribute is kept (`href="${id}/edit"`
+  dropped `/edit`; on a component the prop now arrives as the string); a mismatched close tag
+  closes the element it matches. `scrollToIndex` measures `measureElement` (a header above the
+  items shifted the target).
+- A static element nested in an `<svg>` with a dynamic attribute
+  (`<svg width="${w}"><g><circle r="5"/></g></svg>`) no longer hangs the page; pre-existing in
+  1.2.
+- `versionedList` mutators that return the array (`sort`, `reverse`) return the tracked list.
+- `0 in arr` re-runs after a push; `Object.keys(o)` re-runs after adding a key whose value is
+  `undefined`.
+- Two stacked modals (`cl-dialog`, `cl-sidebar`) share one counted body scroll lock: closing one
+  no longer unlocks the page under the other. **Vendored componentlib copies need the new
+  `ui/overlay/scroll-lock.js`** beside `dialog.js`/`sidebar.js`.
+- `memoEach()` renders rows pushed onto its array in an ordinary slot (it needed another read of
+  the array's length to notice), and reuses a valid cached row instead of recomputing it.
+ 
+- Scoped styles pass `@font-face`, `@property`, `@page`, `@import` and `@layer a, b;` through
+  unscoped, and a `}` inside a string no longer ends a rule.
+- `memoize()` recomputes when its array/object argument was mutated in place since the last call.
+ 
+- Docs: `store.subscribe()` re-runs when what the callback reads changes (a callback that reads no
+  key never re-runs - the tutorial example did that); the "inline handlers capture a stale
+  closure" warning is removed (they do not).
+
+### Size
+
+- `dist/framework.js` gzip (stdin, GNU gzip default level, one machine): 31,779 B (1.2.0) ->
+  33,056 B (1.3.0), **+1,277 B (+4.0%)**. Review round 4 took out `controllable`, `propmap` and its
+  refused-write error state, `model-filter` and default scroll preservation (35,566 B before it)
+  and added the `linked()` seam (installing state fields, a settle after a prop commit, `delete` as
+  reset), the `onReorder` hook and readable detached getters. `dist/utils.js`: 3,037 -> 4,036 B
+  (`linked()`, `keepScroll`). Per commit in each commit message.
+- Speed against 1.2.0 (headless Chromium and Chrome, median of three runs; the review's benches,
+  `triage/2026-12-02-v1x-review-r4/measure/bench-r4-vs-120-summary.md`): a plain prop commit,
+  `setProps` and a same-value commit are level with 1.2 (0.99-1.11x). Slower: mounting 1000
+  component rows 1.25-1.35x, a `cl-input-text` keystroke 20-21 us against 12-16 us, reordering
+  `cl-*` rows on the remount path (no `moveBefore`) 1.22-1.25x, a bound select's first render
+  and option change 1.14-1.31x. Faster: a keyed reorder of component rows where `moveBefore`
+  exists 0.45x (no remount), a `cl-datatable` re-sort 0.59-0.64x. No fast path was added: the
+  plain prop path it would serve shows no regression.
+
+### Deprecated (still working in all of 1.x)
+
+- `opt()`, `createMemoCache()` / `{ itemCache }`, `emitChange`'s third argument.
+- `pruneTemplateCache()` is a no-op: the template cache is now a `WeakMap`.
+
+### Tooling
+
+- `optimize.js` exits non-zero when its output does not parse (it printed "Done!").
+- Both minifiers keep the newline between class fields separated by a comment. A field ending in a
+  number or identifier directly before the next (`x = 1\n y = 2`) still minifies to a syntax error;
+  that is fixed in 1.4.
+- `vdx-tools.zip` includes `tools/js-scan.js`, so the released lint loads; and
+  `tools/parse-check.js`, which `optimize.js` and `bundler-esm.js` now import - **copy it when you
+  vendor `optimize.js`**.
+- Unchanged, known: `optimize.js`'s `contain()` wrap and `--auto-fix` can mis-inline a local
+  (a reassigned `let`, a shadowed callback parameter); fixing it is planned after 1.3.
+- The debug formatter no longer throws on BigInt or cyclic values.
+- Template lint: a subclass that redeclares a flag as a string prop is classified as the runtime
+  does (`t13` flagged it); a report lands on its own element's line, not on an earlier element
+  with the same attribute text that was skipped, nor on a commented-out copy.
+- `lib/framework.js` exports `STATE_FIELD`, the symbol `linked()` (in `lib/utils.js`) uses to
+  install itself in a component's state. It is how utils reaches core, not documented API.
+- `setDebugComponentHooks`' `propSet` hook is called `(tag, prop, value, isMounted)`; 1.2 passed
+  the value twice. Undocumented debug hooks are outside the 1.x promise.
+
 ## 1.2.0 — 2026-09-23
 
 A large correctness release. The headline feature is top-layer overlay

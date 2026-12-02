@@ -24,6 +24,7 @@ const TOLERANCE = 0.10;
 const NOT_SCANNED = [
     ['docs/tasklists/', 'round records quote figures as they were'],
     ['docs/proposals/', 'design records; figures describe the code at the time'],
+    ['docs/postmortems/', 'review records; figures describe the code at the time'],
     ['docs/fine-grained-migration-history.md', 'history of the Preact removal'],
 ];
 

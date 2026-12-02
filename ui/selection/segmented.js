@@ -2,6 +2,7 @@
  * Segmented - Segmented control / select-button for choosing one of a few
  * mutually exclusive options (view switches, filters). x-model compatible.
  */
+import { linked, resetLinked } from '../../lib/utils.js';
 import { defineComponent, html, each, when, boolProp, Component } from '../../lib/framework.js';
 
 function normalize(options) {
@@ -25,24 +26,14 @@ export class ClSegmented extends Component {
         fluid: false        // stretch to fill container width
     }
 
-    constructor(props) {
-        super(props);
-
-        this.state = { internalValue: null };
-        this.seedState();
-    }
-
-    seedState() {
-        this.state.internalValue = this.props.value;
-    }
-
-    propsChanged(prop, newValue) {
-        if (prop === 'value') this.state.internalValue = newValue;
-    }
+    // The user's value, until the page changes the prop
+    state = {
+        value: linked(() => this.props.value)
+    };
 
     select(value) {
         if (boolProp(this.props.disabled)) return;
-        this.state.internalValue = value;
+        this.state.value = value;
         this.emitChange(null, value);
         this.dispatchEvent(new CustomEvent('input', {
             bubbles: true, composed: true, detail: { value }
@@ -50,6 +41,9 @@ export class ClSegmented extends Component {
     }
 
     get items() { return normalize(this.props.options); }
+
+    // Drop the user's value(s): follow the page's props again
+    reset(name) { resetLinked(this.state, name); }
 
     template() {
         const classes = [
@@ -62,7 +56,7 @@ export class ClSegmented extends Component {
         return html`
             <div class="${classes}" role="group">
                 ${each(this.items, opt => {
-                    const active = opt.value === this.state.internalValue;
+                    const active = opt.value === this.state.value;
                     return html`
                         <button
                             type="button"

@@ -102,7 +102,7 @@ Define a custom element component.
     mounted() { },       // Called after component added to DOM
     unmounted() { },     // Called before component removed
     afterRender() { },   // Called after each render (use sparingly)
-    propsChanged(prop, newValue, oldValue) { },  // Called when a prop changes
+    propsChanged(prop, newValue, oldValue) { },  // Called when a prop changes (connected only)
 
     // Error boundary (optional)
     renderError(error) { // Called if template() throws
@@ -160,6 +160,16 @@ Reactive props object (read-only from component perspective).
 
 ```javascript
 console.log(this.props.title);
+```
+
+#### Linked state fields
+A `linked()` value (from `lib/utils.js`, see [Utilities API](#utilities-api)) in the initial
+state is installed as a field that follows `value()` until the component writes it; `delete
+this.state.x` follows it again. See [components.md](components.md#values-the-user-and-the-page-share-linked).
+
+```javascript
+this.state = { active: linked(() => this.props.activeindex) };
+select(i) { this.state.active = i; this.emitChange(null, i); }
 ```
 
 #### this.state
@@ -287,13 +297,17 @@ ${when(this.state.isLoggedIn,
 )}
 ```
 
-### each(array, mapFn)
+### each(array, mapFn, [keyFn], [options])
 
 List rendering helper.
 
 **Parameters:**
 - `array` (Array) - Array to iterate over
 - `mapFn` (function) - Function that returns template for each item
+- `keyFn` (function, optional) - Key per item; keyed lists reconcile by key and move rows
+- `options` (object, optional) - `{ onReorder }`: on a keyed list, called once per update that
+  moves a row, before the first move, with the reused rows' nodes; a function it returns runs
+  after the last move. `keepScroll` (`lib/utils.js`) keeps scrolled elements in moved rows
 
 **Example:**
 ```javascript
@@ -320,7 +334,7 @@ Memoized list rendering - caches rendered templates per item key.
 - `array` (Array) - Array to iterate over
 - `mapFn` (function) - Function that returns template for each item
 - `keyFn` (function) - **Required** - Function to extract unique key from item
-- `options` (object, optional) - `{ cache, trustKey, deps }`. A bare `Map` is also accepted as an explicit cache for backward compatibility.
+- `options` (object, optional) - `{ cache, trustKey, deps, onReorder }` (`onReorder` as for `each()`). A bare `Map` is also accepted as an explicit cache for backward compatibility.
   - `cache` (Map) - Explicit cache (only needed when same array rendered with different templates)
   - `trustKey` (boolean) - Compare by key alone instead of item reference (virtual scroll)
   - `deps` (Array) - External dependencies; all item caches are busted when any value changes
@@ -890,8 +904,9 @@ defineComponent('my-form', MyForm);
 Moves `node` into `parent` before `before` (`null`: at the end), keeping the components in it
 alive where the browser supports atomic moves (`Element.moveBefore()`: Chromium 133+, Firefox
 144+) - no `unmounted()`/`mounted()`, focus and open popovers kept. Elsewhere it is
-`parent.insertBefore(node, before)` and the lifecycle fires. Scroll positions inside `node` are
-put back on both paths. Keyed `each()`/`memoEach()` reorders use the same move.
+`parent.insertBefore(node, before)` and the lifecycle fires; focus is put back. Scroll is the
+browser's (Chromium keeps it on the atomic path; Firefox and the insert reset it) - bracket the
+move with `keepScroll([node])` to keep it. Keyed `each()`/`memoEach()` reorders use the same move.
 
 ```javascript
 import { moveNode } from './lib/framework.js';
@@ -1285,11 +1300,9 @@ as true.
 ```javascript
 import { boolProp } from './lib/framework.js';
 
+// Read the flag through boolProp() (and pass the coerced value when forwarding
+// to a native element - an interpolation takes JS truthiness)
 if (boolProp(this.props.disabled)) return;
-
-// Forwarding to a native element is an interpolation, so it takes JS
-// truthiness - pass the coerced value, not the raw prop.
-return html`<input disabled="${boolProp(this.props.disabled)}">`;
 ```
 
 **Note:** `""` is true, so an interpolated `flag="${''}"` is also true — same
@@ -1306,6 +1319,30 @@ string map.
 form this exists to survive. It reads your `static props` declaration, so a prop
 declared `flag: false` is treated as a flag while one declared `flag: ''` is
 left alone.
+
+### linked(value, { deps, keep })
+
+A state field that follows a value until the component writes it. In a component's initial
+state: `this.state = { value: linked(() => this.props.value) }`. `this.state.value` reads
+`value()` until `this.state.value = v`, then `v` until what it follows changes (compared one level
+deep), then `value()` again.
+
+- `value(shown)` - the value to follow; `shown` is what the field last read
+- `deps()` - what "changed" means when it is not `value()` itself: an array, each entry compared
+  one level deep
+- `keep(written, v)` - true: the written value still stands for the new `v`
+
+`delete this.state.value`, or `resetLinked(this.state, 'value')`, follows the value again;
+`resetLinked(this.state)` resets every linked field of that state. `isWritten(this.state, 'value')`
+is true while the field holds the component's value. A throw in `deps` or `keep` is logged and the
+field keeps its previous value. Top-level keys of the initial state only; the constructor reads
+the marker, not the value. See [components.md](components.md#values-the-user-and-the-page-share-linked).
+
+### keepScroll(nodes)
+
+An `onReorder` for keyed lists (`each(rows, row, key, { onReorder: keepScroll })`): reads the
+scroll position of every element in `nodes` and returns a function that puts back what moved.
+By hand: `const restore = keepScroll([node]); moveNode(node, parent); restore();`.
 
 ### notify(message, severity, ttl)
 
@@ -1538,14 +1575,6 @@ Append to any event name; multiple modifiers chain:
 ```
 
 ## Special Attributes
-
-### model-filter
-
-`model-filter="methodName"` or `model-filter="${fn}"` on a text `<input>` or `<textarea>`:
-`filter(nextText, prevText)` returns the text to keep (return `prevText` to reject). It runs
-before the field's own `on-input`/`x-model` listeners, keeps the caret, and waits out IME
-composition. Text components (`cl-input-text`, `-password`, `-search`, `cl-textarea`,
-`cl-input-number mode="string"`) forward it. Details: [templates.md](templates.md#filtering-what-the-user-types-model-filter).
 
 ### x-model
 

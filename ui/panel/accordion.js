@@ -1,6 +1,7 @@
 /**
  * Accordion - Collapsible accordion panels
  */
+import { linked, resetLinked } from '../../lib/utils.js';
 import { defineComponent, html, when, each, raw, boolProp, Component } from '../../lib/framework.js';
 
 /**
@@ -13,52 +14,41 @@ export class ClAccordion extends Component {
         multiple: false
     }
 
+    // Single mode: the open tab is a linked() field; null means none open (owner
+    // R-NULL). Multiple mode is the user's own set, and `multiple` is read once
+    // (a mode, set at first render - owner L-MODE).
+
     constructor(props) {
         super(props);
 
+        this._multiple = boolProp(props.multiple);
         this.state = {
-            activeTabs: new Set()
+            // The user's value, until the page changes the prop
+            activeindex: linked(() => this.props.activeindex === null ? null : (parseInt(this.props.activeindex, 10) || 0), { deps: () => [this.props.activeindex] }),
+            openTabs: new Set()     // multiple mode only
         };
-        this.seedState();
-    }
-
-    seedState() {
-        if (boolProp(this.props.multiple)) {
-            this.state.activeTabs = new Set();
-        } else {
-            this.state.activeTabs = new Set([this.props.activeindex]);
-        }
-    }
-
-    propsChanged(prop) {
-        // multiple mode seeds no open tab, so activeindex does not drive it
-        if (prop === 'multiple' || (prop === 'activeindex' && !boolProp(this.props.multiple))) this.seedState();
     }
 
     toggleTab(index) {
-        if (boolProp(this.props.multiple)) {
-            if (this.state.activeTabs.has(index)) {
-                this.state.activeTabs.delete(index);
-            } else {
-                this.state.activeTabs.add(index);
-            }
-        } else {
-            if (this.state.activeTabs.has(index)) {
-                this.state.activeTabs.clear();
-            } else {
-                this.state.activeTabs.clear();
-                this.state.activeTabs.add(index);
-            }
+        if (this._multiple) {
+            const open = new Set(this.state.openTabs);
+            if (open.has(index)) open.delete(index);
+            else open.add(index);
+            this.state.openTabs = open;
+            this.emitChange(null, Array.from(open));
+            return;
         }
-
-        this.emitChange(null, boolProp(this.props.multiple)
-            ? Array.from(this.state.activeTabs)
-            : Array.from(this.state.activeTabs)[0]);
+        const next = this.state.activeindex === index ? null : index;
+        this.state.activeindex = next;
+        this.emitChange(null, next);
     }
 
     isActive(index) {
-        return this.state.activeTabs.has(index);
+        return this._multiple ? this.state.openTabs.has(index) : this.state.activeindex === index;
     }
+
+    // Drop the user's value(s): follow the page's props again
+    reset(name) { resetLinked(this.state, name); }
 
     template() {
         const tabs = this.props.tabs || [];

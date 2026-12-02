@@ -7,6 +7,7 @@
 import { describe, assert } from './test-runner.js';
 import { defineComponent, Component, html, each, flushSync, moveNode } from '../../lib/framework.js';
 import { setForceMoveFallback, usesMoveBefore } from '../../lib/core/dom-move.js';
+import { keepScroll } from '../../lib/utils.js';
 import '../../ui/selection/dropdown.js';
 import '../../ui/panel/tabview.js';
 import '../../ui/data/datatable.js';
@@ -95,19 +96,19 @@ for (const fallback of [false, true]) {
                 const el = document.createElement('km-panels');
                 document.body.appendChild(el); await frame();
                 const byKey = (sel, k) => el.querySelector(`${sel}[data-k="${k}"]`);
-                byKey('cl-tabview', 'a').state.activeTab = 2;
-                byKey('cl-datatable', 'a').state.sortBy = 'name';
+                byKey('cl-tabview', 'a').state.activeindex = 2;
+                byKey('cl-datatable', 'a').state.sortfield = 'name';
                 await frame();
                 flushSync(() => { el.state.items = ['c', 'b', 'a']; });
                 await frame();
-                const got = [byKey('cl-tabview', 'a').state.activeTab, byKey('cl-datatable', 'a').state.sortBy,
+                const got = [byKey('cl-tabview', 'a').state.activeindex, byKey('cl-datatable', 'a').state.sortfield,
                     el.querySelector('cl-tabview').dataset.k];
                 el.remove();
                 assert.deepEqual(got, [2, 'name', 'c'], 'state kept, order reversed');
             } finally { setForceMoveFallback(false); }
         });
 
-        it(`${label}: focus and scroll survive moveNode()`, async () => {
+        it(`${label}: focus survives moveNode(); scroll with keepScroll`, async () => {
             setForceMoveFallback(fallback);
             try {
                 const a = document.createElement('div'), b = document.createElement('div');
@@ -116,10 +117,12 @@ for (const fallback of [false, true]) {
                 box.innerHTML = '<div style="height:500px"></div><input>';
                 a.appendChild(box); document.body.append(a, b);
                 box.scrollTop = 120;
-                await frame();   // the scroll event registers the element as scrolled
+                await frame();
                 box.querySelector('input').focus({ preventScroll: true });
                 const top = box.scrollTop;
+                const restore = keepScroll([box]);
                 moveNode(box, b);
+                restore();
                 const got = [box.parentNode === b, document.activeElement === box.querySelector('input'), box.scrollTop];
                 a.remove(); b.remove();
                 assert.deepEqual(got, [true, true, top], 'moved, focus kept, scrollTop kept');
@@ -134,3 +137,56 @@ function usesMoveBeforeFor(fallback) {
     setForceMoveFallback(fallback);
     return r;
 }
+
+// Scroll preservation is opt-in (review r4, plan 1.4): `onReorder: keepScroll` on the
+// list. Through the renderer, on both paths, a partial and a mixed reconcile.
+describe('keyed lists: onReorder + keepScroll', function (it) {
+    let n = 0;
+    function defineList() {
+        const tag = 'km-scroll-' + (++n);
+        const calls = [];
+        const onReorder = (nodes) => { calls.push(nodes.length); return keepScroll(nodes); };
+        defineComponent(tag, class extends Component {
+            state = { rows: ['a', 'b', 'c', 'd', 'e', 'f'] };
+            template() {
+                return html`<div>${each(this.state.rows, r => html`<div class="row" data-k="${r}"><div class="sc" style="height:20px;overflow:auto"><div style="height:200px">${r}</div></div></div>`, r => r, { onReorder })}</div>`;
+            }
+        });
+        return { tag, calls };
+    }
+    const tops = (el) => Object.fromEntries([...el.querySelectorAll('.row')].map(r => [r.dataset.k, r.querySelector('.sc').scrollTop]));
+    async function mounted(tag) {
+        const el = document.createElement(tag); document.body.appendChild(el); await frame();
+        el.querySelectorAll('.sc').forEach((s, i) => { s.scrollTop = 10 + i; });
+        await frame();
+        return el;
+    }
+    for (const fallback of [false, true]) {
+        const label = fallback ? 'fallback (insertBefore)' : 'default path';
+        it(`${label}: a partial move keeps every row's scroll; called once per moving update`, async () => {
+            setForceMoveFallback(fallback);
+            try {
+                const { tag, calls } = defineList();
+                const el = await mounted(tag);
+                flushSync(() => { el.state.rows = ['a', 'c', 'd', 'b', 'e', 'f']; });
+                const got = tops(el);
+                flushSync(() => { el.state.rows = [...el.state.rows, 'g']; });   // nothing moves
+                el.remove();
+                assert.deepEqual(got, { a: 10, c: 12, d: 13, b: 11, e: 14, f: 15 }, 'scrollTop per row after the move');
+                assert.deepEqual(calls, [6], 'once, with the six reused rows; not for an append');
+            } finally { setForceMoveFallback(false); }
+        });
+        it(`${label}: a mixed add/remove/move keeps the reused rows' scroll`, async () => {
+            setForceMoveFallback(fallback);
+            try {
+                const { tag } = defineList();
+                const el = await mounted(tag);
+                flushSync(() => { el.state.rows = ['f', 'a', 'c', 'x', 'd', 'e']; });
+                const got = tops(el);
+                el.remove();
+                assert.deepEqual(got, { f: 15, a: 10, c: 12, x: 0, d: 13, e: 14 }, 'b removed, x added, f moved first');
+            } finally { setForceMoveFallback(false); }
+        });
+    }
+});
+

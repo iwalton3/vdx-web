@@ -307,6 +307,20 @@ its state in step.
 - Listens to `input` event
 - Stores selected option's value
 
+How a bound `<select>` (`x-model`, or `value="${...}"`) shows state:
+
+- **A value selects its option** - a `value=""` option included - and a value no option matches
+  shows blank (`selectedIndex` -1).
+- **Whenever its options change** - they arrive late, are cleared and refilled, or an option's
+  `value` is patched in place - the select shows state's value again. Not `''`: a `''` that
+  arrives before its options leaves the browser default (the option marked `selected` in markup,
+  else the first one), as in 1.2.
+- **`null`, `undefined` and `false`** leave the browser default at first render; after a value
+  they select a `value=""` option, else show blank, as in 1.2.
+- **A user's pick the page never writes back** (a one-way `value="${...}"` with no `on-change`)
+  is kept, like a plain DOM select, until the bound value next changes; an unrelated re-render
+  does not undo it. With a write-back the pick *is* state, so it is what the select shows.
+
 #### File Inputs
 ```javascript
 <input type="file" x-model="uploadedFiles">
@@ -448,8 +462,9 @@ The framework runs both handlers:
 Use manual binding if you need:
 - **Value transformation**: `on-input="${(e) => { this.state.price = parseFloat(e.target.value) * 1.1; }}"`
 - **Validation**: Check value before updating state. To keep the *field* from showing what you
-  rejected or changed, use [`model-filter`](#filtering-what-the-user-types-model-filter): a
-  handler that declines to write state leaves the typed text on screen
+  rejected or changed, write the field too - see
+  [Filtering what the user types](#filtering-what-the-user-types): a handler that declines to
+  write state leaves the typed text on screen
 - **Debouncing**: Delay state updates
 - **Custom logic**: Any processing beyond simple assignment
 
@@ -467,34 +482,23 @@ Use manual binding if you need:
     }}">
 ```
 
-### Filtering what the user types (model-filter)
+### Filtering what the user types
 
-`model-filter` on a text field (`<input>` of a text-like type, or `<textarea>`) names a method,
-or takes `${fn}`. It is called as `filter(nextText, prevText)` on every edit and returns the text
-to keep; returning `prevText` rejects the edit. It runs before the field's own `on-input` and
-`x-model` listeners, so they see the filtered text, and it keeps the caret where the user was
-typing. It does not need `x-model`.
+A field shows what was typed until something writes it. To change or reject keystrokes, write
+`e.target.value` in the field's `on-input` handler, then state:
 
 ```javascript
-digits(next, prev) { return /^\d*$/.test(next) ? next : prev; }
-upper(next) { return next.toUpperCase(); }
+filterPin(e) {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
+    this.state.pin = e.target.value;
+}
 
-<input x-model="pin" model-filter="digits">
-<input value="${this.state.code}" model-filter="upper"
-       on-input="${(e) => { this.state.code = e.target.value; }}">
+<input value="${this.state.pin}" on-input="filterPin">
 ```
 
-- During IME composition the filter waits, then runs once on the committed text.
-- A filtered keystroke is a script write to the field, which clears the browser's undo history
-  for it.
-- On `type="number"`, `date` and other non-text types it does nothing and warns once.
-- The text components (`cl-input-text`, `cl-input-password`, `cl-input-search`, `cl-textarea`,
-  `cl-input-number` with `mode="string"`) forward it to their field. `cl-slider`, `cl-otp`,
-  `cl-input-mask` and number-mode `cl-input-number` filter through their own props
-  (`min`/`max`/`step`, `type`, `mask`). A component that does not declare a `modelFilter` prop
-  ignores it, with a console warning. To forward it from your own component, declare
-  `modelFilter: undefined` in `static props` and put `model-filter="${this.props.modelFilter}"`
-  on the inner field.
+Writing only state is not enough when the filtered value equals what state already held: the
+binding sees no change, so the field keeps the rejected text. Writing a changed value moves the
+caret to the end; save `e.target.selectionEnd` first and restore it if that matters.
 
 ### Using x-model with Custom Components
 
@@ -721,6 +725,25 @@ ${each(sections, s => memoEach(s.rows, r => html`<b>${r}</b>`, r => r.id), s => 
 // ✅
 ${each(sections, s => html`<div>${memoEach(s.rows, r => html`<b>${r}</b>`, r => r.id)}</div>`, s => s.id)}
 ```
+
+#### Keyed moves and scroll
+
+A keyed reorder moves rows instead of re-creating them. Where the browser has
+`Element.moveBefore()` the move is atomic (components stay mounted, focus and open popovers
+are kept); elsewhere the row is re-inserted and gets `unmounted()`/`mounted()`. Scroll inside
+a moved row is the browser's: Chromium keeps it, Firefox and the insert reset it. To keep it,
+opt the list in:
+
+```javascript
+import { keepScroll } from './lib/utils.js';
+
+${each(this.state.rows, row => html`<div class="row">...</div>`, row => row.id, { onReorder: keepScroll })}
+```
+
+`onReorder(nodes)` is called once per update that moves a row, before the first move, with
+the reused rows' nodes; the function it returns runs after the last move (also for
+`memoEach()`'s options). It is also the place for a list's own conventions - a FLIP animation,
+re-anchoring a windowed list.
 
 ### memoEach() - Memoized List Rendering
 

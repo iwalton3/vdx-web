@@ -1,6 +1,7 @@
 /**
  * TabView - Tabbed interface component
  */
+import { linked, resetLinked } from '../../lib/utils.js';
 import { defineComponent, html, when, each, raw, Component } from '../../lib/framework.js';
 
 /**
@@ -12,45 +13,36 @@ export class ClTabview extends Component {
         activeindex: 0
     }
 
-    constructor(props) {
-        super(props);
-
-        this.state = {
-            activeTab: 0
-        };
-        this.seedState();
-    }
-
-    seedState() {
-        // Convert to number since props from HTML attributes are strings
-        this.state.activeTab = parseInt(this.props.activeindex, 10) || 0;
-    }
-
-    propsChanged(prop) {
-        if (prop === 'activeindex') this.seedState();
-    }
+    // The user's value, until the page changes the prop
+    state = {
+        activeindex: linked(() => parseInt(this.props.activeindex, 10) || 0, { deps: () => [this.props.activeindex] })
+    };
 
     selectTab(index) {
-        this.state.activeTab = index;
+        this.state.activeindex = index;
         this.emitChange(null, index);
     }
 
+    // Drop the user's value(s): follow the page's props again
+    reset(name) { resetLinked(this.state, name); }
+
     template() {
         const tabs = this.props.tabs || [];
+        const active = this.state.activeindex;
 
         return html`
             <div class="cl-tabview">
                 <div class="tab-headers">
                     ${each(tabs, (tab, index) => html`
                         <div
-                            class="tab-header ${index === this.state.activeTab ? 'active' : ''}"
+                            class="tab-header ${index === active ? 'active' : ''}"
                             on-click="${() => this.selectTab(index)}">
                             ${tab.header}
                         </div>
                     `)}
                 </div>
                 <div class="tab-content">
-                    ${when(tabs[this.state.activeTab], () => raw(tabs[this.state.activeTab].content))}
+                    ${when(tabs[active], () => raw(tabs[active].content))}
                 </div>
             </div>
         `;

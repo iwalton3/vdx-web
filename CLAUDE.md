@@ -257,7 +257,9 @@ report will raise them again. Each is a decision, and the reasoning is written d
   as an ordinary prop with nothing re-coercing it. So `<button disabled="false">`
   is disabled, and that is correct. Runtime coercion by declared type was weighed
   and rejected - `boolProp()` and the type-aware `t13` lint are what shipped
-  instead. Do not propose coercion again without new evidence.
+  instead. Do not propose coercion again without new evidence. (A per-prop opt-in,
+  `static propmap`, was built for 1.3 and taken out before release in review
+  round 4 - owner: "Drop propmap, use getters".)
 - **`tests/framework/class-component.test.js:269`** (`title = 'field-value'`)
   trips the prop-shadow guard on purpose. It is reported by
   `node tools/optimize.js --lint-only -i tests/framework` as `[TcShadow]`, which

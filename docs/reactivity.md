@@ -839,6 +839,14 @@ sum.dispose();
 - **Always consistent** - Invalidation happens synchronously on dependency writes, so reading a computed immediately after a mutation is never stale (safe for "mutate then emit event with derived value" patterns)
 - **Cleanup** - Call `dispose()` when no longer needed to stop tracking
 
+### A value that follows another until written: linked()
+
+A component's state field can follow a value - usually a prop - until the component writes it:
+`state = { value: linked(() => this.props.value) }` (from `lib/utils.js`). Reading it tracks
+what it follows, writing it is an ordinary state write, and `delete this.state.value` follows
+again. It is the writable counterpart of a getter; see
+[components.md](components.md#values-the-user-and-the-page-share-linked).
+
 ### Using Computed Values in Components
 
 The easiest way is a `get` accessor - lifecycle (creation, disposal) is handled automatically and values are exposed as plain instance properties:

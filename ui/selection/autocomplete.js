@@ -9,6 +9,7 @@
  * - Keyboard navigation: Arrow keys, Enter, Escape
  * - Proper label association
  */
+import { linked, resetLinked } from '../../lib/utils.js';
 import { defineComponent, html, when, each, boolProp, Component } from '../../lib/framework.js';
 import { createAnchoredOverlay } from '../../lib/overlay.js';
 
@@ -29,15 +30,28 @@ export class ClAutocomplete extends Component {
         delay: 300
     }
 
+    // value is a linked() field. The field shows the last pick's label while the
+    // value equals that pick, else the label of the suggestion with that value,
+    // else the value itself (owner AUTO). Typed text is the field's own until
+    // the debounce writes it as the value.
+
     constructor(props) {
         super(props);
 
         this.state = {
+            // The user's value, until the page changes the prop
+            value: linked(() => this.props.value),
+            // The field's text: the value's label, until the user types. Typed text
+            // stands while it is the value itself or its label
+            inputValue: linked(() => this.labelFor(this.state.value), {
+                deps: () => [this.state.value],
+                keep: (t) => { const v = this.state.value; return t === (v == null ? '' : String(v)) || t === this.labelFor(v); }
+            }),
             showSuggestions: false,
             filteredSuggestions: [],
-            inputValue: '',
             timeout: null,
             activeIndex: -1,
+            lastPick: null,     // { value, label } of the last suggestion picked
             autocompleteId: `cl-autocomplete-${++autocompleteIdCounter}`
         };
 
@@ -51,23 +65,43 @@ export class ClAutocomplete extends Component {
             matchAnchorWidth: true,
             onDismiss: () => this._hideSuggestions()
         });
-        this.seedState();
     }
 
-    seedState() {
-        this.state.inputValue = this.props.value;
+    labelFor(value) {
+        const pick = this.state.lastPick;
+        if (pick && pick.value === value) return pick.label;
+        const match = (this.props.suggestions || []).find(s => typeof s === 'object' && s && s.value === value);
+        if (match) return match.label;
+        // A string: the field shows it and filters by it (a number threw, review r4 C29)
+        return value == null ? '' : String(value);
     }
 
-    propsChanged(prop, newValue) {
-        // x-model writing back this component's own emit is not a change: the field
-        // shows the picked suggestion's label, or what was typed after the debounce
-        if (prop === 'value' && newValue !== this._emitted) this.state.inputValue = newValue;
+    // Derived: the label the value shows as
+    get valueLabel() {
+        return this.labelFor(this.state.value);
+    }
+
+    // Drop the user's value and typed text: follow the page's props again
+    reset(name) { resetLinked(this.state, name); }
+
+    propsChanged(prop) {
+        // New suggestions show at once in an open list (owner V-CACHE)
+        if (prop === 'suggestions' && this.state.showSuggestions) {
+            this.filterSuggestions(this.state.inputValue);
+        }
+    }
+
+    // Typed text that a move interrupted before its debounce ran is committed
+    // after the move, not dropped (review r4, C30; 1.2 dropped it)
+    mounted() {
+        if (this._pending != null) this._commitLater(this._pending);
     }
 
     unmounted() {
         this._overlay.destroy();
         if (this.state.timeout) {
             clearTimeout(this.state.timeout);
+            this.state.timeout = null;
         }
     }
 
@@ -91,16 +125,20 @@ export class ClAutocomplete extends Component {
         const value = e.target.value;
         this.state.inputValue = value;
 
-        // Clear existing timeout
-        if (this.state.timeout) {
-            clearTimeout(this.state.timeout);
-        }
+        this._commitLater(value);
+    }
 
-        // Delay filtering
+    // Filter and commit typed text after the debounce; a newer keystroke, a pick
+    // or an unmount cancels it (an unmount keeps it in _pending for mounted())
+    _commitLater(value) {
+        if (this.state.timeout) clearTimeout(this.state.timeout);
+        this._pending = value;
         this.state.timeout = setTimeout(() => {
+            this.state.timeout = null;
+            this._pending = null;
             this.filterSuggestions(value);
-            this._emitted = value;
-            this.emitChange(e, value);
+            this.state.value = value;
+            this.emitChange(null, value);
         }, this.props.delay);
     }
 
@@ -131,9 +169,14 @@ export class ClAutocomplete extends Component {
         const value = typeof suggestion === 'object' ? suggestion.value : suggestion;
         const displayValue = typeof suggestion === 'object' ? suggestion.label : suggestion;
 
-        this.state.inputValue = displayValue;
+        // A pick ends the typing: the debounce must not write the typed text over it
+        // (review r4, C32; 1.2 did)
+        if (this.state.timeout) { clearTimeout(this.state.timeout); this.state.timeout = null; }
+        this._pending = null;
+        this.state.lastPick = { value, label: displayValue };
+        resetLinked(this.state, 'inputValue');
         this._hideSuggestions();
-        this._emitted = value;
+        this.state.value = value;
         this.emitChange(null, value);
     }
 

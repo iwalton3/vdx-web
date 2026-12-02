@@ -4,6 +4,8 @@ Professional UI components built with the framework. All components follow frame
 
 ## Table of Contents
 
+- [Boolean props](#boolean-props)
+- [Values the user and the page share](#values-the-user-and-the-page-share)
 - [Getting Started](#getting-started)
 - [Theming & Dark Mode](#theming--dark-mode)
 - [Form Components](#form-components)
@@ -41,6 +43,58 @@ and each got a different subset of the cases right.
 The `t13-bool-false` lint check reads the declared default, so `flag: false`
 makes `flag="false"` an error on that component while a prop declared `flag: ''`
 is left alone as a legitimate string.
+
+## Values the user and the page share
+
+A value the user changes - the open tab, a field's text, the sort column - is a
+[`linked()` state field](components.md#values-the-user-and-the-page-share-linked)
+of the component: `el.state.activeindex` is the user's value, or the page's while the
+user has not changed it; the prop (`el.activeindex`) stays what the page wrote.
+
+- Bound with `x-model` or `prop` + `on-change`, the page and the component stay
+  in step. Write the value back synchronously in the handler. Two components'
+  `change` carries another shape, so write back the field you need:
+  `cl-stepper` sends `detail.value = { step, previousStep, direction }` (write
+  `detail.value.step` to `activeIndex`), and `cl-code-runner` sends
+  `detail.files` (no `detail.value`). Inside `cl-code-runner` the editor's own
+  `change` bubbles too - check for `detail.files`.
+- Passed once (`activeindex="1"`, or `${}` without a write-back), it is the
+  starting value: the user's choice stays across the page's re-renders.
+- When the page passes a *different* value, it replaces the user's. An equal
+  value (an equal copy of an array or object included) does not.
+- `el.reset('prop')` shows the page's value again even when it did not change
+  (a "reset" button); `el.reset()` resets every linked field - for `cl-calendar`
+  and `cl-autocomplete` that includes the half-typed text. `cl-input-mask`'s
+  partial text is re-seeded only when the value it goes back to differs. Form
+  reset comes with 1.4.
+- A half-typed date or mask, or autocomplete text, survives the page's
+  re-renders and a move; it is replaced when the value (or a format input such
+  as `date-format` or `mask`) changes to one it no longer stands for
+  (docs/components.md, "Derived values and drafts").
+- A move (detach and reattach) keeps the user's value.
+
+| Component | Linked field(s) | Notes |
+|---|---|---|
+| cl-tabview | `activeindex` | number |
+| cl-accordion | `activeindex` (single mode) | number; `null` = none open, also what closing the last tab emits |
+| cl-stepper | `activeIndex` | number |
+| cl-fieldset | `collapsed` | boolean |
+| cl-tree | `selection` | a key, or an array of keys (multiple); `0` and `''` are keys |
+| cl-datatable | `sortfield`, `sortorder` | written back through `on-sort` |
+| cl-virtual-list | `selectedKey` | deprecated `selectedIndex` converts to a key |
+| cl-calendar | `value` | |
+| cl-input-text, cl-input-password, cl-input-search, cl-input-mask, cl-inplace, cl-code-editor, cl-otp, cl-autocomplete, cl-colorpicker | `value` | |
+| cl-rating, cl-slider | `value` | number |
+| cl-chips | `value` | array |
+| cl-segmented | `value` | |
+| cl-toggle | `checked`, `value` | a click writes whichever the page uses (`value` when it is a boolean, as x-model passes) |
+| cl-code-runner | `files`, `activeFile` | its Reset button is `reset()` |
+
+**Read once** (the starting value; a later change is not applied, so re-key the
+component to start over): `cl-splitter` `panelsizes`, `cl-calendar` and
+`cl-colorpicker` `inline`, `cl-accordion` `multiple`, `cl-code-runner`
+`persistKey`. A value set before the component first renders is its starting
+value.
 
 ## Getting Started
 
@@ -229,8 +283,6 @@ Text input with validation support.
 - `pattern` - Regex validation pattern
 - `helptext` - Help text below input
 - `value` - Current value (use x-model for binding)
-- `model-filter` - Text filter for what the user types (also on cl-input-password, cl-input-search,
-  cl-textarea): see [templates.md](templates.md#filtering-what-the-user-types-model-filter)
 
 ### cl-input-number
 
@@ -251,7 +303,7 @@ Number input with increment/decrement buttons.
 - `min` / `max` - Value range
 - `step` - Increment step
 - `value` - Current value
-- `mode` - `"number"` (default) or `"string"` (decimal string; takes `model-filter`)
+- `mode` - `"number"` (default) or `"string"` (decimal string)
 
 While typing, number mode emits only a value that parses and is within `min`/`max` (the field keeps
 the text you typed); on change (blur, Enter) the value is clamped, and an empty field becomes `min`.

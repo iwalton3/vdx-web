@@ -68,6 +68,15 @@ class InteractiveListsChapter extends TutChapter {
                 <a href="https://github.com/iwalton3/vdx-web/blob/main/lib/gestures.js">lib/gestures.js</a>
                 is the contract. Follow it and long-press tracking won't block scrolling.
             </div>
+
+            <p>
+                A reorder moves rows rather than re-creating them. If a row holds something
+                scrolled of its own (a code block, a nested list), the browser decides whether a
+                moved row keeps that scroll: Chromium does; Firefox, and browsers without
+                <code>moveBefore</code> (Safari today), do not. Pass
+                <code>{ onReorder: keepScroll }</code> (from <code>lib/utils.js</code>) as
+                <code>each()</code>'s fourth argument to keep it everywhere.
+            </p>
         `;
     }
 }

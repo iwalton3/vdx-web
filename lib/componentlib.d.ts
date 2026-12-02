@@ -142,8 +142,6 @@ export interface ClBreadcrumbProps {
  * </cl-input-text>
  */
 export interface ClInputTextProps {
-  /** Text filter, filter(nextText, prevText) => text to keep; forwarded to the inner field (model-filter) */
-  modelFilter?: (next: string, prev: string) => string;
   /** Current value */
   value?: string;
   /** Placeholder text */
@@ -170,8 +168,6 @@ export interface ClInputTextProps {
  * cl-input-number - Number input with increment/decrement
  */
 export interface ClInputNumberProps {
-  /** Text filter, filter(nextText, prevText) => text to keep; forwarded to the inner field (model-filter); mode="string" only */
-  modelFilter?: (next: string, prev: string) => string;
   /** Current value */
   value?: number;
   /** Minimum value */
@@ -194,8 +190,6 @@ export interface ClInputNumberProps {
  * cl-input-password - Password input with visibility toggle
  */
 export interface ClInputPasswordProps {
-  /** Text filter, filter(nextText, prevText) => text to keep; forwarded to the inner field (model-filter) */
-  modelFilter?: (next: string, prev: string) => string;
   /** Current value */
   value?: string;
   /** Placeholder text */
@@ -214,8 +208,6 @@ export interface ClInputPasswordProps {
  * cl-input-search - Search input with clear button
  */
 export interface ClInputSearchProps {
-  /** Text filter, filter(nextText, prevText) => text to keep; forwarded to the inner field (model-filter) */
-  modelFilter?: (next: string, prev: string) => string;
   /** Current value */
   value?: string;
   /** Placeholder text */
@@ -246,8 +238,6 @@ export interface ClInputMaskProps {
  * cl-textarea - Multi-line text input
  */
 export interface ClTextareaProps {
-  /** Text filter, filter(nextText, prevText) => text to keep; forwarded to the inner field (model-filter) */
-  modelFilter?: (next: string, prev: string) => string;
   /** Current value */
   value?: string;
   /** Placeholder text */
@@ -473,10 +463,10 @@ export interface ClChipsProps {
  * cl-accordion - Collapsible panels
  */
 export interface ClAccordionProps {
-  /** Allow multiple panels open */
+  /** Allow multiple panels open (read once, at the first render) */
   multiple?: boolean;
-  /** Index(es) of active panel(s) */
-  activeindex?: number | number[];
+  /** Open panel in single mode; null = none open (the user's pick stays until the page passes another) */
+  activeindex?: number | null;
 }
 
 /**
@@ -497,7 +487,7 @@ export interface ClCardProps {
  * cl-tabview - Tabbed content panels
  */
 export interface ClTabviewProps {
-  /** Index of active tab */
+  /** Index of active tab (the user's pick stays until the page passes another) */
   activeindex?: number;
 }
 

@@ -42,6 +42,34 @@ mechanics for cutting the tag:
   predecessors' failures.
 - **`resource(depsFn, fetcher)`** (async computed, Solid-style) — buildable on
   createTask additively; not freezing a third async idiom at v1.
+- **Draft controllables + `x-model:<prop>`** (1.4 direction) — expose a component's
+  editing draft (a date picker's typed text, a mask's buffer) as its own controllable,
+  bindable two-way with `x-model:text="..."`, `x-model` becoming an alias of
+  `x-model:value`. The parser already accepts a mid-name colon; `emitChange` already
+  takes a prop name. Deferred to 1.4 together with **reset**: in 1.3
+  `resetControllable` drops overrides only - it does not re-seed a draft, and there is
+  no form reset (formResetCallback). 1.4 builds both on a `controllableReset(name)`
+  hook, which 1.3 reserves (props/getters refused, methods pass): called after every
+  reset, for every declared controllable when there is no argument, each component
+  dropping its draft and cancelling pending work (autocomplete's debounce). A reset
+  needs its own signal - re-running the ordinary "does the draft stand" check was
+  measured not to be enough. Cost: parser, renderer, a per-prop change event, docs,
+  lint. A one-way `text="${x}"` cannot reset (an equal write is no change), so the
+  sugar is part of the feature, not optional (round 2026-12-02-v1x-review-r3).
+- **`model-filter`** (1.4, with an x-model rework) - a per-keystroke filter on an x-model
+  text field (`model-filter="${fn}"`: the field keeps the filter's previous text when it
+  refuses one). Built for 1.3 and taken out before release (round 2026-12-02-v1x-review-r4);
+  its implementation, tests and docs are on branch `model-filter-1.4`. Owner: "Move
+  model-filter to a branch, will revisit for v1.4. There are some changes I want to do to
+  x-model there anyways, so it deserves consideration there." The x-model idea, in the
+  owner's words and marked by them as *an idea that needs more iteration, not a final
+  concept*: "I may consider renaming x-model to bind:value and aliasing the old name, so
+  that bind: can be used for other fields too." Without it, 1.3 has no way to filter typed
+  text through a cl-* text field (none on 1.2 either); a native field filters by writing
+  `e.target.value` in its input handler.
+- **Default option for a bound `<select>`** (opt-in) - let the page choose the option
+  shown for `null`/initial instead of blank or the first option. 1.3 matches 1.2 there
+  (owner Q-SEL2, round 2026-12-02-v1x-review-r3).
 
 ## Post-v1: known small issues (LOW, from the 2026-07-12 review)
 

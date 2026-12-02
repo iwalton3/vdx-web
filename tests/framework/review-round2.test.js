@@ -6,7 +6,7 @@
  */
 
 import { describe, assert } from './test-runner.js';
-import { defineComponent, html, contain, Component, flushSync } from '../../lib/framework.js';
+import { defineComponent, html, each, when, contain, Component, flushSync } from '../../lib/framework.js';
 import { reactive, computed, createEffect, flushEffects, setEffectErrorHandler } from '../../lib/core/reactivity.js';
 
 function mount(tag) {
@@ -370,3 +370,154 @@ describe('Review Round 2', function(it) {
         document.body.removeChild(el);
     });
 });
+
+// v1x review round 2 (triage/2026-11-30-v1x-path-review-r2/plan.md). F1 (`static
+// propmap`) and F2 (`static controllable`) left core in review r4; F2's rows are
+// linked.test.js.
+// F4 (owner SEL): a bound <select> re-applies state's value whenever its option
+// list changes; a user pick pauses that until the bound value next changes.
+// '' and nullish follow 1.2 (round 3 B1 superseded SEL-EMPTY; review-round3.test.js).
+describe('F4: bound <select>', function(it) {
+    const wait = () => new Promise(r => setTimeout(r, 30));
+    let n = 0;
+    async function mountSel(state, mode) {
+        const tag = `r2-sel-${++n}`;
+        class S extends Component {
+            constructor(p) { super(p); this.state = { n: 0, ...state }; }
+            bound() { void this.state.n; return this.state.v; }   // n: an unrelated re-run
+            template() {
+                const opts = each(this.state.opts, o => html`<option value="${o}">${o}</option>`);
+                if (mode === 'xmodel') return html`<select x-model="v">${opts}</select>`;
+                if (mode === 'writeback') return html`<select value="${this.state.v}" on-change="${e => { this.state.v = e.target.value; }}">${opts}</select>`;
+                return html`<select value="${this.bound()}">${opts}</select>`;
+            }
+        }
+        defineComponent(tag, S);
+        const el = mount(tag);
+        await wait();
+        return el;
+    }
+    const pick = async (sel, v) => { sel.value = v; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); await wait(); };
+    const shows = el => { const s = el.querySelector('select'); return s.selectedIndex < 0 ? '(blank)' : s.value; };
+    const reload = async el => { el.state.opts = []; await wait(); el.state.opts = ['a', 'b', 'c']; await wait(); };
+
+    it('x-model: options cleared and refilled -> the state value shows', async () => {
+        const el = await mountSel({ v: 'c', opts: ['a', 'b', 'c'] }, 'xmodel');
+        await reload(el);
+        const got = shows(el); el.remove();
+        assert.equal(got, 'c', 'shows state c');
+    });
+
+    it('written-back pick, option array replaced -> the pick shows', async () => {
+        const el = await mountSel({ v: 'c', opts: ['a', 'b', 'c'] }, 'writeback');
+        await pick(el.querySelector('select'), 'b');
+        el.state.opts = ['a', 'b', 'c', 'd'];   // sel-probe P4, red at fe2c107
+        await wait();
+        const got = [shows(el), el.state.v]; el.remove();
+        assert.deepEqual(got, ['b', 'b'], 'shows the pick');
+    });
+
+    it('x-model pick, options reload -> the pick shows', async () => {
+        const el = await mountSel({ v: 'c', opts: ['a', 'b', 'c'] }, 'xmodel');
+        await pick(el.querySelector('select'), 'b');
+        await reload(el);
+        const got = [shows(el), el.state.v]; el.remove();
+        assert.deepEqual(got, ['b', 'b'], 'shows the pick');
+    });
+
+    it('a value no option matches shows blank (SEL)', async () => {
+        const el = await mountSel({ v: 'zzz', opts: ['a', 'b'] }, 'oneway');
+        const got = shows(el); el.remove();
+        assert.equal(got, '(blank)', 'blank');
+    });
+
+    it("'' and null at mount with no '' option show the first option (as 1.2)", async () => {
+        for (const v of ['', null]) {
+            const el = await mountSel({ v, opts: ['a', 'b'] }, 'oneway');
+            const got = shows(el); el.remove();
+            assert.equal(got, 'a', `${JSON.stringify(v)} shows the browser default`);
+        }
+    });
+
+    it("a multiple / listbox select bound to '' or null selects nothing", async () => {
+        const got = [];
+        for (const attrs of ['multiple', 'size4']) {
+            for (const v of ['', null]) {
+                const tag = `r2-selm-${++n}`;
+                class M extends Component {
+                    constructor(p) { super(p); this.state = { v }; }
+                    template() {
+                        return attrs === 'multiple'
+                            ? html`<select multiple value="${this.state.v}"><option value="a">a</option><option value="b">b</option></select>`
+                            : html`<select size="4" value="${this.state.v}"><option value="a">a</option><option value="b">b</option></select>`;
+                    }
+                }
+                defineComponent(tag, M);
+                const el = mount(tag);
+                await wait();
+                got.push(el.querySelector('select').selectedIndex);
+                el.state.v = 'b';
+                await wait();
+                el.state.v = v;            // back to "no value" after a value
+                await wait();
+                got.push(el.querySelector('select').selectedIndex);
+                el.remove();
+            }
+        }
+        assert.deepEqual(got, [-1, -1, -1, -1, -1, -1, -1, -1], 'selectedIndex at mount, after b then back');
+    });
+
+    it('a pick never written back survives an unrelated re-run of the binding, until the value changes', async () => {
+        const el = await mountSel({ v: 'c', opts: ['a', 'b', 'c'] }, 'oneway');
+        await pick(el.querySelector('select'), 'b');
+        el.state.n++;
+        await wait();
+        const kept = shows(el);
+        el.state.v = 'a';
+        await wait();
+        const got = [kept, shows(el)]; el.remove();
+        assert.deepEqual(got, ['b', 'a'], 'kept on a re-run, state wins when it changes');
+    });
+});
+
+// F6 (owner C9): SVG attribute names keep their camelCase (the HTML spec's
+// "adjust SVG attributes" table) wherever the renderer rebuilds an SVG element.
+describe('F6: camelCase SVG attributes', function(it) {
+    const names = el => el ? el.getAttributeNames() : null;
+    it('a dynamic and an all-static <svg viewBox> with nested gradientUnits', () => {
+        class D extends Component {
+            template() { return html`<svg width="${20}" viewBox="0 0 10 10"><defs><linearGradient id="r2g1" gradientUnits="userSpaceOnUse"><stop offset="0"/></linearGradient></defs></svg>`; }
+        }
+        class S extends Component {
+            template() { return html`<svg width="20" viewBox="0 0 10 10"><defs><linearGradient id="r2g2" gradientUnits="userSpaceOnUse"><stop offset="0"/></linearGradient></defs></svg>`; }
+        }
+        defineComponent('r2-svg-dyn', D);
+        defineComponent('r2-svg-static', S);
+        const got = {};
+        for (const tag of ['r2-svg-dyn', 'r2-svg-static']) {
+            const el = mount(tag);
+            got[tag] = [names(el.querySelector('svg')).includes('viewBox'),
+                names(el.querySelector('linearGradient, lineargradient')).includes('gradientUnits')];
+            el.remove();
+        }
+        assert.deepEqual(got, { 'r2-svg-dyn': [true, true], 'r2-svg-static': [true, true] }, 'viewBox, gradientUnits');
+    });
+
+    it('an SVG child, and a nested <svg>, as the root of a template inside <svg>', () => {
+        class F extends Component {
+            template() {
+                return html`<svg width="10">${when(true, () => html`<svg viewBox="0 0 5 5"><rect></rect></svg>`)}${
+                    when(true, () => html`<linearGradient id="r2g3" gradientUnits="userSpaceOnUse"></linearGradient>`)}</svg>`;
+            }
+        }
+        defineComponent('r2-svg-flat', F);
+        const el = mount('r2-svg-flat');
+        const inner = el.querySelector('svg svg');
+        const lg = el.querySelector('linearGradient, lineargradient');
+        const got = [inner && names(inner).includes('viewBox'), lg && names(lg).includes('gradientUnits')];
+        el.remove();
+        assert.deepEqual(got, [true, true], 'nested svg viewBox, flat child gradientUnits');
+    });
+});
+
+// Owner: "Deserves a release note entry and loud failure if something else tries to set it"

@@ -5,7 +5,6 @@
 import { describe, assert } from './test-runner.js';
 import * as F from '../../lib/framework.js';
 import { createAnchoredOverlay } from '../../lib/overlay.js';
-import { trackedScrollerCount } from '../../lib/core/dom-move.js';
 import { instantiateTemplate } from '../../lib/core/template-renderer.js';
 import '../../ui/form/input-mask.js';
 import '../../ui/form/slider.js';
@@ -106,24 +105,6 @@ describe('review r1: store after dispose()', function (it) {
     });
 });
 
-describe('review r1: moved-scroller tracking', function (it) {
-    it('a removed scroller is pruned by the next scroll anywhere', async () => {
-        const docScroll = () => document.dispatchEvent(new Event('scroll'));
-        docScroll();
-        const base = trackedScrollerCount();
-        const el = document.createElement('div');
-        el.style.cssText = 'height:20px;overflow:auto';
-        el.innerHTML = '<div style="height:200px"></div>';
-        document.body.appendChild(el);
-        el.scrollTop = 50;
-        await tick(50);
-        const tracked = trackedScrollerCount() - base;
-        el.remove();
-        docScroll();
-        assert.deepEqual([tracked, trackedScrollerCount() - base], [1, 0], 'tracked after scroll, after remove + document scroll');
-    });
-});
-
 describe('review r1: svg', function (it) {
     // Red at a495124 is a hang (synchronous loop in fixSvgNamespace), taken out of
     // process under a shell timeout - see the C4 commit.
@@ -138,43 +119,6 @@ describe('review r1: svg', function (it) {
         const got = [g?.namespaceURI === NS, c?.namespaceURI === NS, g?.children.length];
         el.remove();
         assert.deepEqual(got, [true, true, 1], 'g and circle SVG, g holds one child');
-    });
-});
-
-describe('review r1: model-filter previous text', function (it) {
-    const lettersOnly = (next, prev) => /^[a-z]*$/.test(next) ? next : prev;
-    const digitsOnly = (next, prev) => /^[0-9]*$/.test(next) ? next : prev;
-    function mount(tpl) {
-        const { fragment } = instantiateTemplate(tpl._compiled, tpl._values, null);
-        const el = fragment.querySelector('input');
-        document.body.append(fragment);
-        return el;
-    }
-    it('a rejected IME edit restores the bound text', async () => {
-        const el = mount(html`<input value="${'saved'}" model-filter="${lettersOnly}">`);
-        el.dispatchEvent(new CompositionEvent('compositionstart'));
-        el.value = 'saved漢';
-        el.dispatchEvent(new CompositionEvent('compositionend'));
-        const got = el.value; el.remove();
-        assert.equal(got, 'saved', 'field after a rejected composition');
-    });
-    it('a rejected scripted input restores what the binding last wrote', async () => {
-        class Host extends Component {
-            constructor() { super(); this.state = { v: '1' }; }
-            template() { return html`<input value="${this.state.v}" model-filter="${digitsOnly}">`; }
-        }
-        defineComponent('rr1-filter-host', Host);
-        const host = document.createElement('rr1-filter-host');
-        document.body.appendChild(host);
-        await tick();
-        host.state.v = '123';
-        await tick();
-        const el = host.querySelector('input');
-        const bound = el.value;
-        el.value = 'abc';
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-        const got = el.value; host.remove();
-        assert.deepEqual([bound, got], ['123', '123'], 'bound text, field after a rejected scripted input');
     });
 });
 
@@ -239,8 +183,9 @@ describe('review r1: bound <select>', function (it) {
         await tick();
         return el;
     }
-    // Appended straight into the DOM, so the select's binding does not re-run (a
-    // re-render of its own template re-applies the bound value, as on main).
+    // Appended straight into the DOM, so the select's binding does not re-run.
+    // Re-derived under review r2's F4: a pick never written back pauses the
+    // re-apply until the bound value changes (review-round2.test.js, F4).
     const append = (sel, v) => sel.appendChild(new Option(v, v));
     it("keeps the user's pick when an option is added later", async () => {
         const el = await mountSelect({ initial: 'a', picked: null, opts: ['a', 'b'] });
@@ -267,44 +212,4 @@ describe('review r1: bound <select>', function (it) {
     });
 });
 
-describe('review r1: a prop changed while detached', function (it) {
-    it('reaches propsChanged once, at reconnect, before the render', async () => {
-        const log = [];
-        class P extends Component {
-            static props = { label: 'a' };
-            propsChanged(prop, value, old) { log.push(`changed ${prop} ${old}->${value} dom:${this.textContent}`); }
-            template() { log.push(`render ${this.props.label}`); return html`<i>${this.props.label}</i>`; }
-        }
-        defineComponent('rr1-detached', P);
-        const el = document.createElement('rr1-detached');
-        document.body.appendChild(el);
-        await tick();
-        el.remove();
-        log.length = 0;
-        el.label = 'b';
-        el.label = 'c';
-        document.body.appendChild(el);
-        await tick();
-        const text = el.textContent; el.remove();
-        assert.deepEqual([log.filter(l => l.startsWith('changed')), log.findIndex(l => l.startsWith('changed')) < log.findIndex(l => l.startsWith('render')), text],
-            [['changed label a->c dom:'], true, 'c'], 'propsChanged calls, before the render, text');
-    });
-    it('a prop set back to its value at disconnect is not delivered', async () => {
-        let calls = 0;
-        class Q extends Component {
-            static props = { label: 'a' };
-            propsChanged() { calls++; }
-            template() { return html`<i>${this.props.label}</i>`; }
-        }
-        defineComponent('rr1-detached-aba', Q);
-        const el = document.createElement('rr1-detached-aba');
-        document.body.appendChild(el);
-        await tick();
-        el.remove();
-        el.label = 'b'; el.label = 'a';
-        document.body.appendChild(el);
-        await tick();
-        el.remove();
-        assert.equal(calls, 0, 'propsChanged calls');
-    });
-});
+

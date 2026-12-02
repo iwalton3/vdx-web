@@ -55,6 +55,19 @@ export default defineComponent('todo-list', TodoList);   // import the class to 
   moved to `constructor(props){ ...this.state = {v: props.value}; }` now seeds real data on
   first render - usually an improvement, but audit any `propsChanged`/`mounted` logic that
   assumed the initial state held defaults.
+- **A value both the user and the page can set is a `linked()` state field**, not a copy in
+  state: `state = { value: linked(() => this.props.value) }` (from `lib/utils.js`) reads the prop
+  until the component writes `this.state.value = v`, then the written value until the prop
+  changes; `delete this.state.value` follows the prop again. Pages write back synchronously
+  (props reach a child at the next frame, from the latest state, so a synchronous write-back is
+  never stale). See docs/components.md#values-the-user-and-the-page-share-linked.
+- **Derived values and drafts**: a value computed from props and state is a getter; what the user
+  is in the middle of (typed text) is a *draft*: another `linked()` field following the derived
+  text, with `deps` (its inputs) and `keep` (typed text that still stands for the value). The
+  component's own edits write the draft first. See docs/components.md#derived-values-and-drafts.
+- **`propsChanged` runs only while connected**: a prop changed while detached is not delivered
+  at reconnect. Reads see it: getters, effects and `linked()` fields read the new value while
+  detached (a getter reads `undefined` only before the first connect and in the constructor).
 - **Inheritance works**: `class Fancy extends TodoList` - `static props`/`stores`/`styles`
   merge parent-first, `super.method()` works, getters can be overridden. Registering only the
   subclass is fine.

@@ -7,6 +7,7 @@
  * - aria-invalid for error state
  * - aria-required for required fields
  */
+import { linked, resetLinked } from '../../lib/utils.js';
 import { defineComponent, html, when, boolProp, Component } from '../../lib/framework.js';
 
 // Counter for unique IDs
@@ -19,7 +20,6 @@ let inputTextIdCounter = 0;
 export class ClInputText extends Component {
     static props = {
         value: '',
-        modelFilter: undefined,
         placeholder: '',
         disabled: false,
         required: false,
@@ -31,39 +31,25 @@ export class ClInputText extends Component {
         helptext: ''
     }
 
+    // No focus guard: a write while focused is the page's (owner ECHO3). A page
+    // writes back synchronously; the prop then arrives at the next frame from the
+    // latest state, so it is never older than what was typed since.
+
     constructor(props) {
         super(props);
 
         this.state = {
+            // The user's value, until the page changes the prop
+            value: linked(() => this.props.value || '', { deps: () => [this.props.value] }),
             internalError: '',
-            internalValue: '',
             inputId: `cl-input-text-${++inputTextIdCounter}`
         };
-        this.seedState();
-    }
-
-    seedState() {
-        // Initialize internal value from props
-        this.state.internalValue = this.props.value || '';
-    }
-
-    propsChanged(prop, newValue, oldValue) {
-        // Sync internal value when prop changes (controlled mode)
-        // But skip if input is focused - user is actively typing
-        if (prop === 'value' && newValue !== this.state.internalValue) {
-            const input = this.querySelector('input');
-            if (input && document.activeElement === input) {
-                // Input is focused, user is typing - don't overwrite
-                return;
-            }
-            this.state.internalValue = newValue || '';
-        }
     }
 
     handleInput(e) {
         if (!e.target) return;
         const value = e.target.value;
-        this.state.internalValue = value;
+        this.state.value = value;
         this.validateInput(value);
         // Emit both input and change events for flexibility
         this.emitInput(e, value);
@@ -89,14 +75,13 @@ export class ClInputText extends Component {
     }
 
     handleChange(e) {
-        // Stop the native change event from bubbling up
-        // This prevents x-model from receiving the native event (which lacks detail.value)
-        // Instead, we emit our own CustomEvent with the proper format
+        // The native change only stops here: every keystroke already emitted
+        // change with this value. Re-emitting it raced a page that cleared the
+        // field in an Enter handler - the browser fires change right after that
+        // keydown, before the page's write reaches this component (next frame).
         if (e && e.stopPropagation) {
             e.stopPropagation();
         }
-        // Emit a proper change event with the current value
-        this.emitChange(e, this.state.internalValue);
     }
 
     validateInput(value) {
@@ -127,6 +112,9 @@ export class ClInputText extends Component {
         return true;
     }
 
+    // Drop the user's value(s): follow the page's props again
+    reset(name) { resetLinked(this.state, name); }
+
     template() {
         const inputId = this.state.inputId;
         const helpTextId = `${inputId}-help`;
@@ -142,10 +130,9 @@ export class ClInputText extends Component {
                 `)}
                 <input
                     type="text"
-                    model-filter="${this.props.modelFilter}"
                     id="${inputId}"
                     class="${(this.props.error || this.state.internalError) ? 'error' : ''}"
-                    value="${this.state.internalValue}"
+                    value="${this.state.value}"
                     placeholder="${this.props.placeholder}"
                     disabled="${boolProp(this.props.disabled)}"
                     aria-required="${boolProp(this.props.required) ? 'true' : undefined}"

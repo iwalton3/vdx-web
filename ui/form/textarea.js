@@ -18,7 +18,6 @@ let textareaIdCounter = 0;
 export class ClTextarea extends Component {
     static props = {
         value: '',
-        modelFilter: undefined,
         placeholder: '',
         disabled: false,
         required: false,
@@ -86,7 +85,6 @@ export class ClTextarea extends Component {
                 `)}
                 <textarea
                     ref="textarea"
-                    model-filter="${this.props.modelFilter}"
                     id="${textareaId}"
                     class="${this.props.error ? 'error' : ''}"
                     rows="${this.props.rows}"

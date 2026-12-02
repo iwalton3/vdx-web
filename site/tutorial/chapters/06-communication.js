@@ -16,6 +16,23 @@ class CommunicationChapter extends TutChapter {
                 '    }',
                 '    // ...',
                 '}'
+            ].join('\n'),
+            ctlEx: [
+                'import { linked } from \'./lib/utils.js\';',
+                '',
+                'class StarPicker extends Component {',
+                '    static props = { value: 0 };',
+                '    state = {',
+                '        // value="3" arrives as "3": parse it where it is read',
+                '        stars: linked(() => Number(this.props.value) || 0, { deps: () => [this.props.value] })',
+                '    };',
+                '',
+                '    pick(e, star) {',
+                '        this.state.stars = star;   // the user\'s choice',
+                '        this.emitChange(e, star);',
+                '    }',
+                '    // template reads this.state.stars',
+                '}'
             ].join('\n')
         };
     }
@@ -87,6 +104,24 @@ class CommunicationChapter extends TutChapter {
                 all <code>x-model</code> needs:
             </p>
             <cl-code-block code="${this.state.emitEx}" language="js" copyable="${false}"></cl-code-block>
+
+            <h2>Values both sides change</h2>
+            <p>
+                A star picker's value is changed by the user, and the page may set it too - or may
+                just give a starting value. Keep it in a <code>linked()</code> state field: it
+                reads the prop until the user picks, then the user's pick, and you write it when
+                the user acts.
+            </p>
+            <cl-code-block code="${this.state.ctlEx}" language="js" copyable="${false}"></cl-code-block>
+            <p>
+                With <code>x-model="score"</code> the page and the stars stay in step. With
+                <code>value="3"</code> the picker starts at three and keeps the user's pick through
+                the page's re-renders. A <em>different</em> value from the page replaces the
+                user's; <code>delete this.state.stars</code> follows the page's value again (give
+                the picker a <code>reset()</code> method that does it, for a "reset" button). A flag
+                arrives as written too: read it with <code>boolProp(this.props.disabled)</code>,
+                which makes <code>disabled="false"</code> false.
+            </p>
             <div class="callout warn">
                 If your component <em>wraps</em> a native <code>&lt;input&gt;</code>, you must still
                 call <code>emitChange</code> yourself: native <code>input</code>/<code>change</code>

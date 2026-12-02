@@ -3,6 +3,7 @@
  * then swaps to an input; commits on Enter/blur, cancels on Escape.
  * x-model compatible.
  */
+import { linked, resetLinked } from '../../lib/utils.js';
 import { defineComponent, html, when, boolProp, Component } from '../../lib/framework.js';
 
 /**
@@ -17,26 +18,22 @@ export class ClInplace extends Component {
         emptyText: 'Click to edit'
     }
 
+    // The draft is separate (state.draft, the open editor's text), so a page
+    // change while editing needs no guard: it changes the value under the editor.
+
     constructor(props) {
         super(props);
 
-        this.state = { editing: false, internalValue: '', draft: '' };
-        this.seedState();
-    }
-
-    seedState() {
-        this.state.internalValue = this.props.value != null ? this.props.value : '';
-    }
-
-    propsChanged(prop, newValue) {
-        if (prop === 'value' && !this.state.editing) {
-            this.state.internalValue = newValue != null ? newValue : '';
-        }
+        this.state = {
+            // The user's value, until the page changes the prop
+            value: linked(() => this.props.value != null ? this.props.value : '', { deps: () => [this.props.value] }),
+            editing: false, draft: ''
+        };
     }
 
     startEdit() {
         if (boolProp(this.props.disabled)) return;
-        this.state.draft = this.state.internalValue;
+        this.state.draft = this.state.value;
         this.state.editing = true;
         // The input mounts on the next render, so focus after the frame
         // rather than synchronously (a ref isn't available yet here).
@@ -51,8 +48,10 @@ export class ClInplace extends Component {
         const input = this.querySelector('.inplace-input');
         const val = input ? input.value : this.state.draft;
         this.state.editing = false;
-        if (val !== this.state.internalValue) {
-            this.state.internalValue = val;
+        // Only a user edit is a change: the page may have changed the value while the
+        // editor was open, and closing it unedited must leave the page's value standing
+        if (val !== this.state.draft) {
+            this.state.value = val;
             this.emitChange(null, val);
         }
     }
@@ -71,6 +70,9 @@ export class ClInplace extends Component {
     // emits its own 'change' via commit().
     stopNative(e) { e.stopPropagation(); }
 
+    // Drop the user's value(s): follow the page's props again
+    reset(name) { resetLinked(this.state, name); }
+
     template() {
         if (this.state.editing) {
             return html`
@@ -87,7 +89,7 @@ export class ClInplace extends Component {
             `;
         }
 
-        const isEmpty = this.state.internalValue === '' || this.state.internalValue == null;
+        const isEmpty = this.state.value === '' || this.state.value == null;
         return html`
             <span
                 class="cl-inplace display ${isEmpty ? 'empty' : ''} ${boolProp(this.props.disabled) ? 'disabled' : ''}"
@@ -95,7 +97,7 @@ export class ClInplace extends Component {
                 role="button"
                 on-click="startEdit"
                 on-keydown="${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.startEdit(); } }}">
-                ${isEmpty ? this.props.emptyText : this.state.internalValue}
+                ${isEmpty ? this.props.emptyText : this.state.value}
             </span>
         `;
     }

@@ -1,6 +1,7 @@
 /**
  * Fieldset - Fieldset with legend and toggle
  */
+import { linked, resetLinked } from '../../lib/utils.js';
 import { defineComponent, html, when, Component, boolProp } from '../../lib/framework.js';
 
 /**
@@ -13,29 +14,20 @@ export class ClFieldset extends Component {
         collapsed: false
     }
 
-    constructor(props) {
-        super(props);
-
-        this.state = {
-            isCollapsed: false
-        };
-        this.seedState();
-    }
-
-    seedState() {
-        this.state.isCollapsed = boolProp(this.props.collapsed);
-    }
-
-    propsChanged(prop) {
-        if (prop === 'collapsed') this.seedState();
-    }
+    // The user's value, until the page changes the prop
+    state = {
+        collapsed: linked(() => boolProp(this.props.collapsed), { deps: () => [this.props.collapsed] })
+    };
 
     toggle() {
         if (boolProp(this.props.toggleable)) {
-            this.state.isCollapsed = !this.state.isCollapsed;
-            this.emitChange(null, this.state.isCollapsed);
+            this.state.collapsed = !this.state.collapsed;
+            this.emitChange(null, this.state.collapsed);
         }
     }
+
+    // Drop the user's value(s): follow the page's props again
+    reset(name) { resetLinked(this.state, name); }
 
     template() {
         return html`
@@ -44,11 +36,11 @@ export class ClFieldset extends Component {
                     class="${boolProp(this.props.toggleable) ? 'toggleable' : ''}"
                     on-click="toggle">
                     ${when(boolProp(this.props.toggleable), html`
-                        <span class="toggle-icon">${this.state.isCollapsed ? '▶' : '▼'}</span>
+                        <span class="toggle-icon">${this.state.collapsed ? '▶' : '▼'}</span>
                     `)}
                     <span class="legend-text">${this.props.legend}</span>
                 </legend>
-                <div class="fieldset-content ${this.state.isCollapsed ? 'collapsed' : ''}">
+                <div class="fieldset-content ${this.state.collapsed ? 'collapsed' : ''}">
                     ${this.props.children}
                 </div>
             </fieldset>

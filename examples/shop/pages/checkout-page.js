@@ -135,8 +135,9 @@ export class ShopCheckoutPage extends Component {
         this.state.payment.cardNumber = value;
     }
 
-    cvvDigits(next) {
-        return next.replace(/\D/g, '').slice(0, 4);
+    filterCvv(e) {
+        e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
+        this.state.payment.cvv = e.target.value;
     }
 
     formatExpiry(e) {
@@ -327,13 +328,14 @@ export class ShopCheckoutPage extends Component {
                                     </div>
                                     <div class="form-group">
                                         <label>CVV *</label>
-                                        <cl-input-text
+                                        <!-- Native: a handler can rewrite what was typed only on the field itself -->
+                                        <input class="cvv-input ${this.state.errors.cvv ? 'error' : ''}"
+                                            inputmode="numeric"
                                             value="${this.state.payment.cvv}"
                                             placeholder="123"
-                                            model-filter="cvvDigits"
-                                            on-input="${e => this.state.payment.cvv = (e.detail?.value || '').replace(/\D/g, '')}"
-                                            error="${this.state.errors.cvv || ''}">
-                                        </cl-input-text>
+                                            aria-invalid="${this.state.errors.cvv ? 'true' : undefined}"
+                                            on-input="filterCvv">
+                                        ${when(this.state.errors.cvv, html`<small class="cvv-error" role="alert">${this.state.errors.cvv}</small>`)}
                                     </div>
                                 </div>
 
@@ -559,6 +561,36 @@ export class ShopCheckoutPage extends Component {
 
         .form-group {
             margin-bottom: 20px;
+        }
+
+        .cvv-input {
+            display: block;
+            width: 100%;
+            box-sizing: border-box;
+            font-family: inherit;
+            font-size: 14px;
+            padding: 10px 12px;
+            border: 1px solid var(--input-border, #ced4da);
+            border-radius: 4px;
+            background: var(--input-bg, #fff);
+            color: var(--text-color, #333);
+        }
+
+        .cvv-input:focus {
+            outline: none;
+            border-color: var(--primary-color, #007bff);
+            box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.1);
+        }
+
+        .cvv-input.error {
+            border-color: var(--error-color, #dc3545);
+        }
+
+        .cvv-error {
+            display: block;
+            margin-top: 4px;
+            font-size: 12px;
+            color: var(--error-color, #dc3545);
         }
 
         .form-group label {

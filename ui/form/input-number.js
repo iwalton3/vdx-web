@@ -93,7 +93,6 @@ function isBounded(bound) {
 export class ClInputNumber extends Component {
     static props = {
         value: 0,
-        modelFilter: undefined,   // mode="string" only: number mode filters through min/max/step
         min: null,
         max: null,
         step: 1,
@@ -148,14 +147,21 @@ export class ClInputNumber extends Component {
         if (this.isStringMode()) {
             // Keep the raw string so trailing zeros / partial entry survive;
             // final clamping happens on change (blur/enter).
-            this.emitChange(null, e.target.value);
+            this._emit(null, e.target.value);
             return;
         }
         // The field's text is the draft: emit only a number the parent can
         // keep. "", "-", "2" under min=10 and "150" over max stay on screen
         // unemitted until change clamps them.
         const n = parseFloat(e.target.value);
-        if (!Number.isNaN(n) && this.inRange(n)) this.emitChange(null, n);
+        if (!Number.isNaN(n) && this.inRange(n)) this._emit(null, n);
+    }
+
+    // The commit (native change) emits only a value typing did not already
+    // emit: a repeat raced a page that cleared the field in an Enter handler.
+    _emit(e, value) {
+        this._lastEmitted = value;
+        this.emitChange(e, value);
     }
 
     inRange(n) {
@@ -169,8 +175,13 @@ export class ClInputNumber extends Component {
         if (e && e.stopPropagation) {
             e.stopPropagation();
         }
+        const last = this._lastEmitted;
+        // The repeat guard covers this editing session only (its keystrokes): the
+        // commit ends it, and a value emitted earlier may since have been replaced
+        this._lastEmitted = undefined;
         if (this.isStringMode()) {
-            this.emitChange(e, this.clampString(e.target.value));
+            const text = this.clampString(e.target.value);
+            if (text !== last) this.emitChange(e, text);
             return;
         }
         const typed = parseFloat(e.target.value);
@@ -178,7 +189,7 @@ export class ClInputNumber extends Component {
         // A parent already at the clamped value passes no new prop, so the
         // value= binding would not rewrite the field: do it here.
         if (value !== typed) e.target.value = String(value);
-        this.emitChange(e, value);
+        if (value !== last) this.emitChange(e, value);
     }
 
     increment() {
@@ -193,7 +204,7 @@ export class ClInputNumber extends Component {
         if (boolProp(this.props.disabled)) return;
         const next = decimalStep(this.valueString() || '0', String(this.props.step), dir);
         const clamped = this.clampString(next);
-        this.emitChange(null, this.coerceOut(clamped));
+        this._emit(null, this.coerceOut(clamped));
     }
 
     clampNumber(value) {
@@ -235,7 +246,6 @@ export class ClInputNumber extends Component {
                     <input
                         type="${stringMode ? 'text' : 'number'}"
                         inputmode="${stringMode ? 'decimal' : undefined}"
-                        model-filter="${stringMode ? this.props.modelFilter : undefined}"
                         id="${inputId}"
                         value="${this.props.value}"
                         min="${stringMode ? undefined : this.props.min}"
