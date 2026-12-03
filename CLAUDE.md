@@ -162,12 +162,10 @@ table with fixes in [docs/tutorial.md](docs/tutorial.md#banned-patterns);
 - **Can't be stored in IndexedDB**: Use `JSON.parse(JSON.stringify(data))` to strip proxy
 
 ### propsChanged Timing
-Use `newValue` parameter directly, not `this.props` (may have old value):
-```javascript
-propsChanged(prop, newValue) {
-    if (prop === 'data') this._process(newValue);  // ✅ not this.props.data
-}
-```
+Since 1.3 every prop of one update is stored before the first `propsChanged` call, so `this.props`
+is current there, sibling props included. It runs only while connected: a change made while
+detached is never delivered - read it in a getter or a `linked()` field instead
+([docs/components.md](docs/components.md#propschangedprop-newvalue-oldvalue)).
 
 ### data() and props (legacy options format only)
 `this.props` exists during `data()` (safe for controller option factories like `itemHeight: () => this.props.itemHeight`), but attribute/property values arrive later - use function-form options, never read prop values eagerly in `data()`. Class components don't have this problem: the constructor runs at first connect and `constructor(props)` sees real values.

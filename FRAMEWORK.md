@@ -58,9 +58,17 @@ export default defineComponent('todo-list', TodoList);   // import the class to 
 - **A value both the user and the page can set is a `linked()` state field**, not a copy in
   state: `state = { value: linked(() => this.props.value) }` (from `lib/utils.js`) reads the prop
   until the component writes `this.state.value = v`, then the written value until the prop
-  changes; `delete this.state.value` follows the prop again. Pages write back synchronously
-  (props reach a child at the next frame, from the latest state, so a synchronous write-back is
-  never stale). See docs/components.md#values-the-user-and-the-page-share-linked.
+  changes; `delete this.state.value` follows the prop again. `linked(fn, { deps, live: true })`
+  also follows state it reads (a store, own state), not only props. Never write the field in the
+  constructor - that replaces it with plain state (`optimize.js --lint-only` reports it). Pages
+  write back synchronously, in the event handler (a child's props are committed from the page's
+  latest state, so a synchronous write-back is never stale). See
+  docs/components.md#values-the-user-and-the-page-share-linked.
+- **Timing**: after a state or prop write, `await this.nextRender()` - `propsChanged` has run and
+  the DOM is current, every component level deep. `flushSync()` is current too, except across a
+  whole-template switch (`return a ? html\`...\` : html\`...\``), which mounts on a microtask.
+  Never wait for a render with a bare `requestAnimationFrame`: the frame can run before the
+  commit. See docs/reactivity.md#what-flushsync-guarantees.
 - **Derived values and drafts**: a value computed from props and state is a getter; what the user
   is in the middle of (typed text) is a *draft*: another `linked()` field following the derived
   text, with `deps` (its inputs) and `keep` (typed text that still stands for the value). The

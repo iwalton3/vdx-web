@@ -75,11 +75,11 @@ updateMultiple() {
     this.state.a = 1;
     this.state.b = 2;
     this.state.c = 3;
-    // Render happens after this function completes (via queueMicrotask)
+    // Effects run after this function completes (via queueMicrotask)
 }
 ```
 
-This batching happens automatically via `queueMicrotask`, so renders are deferred until the current synchronous code completes. This is similar to React 18's automatic batching.
+This batching happens automatically via `queueMicrotask`, so renders are deferred until the current synchronous code completes. This is similar to React 18's automatic batching. The DOM writes they queue are committed in the next frame - see [the timing contract](#what-flushsync-guarantees).
 
 ### nextRender() - Waiting for the DOM
 
@@ -142,12 +142,21 @@ class MyList extends Component {
 defineComponent('my-list', MyList);
 ```
 
-**What flushSync() guarantees.** It renders until nothing is pending: the change, the child
+#### What flushSync guarantees
+
+It renders until nothing is pending: the change, the child
 components it reaches through props (and their children), and the `when()` branches they show
 are all in the DOM when it returns. One boundary: a component whose `template()` returns a
 *different whole template* (`return a ? html\`...\` : html\`...\``) mounts the new one on a
 microtask, so right after `flushSync` its nodes and refs are still missing. Use
 `await nextRender()` for that case, and whenever you don't need synchronous rendering.
+
+**The timing contract.** After a state or prop write, `await nextRender()` (or
+`this.nextRender()`) resolves when `propsChanged` has run and the DOM is current at every
+component level. Without either, the write is committed in the next frame - all levels in that
+frame, and a component's props as one batch: `propsChanged` runs after every prop of a render is
+stored. **Never wait for a render with a bare `requestAnimationFrame`**: the frame can run before
+the commit that carries your change, so the DOM it finds may be one render old.
 
 **Use `flushSync()` sparingly** - it bypasses batching and forces immediate rendering, which can hurt performance if overused.
 

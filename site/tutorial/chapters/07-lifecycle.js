@@ -34,10 +34,9 @@ class LifecycleChapter extends TutChapter {
 
             <h2>propsChanged()</h2>
             <p>
-                When a prop changes, <code>propsChanged(name, newValue)</code> fires. Work from
-                the <code>newValue</code> argument, and be careful reading <em>other</em> props in
-                the callback — when several props change in the same update, a sibling prop may
-                not have been applied yet when your callback fires for this one.
+                When a prop changes, <code>propsChanged(name, newValue)</code> fires. When several
+                props change in the same update, every one is stored before the first call, so a
+                sibling prop (or a getter over it) read in the callback is already current.
             </p>
 
             <div class="callout banned">

@@ -34,6 +34,15 @@ try {
     const dry = spawnSync(process.execPath, [OPT, '-i', path.join(FIX, 'class-asi'), '-o', path.join(tmp, 'never-created'), '--dry-run', '-m'], { encoding: 'utf8' });
     check('--dry-run into a directory that does not exist: exit 0, nothing written',
         dry.status === 0 && !fs.existsSync(path.join(tmp, 'never-created')), `exit ${dry.status} ${(dry.stderr || '').split('\n').slice(0, 2).join(' | ')}`);
+    // A constructor write to a linked() key makes it plain state (review r5, D4): the direct
+    // write and the one-hop write (a method the constructor calls) report; a write in
+    // mounted(), in a method the constructor does not call, or to a plain key does not.
+    const lint = (dir) => spawnSync(process.execPath, [OPT, '--lint-only', '-i', path.join(FIX, dir)], { encoding: 'utf8' }).stdout || '';
+    const w = lint('linked-ctor/write');
+    check('linked ctor write: the direct write reports', /direct\.js[\s\S]*?Constructor writes linked field "selectedKey" -/.test(w), w.slice(0, 300));
+    check('linked ctor write: the one-hop write reports', /onehop\.js[\s\S]*?Constructor writes linked field "selectedKey" \(via this\._pick\(\)\)/.test(w), w.slice(0, 300));
+    const c = lint('linked-ctor/clean');
+    check('linked ctor write: mounted(), an uncalled method, a plain key and writes in callbacks the constructor creates are clean', !/Constructor writes/.test(c), c.slice(0, 300));
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(`\n${pass} passed, ${fail} failed (${OPT})`);
 process.exit(fail ? 1 : 0);

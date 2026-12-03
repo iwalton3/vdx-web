@@ -317,9 +317,10 @@ How a bound `<select>` (`x-model`, or `value="${...}"`) shows state:
   else the first one), as in 1.2.
 - **`null`, `undefined` and `false`** leave the browser default at first render; after a value
   they select a `value=""` option, else show blank, as in 1.2.
-- **A user's pick the page never writes back** (a one-way `value="${...}"` with no `on-change`)
-  is kept, like a plain DOM select, until the bound value next changes; an unrelated re-render
-  does not undo it. With a write-back the pick *is* state, so it is what the select shows.
+- **Every re-render re-applies the bound value**, as in 1.2. So a user's pick the page never
+  writes back (a one-way `value="${...}"` with no `on-change`) is overwritten at the
+  component's next re-render, and when its options change. With a synchronous write-back the
+  pick *is* state, so it is what the select shows.
 
 #### File Inputs
 ```javascript

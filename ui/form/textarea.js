@@ -8,6 +8,7 @@
  * - aria-required for required fields
  */
 import { defineComponent, html, when, boolProp, Component } from '../../lib/framework.js';
+import { linked, resetLinked } from '../../lib/utils.js';
 
 // Counter for unique IDs
 let textareaIdCounter = 0;
@@ -33,12 +34,15 @@ export class ClTextarea extends Component {
         super(props);
 
         this.state = {
+            // The user's value, until the page changes the prop
+            value: linked(() => this.props.value || '', { deps: () => [this.props.value] }),
             textareaId: `cl-textarea-${++textareaIdCounter}`
         };
     }
 
     handleInput(e) {
         const value = e.target.value;
+        this.state.value = value;
 
         if (boolProp(this.props.autoresize)) {
             this.resizeTextarea(e.target);
@@ -57,6 +61,9 @@ export class ClTextarea extends Component {
         this.emitChange(e, e.target.value);
     }
 
+    // Drop the user's value: follow the page's prop again
+    reset(name) { resetLinked(this.state, name); }
+
     resizeTextarea(textarea) {
         textarea.style.height = 'auto';
         textarea.style.height = textarea.scrollHeight + 'px';
@@ -69,7 +76,7 @@ export class ClTextarea extends Component {
     }
 
     template() {
-        const charCount = this.props.value.length;
+        const charCount = this.state.value.length;
         const showCounter = boolProp(this.props.showcount) || this.props.maxlength > 0;
         const textareaId = this.state.textareaId;
         const errorId = `${textareaId}-error`;
@@ -95,7 +102,8 @@ export class ClTextarea extends Component {
                     aria-invalid="${hasError ? 'true' : undefined}"
                     aria-describedby="${hasError ? errorId : undefined}"
                     on-input="handleInput"
-                    on-change="handleChange">${this.props.value}</textarea>
+                    value="${this.state.value}"
+                    on-change="handleChange"></textarea>
                 ${when(showCounter, html`
                     <small class="char-count" aria-live="polite">
                         ${charCount}${this.props.maxlength ? ` / ${this.props.maxlength}` : ''}

@@ -78,7 +78,7 @@ export class ClDialog extends Component {
                 }
 
                 // Focus first focusable element after render
-                requestAnimationFrame(() => {
+                this.nextRender().then(() => {
                     this._focusFirstElement();
                 });
             } else if (!newValue && oldValue) {

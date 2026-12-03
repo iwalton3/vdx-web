@@ -35,9 +35,8 @@ export class ClInplace extends Component {
         if (boolProp(this.props.disabled)) return;
         this.state.draft = this.state.value;
         this.state.editing = true;
-        // The input mounts on the next render, so focus after the frame
-        // rather than synchronously (a ref isn't available yet here).
-        requestAnimationFrame(() => {
+        // The input mounts on the next render (a ref isn't available yet here)
+        this.nextRender().then(() => {
             const input = this.querySelector('.inplace-input');
             if (input) { input.focus(); input.select(); }
         });

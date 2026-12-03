@@ -548,6 +548,8 @@ export interface LinkedOptions<T> {
   deps?: () => unknown[];
   /** True: the written value still stands for the new value. */
   keep?: (written: T, value: T) => boolean;
+  /** Also compare at each write to what deps() (or value()) reads, while a written value is held and the component is connected. */
+  live?: boolean;
 }
 
 /**

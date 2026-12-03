@@ -15,36 +15,42 @@ export class ClAccordion extends Component {
     }
 
     // Single mode: the open tab is a linked() field; null means none open (owner
-    // R-NULL). Multiple mode is the user's own set, and `multiple` is read once
-    // (a mode, set at first render - owner L-MODE).
+    // R-NULL). Multiple mode is the user's own set. `multiple` is read at each
+    // click, as 1.2 read it: a change takes effect at the next click, which starts
+    // from the tabs open now (owner D8, review r5). state.multi is the mode the
+    // open tabs were last set in.
 
     constructor(props) {
         super(props);
 
-        this._multiple = boolProp(props.multiple);
         this.state = {
             // The user's value, until the page changes the prop
             activeindex: linked(() => this.props.activeindex === null ? null : (parseInt(this.props.activeindex, 10) || 0), { deps: () => [this.props.activeindex] }),
-            openTabs: new Set()     // multiple mode only
+            openTabs: new Set(),    // multiple mode only
+            multi: boolProp(props.multiple)
         };
     }
 
     toggleTab(index) {
-        if (this._multiple) {
-            const open = new Set(this.state.openTabs);
-            if (open.has(index)) open.delete(index);
+        const wasOpen = this.isActive(index);
+        if (boolProp(this.props.multiple)) {
+            const open = this.state.multi ? new Set(this.state.openTabs)
+                : new Set(this.state.activeindex == null ? [] : [this.state.activeindex]);
+            if (wasOpen) open.delete(index);
             else open.add(index);
             this.state.openTabs = open;
+            this.state.multi = true;
             this.emitChange(null, Array.from(open));
             return;
         }
-        const next = this.state.activeindex === index ? null : index;
+        const next = wasOpen ? null : index;
+        this.state.multi = false;
         this.state.activeindex = next;
         this.emitChange(null, next);
     }
 
     isActive(index) {
-        return this._multiple ? this.state.openTabs.has(index) : this.state.activeindex === index;
+        return this.state.multi ? this.state.openTabs.has(index) : this.state.activeindex === index;
     }
 
     // Drop the user's value(s): follow the page's props again

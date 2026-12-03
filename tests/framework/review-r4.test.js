@@ -29,7 +29,7 @@ describe('review r4: a refused <select> pick does not leave the binding paused (
         assert.deepEqual([afterRefuse, afterReload, afterRender], ['b', 'b', 'b']);
     });
 
-    it('a pick that stands (never written back) still pauses the re-apply', async () => {
+    it('a pick never written back is overwritten when options change (no pause; review r5, D1)', async () => {
         const p = T('k');
         defineComponent(p, class extends Component {
             state = { v: 'b', opts: ['a', 'b', 'c'] };
@@ -41,7 +41,7 @@ describe('review r4: a refused <select> pick does not leave the binding paused (
         el.state.opts = ['a', 'b', 'c', 'd']; await tick();
         const got = sel.value;
         el.remove();
-        assert.equal(got, 'c', 'the pick is kept while options change');
+        assert.equal(got, 'b', 'the bound value is re-applied when options change');
     });
 });
 
@@ -56,12 +56,19 @@ describe('review r4: components re-checked on the redesign (2.4, 2.5)', function
     }
 
     it('cl-calendar: a Date value changed to another Date updates the text and the view (P1, C28a; as 1.2)', async () => {
+        // What the user sees, not state (review r5, C23): the inline picker's month
+        // and selected day, and a pop-up calendar's field text
         const c = await mountWith('cl-calendar', { value: new Date(2026, 2, 10), inline: true });
-        const before = c.state.viewDate;
-        c.value = new Date(2026, 6, 4); await frame();
-        const got = [c.state.inputValue, new Date(c.state.viewDate).getMonth(), new Date(before).getMonth()];
-        c.remove();
-        assert.deepEqual(got, ['07/04/2026', 6, 2]);
+        await import('../../ui/form/input-mask.js');
+        const f = await mountWith('cl-calendar', { value: new Date(2026, 2, 10) });
+        const month = () => c.querySelector('.month-year-btn').textContent.trim();
+        const day = () => c.querySelector('.day.selected')?.textContent.trim() ?? null;
+        const field = () => f.querySelector('input').value;
+        const before = [month(), day(), field()];
+        c.value = new Date(2026, 6, 4); f.value = new Date(2026, 6, 4); await frame(); await frame();
+        const got = [...before, month(), day(), field()];
+        c.remove(); f.remove();
+        assert.deepEqual(got, ['March', '10', '03/10/2026', 'July', '4', '07/04/2026']);
     });
 
     it('cl-calendar: a page write clears the typed text\'s error (P6, C33)', async () => {

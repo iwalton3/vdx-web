@@ -47,7 +47,7 @@ export class TutApp extends Component {
     }
 
     _scrollTop() {
-        requestAnimationFrame(() => {
+        this.nextRender().then(() => {
             const content = this.querySelector('.tut-content');
             if (content) content.scrollTop = 0;
         });

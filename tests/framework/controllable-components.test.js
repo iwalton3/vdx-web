@@ -261,7 +261,7 @@ describe('C1/C2: cl-accordion', function(it) {
         assert.deepEqual(got, [null, []], 'detail.value null, nothing open after the write-back');
     });
 
-    it('multiple is read once: a change after mount leaves the open tabs alone (L-MODE)', async () => {
+    it('a multiple change after mount leaves the open tabs alone until the next click (as 1.2; review r5, D8)', async () => {
         const a = await mountWith('cl-accordion', { tabs: TABS, multiple: true });
         await click(a, 0);
         await click(a, 2);

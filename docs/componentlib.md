@@ -88,13 +88,13 @@ user has not changed it; the prop (`el.activeindex`) stays what the page wrote.
 | cl-chips | `value` | array |
 | cl-segmented | `value` | |
 | cl-toggle | `checked`, `value` | a click writes whichever the page uses (`value` when it is a boolean, as x-model passes) |
-| cl-code-runner | `files`, `activeFile` | its Reset button is `reset()` |
+| cl-code-runner | `files`, `activeFile` | `reset('activeFile')` drops the open tab and keeps the edits, `reset('files')` the edits; its Reset button is `reset()`, both |
 
 **Read once** (the starting value; a later change is not applied, so re-key the
 component to start over): `cl-splitter` `panelsizes`, `cl-calendar` and
-`cl-colorpicker` `inline`, `cl-accordion` `multiple`, `cl-code-runner`
-`persistKey`. A value set before the component first renders is its starting
-value.
+`cl-colorpicker` `inline`, `cl-code-runner` `persistKey`. A value set before the
+component first renders is its starting value. `cl-accordion` `multiple` is read
+at each click (a change takes effect at the next one), as in 1.2.
 
 ## Getting Started
 

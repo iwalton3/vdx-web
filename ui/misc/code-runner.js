@@ -157,7 +157,7 @@ export class ClCodeRunner extends Component {
         this.state.addName = '';
         this.state.addError = '';
         this.state.addOpen = true;
-        requestAnimationFrame(() => {
+        this.nextRender().then(() => {
             const input = this.querySelector('.cl-add-dialog input');
             if (input) input.focus();
         });
@@ -227,13 +227,24 @@ export class ClCodeRunner extends Component {
         this.run();
     }
 
-    reset() {
+    // reset('activeFile') drops the open tab only, reset('files') the edits only,
+    // reset() both (review r5, C13)
+    reset(name) {
+        const files = name === undefined || name === 'files';
+        const tab = name === undefined || name === 'activeFile';
+        if (!files && !tab) { resetLinked(this.state, name); return; }   // throws: not a linked field
+        if (tab) resetLinked(this.state, 'activeFile');
+        if (files) this._resetFiles();
+        if (tab) this._sync();
+    }
+
+    _resetFiles() {
         if (this._timer) { clearTimeout(this._timer); this._timer = null; }
         // Back to the page's files; the restore below makes the working set equal
         // them, so the watcher's _sync() finds nothing to do
         resetLinked(this.state, 'files');
         // The page's files as they stand: an echo of the runner's own write is
-        // accepted without a re-seed, and still moves the baseline (C7; 1.2 re-ran _init)
+        // accepted without a re-seed, and still moves the baseline (C7)
         const original = this._parseFiles(this.props.files);
         this._code = { ...original };
         this.state.fileNames = Object.keys(original);
@@ -307,7 +318,7 @@ export class ClCodeRunner extends Component {
                         </div>
                         <div class="cl-actions">
                             <cl-button label="Run" icon="▶" severity="primary" text="${true}" on-click="runNow"></cl-button>
-                            <cl-button label="Reset" severity="secondary" text="${true}" on-click="reset"></cl-button>
+                            <cl-button label="Reset" severity="secondary" text="${true}" on-click="${() => this.reset()}"></cl-button>
                         </div>
                     </div>
                     <cl-code-editor ref="editor" height="${editorHeight}"
@@ -320,7 +331,7 @@ export class ClCodeRunner extends Component {
                 </div>
                 ${when(allowAdd, html`
                     <cl-dialog class="cl-add-dialog" visible="${this.state.addOpen}" header="New file"
-                        modal="${true}" closable="${true}" style="width: 360px;"
+                        modal="${true}" closable="${true}" dialog-style="width: 360px;"
                         on-change="${(e, val) => this.state.addOpen = val}">
                         <cl-input-text
                             label="File name"

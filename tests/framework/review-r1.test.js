@@ -184,10 +184,10 @@ describe('review r1: bound <select>', function (it) {
         return el;
     }
     // Appended straight into the DOM, so the select's binding does not re-run.
-    // Re-derived under review r2's F4: a pick never written back pauses the
-    // re-apply until the bound value changes (review-round2.test.js, F4).
+    // Re-derived under review r5's D1: no pause - the option-list observer
+    // re-applies the bound value over a pick the page never wrote back.
     const append = (sel, v) => sel.appendChild(new Option(v, v));
-    it("keeps the user's pick when an option is added later", async () => {
+    it("an option added later re-applies the bound value over a pick never written back", async () => {
         const el = await mountSelect({ initial: 'a', picked: null, opts: ['a', 'b'] });
         const sel = el.querySelector('select');
         sel.value = 'b';
@@ -196,7 +196,7 @@ describe('review r1: bound <select>', function (it) {
         append(sel, 'c');
         await tick();
         const got = [sel.value, el.state.picked]; el.remove();
-        assert.deepEqual(got, ['b', 'b'], 'select, state.picked after an option is appended');
+        assert.deepEqual(got, ['a', 'b'], 'select, state.picked after an option is appended');
     });
     it('a bound value no option matches shows blank', async () => {
         const el = await mountSelect({ initial: 'zzz', picked: null, opts: ['a', 'b'] });

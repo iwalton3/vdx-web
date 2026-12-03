@@ -915,7 +915,7 @@ moveNode(panelEl, otherColumn);          // append, components stay mounted wher
 
 ### nextRender()
 
-Returns a promise that resolves after the next effect flush AND DOM commit complete - **including newly mounted conditional branches**. If no flush is pending, one is scheduled, so `mutate; await nextRender()` always works. This is the recommended default for "update state, then touch the resulting DOM"; `flushSync()` covers the genuinely synchronous cases.
+Returns a promise that resolves after the next effect flush AND DOM commit complete - **including newly mounted conditional branches**. If no flush is pending, one is scheduled, so `mutate; await nextRender()` always works. This is the recommended default for "update state, then touch the resulting DOM"; `flushSync()` covers the genuinely synchronous cases. Never wait for a render with a bare `requestAnimationFrame` - the frame can run before the commit (see [reactivity.md](reactivity.md#what-flushsync-guarantees)).
 
 **Parameters:** None
 
@@ -1320,7 +1320,7 @@ form this exists to survive. It reads your `static props` declaration, so a prop
 declared `flag: false` is treated as a flag while one declared `flag: ''` is
 left alone.
 
-### linked(value, { deps, keep })
+### linked(value, { deps, keep, live })
 
 A state field that follows a value until the component writes it. In a component's initial
 state: `this.state = { value: linked(() => this.props.value) }`. `this.state.value` reads
@@ -1331,12 +1331,16 @@ deep), then `value()` again.
 - `deps()` - what "changed" means when it is not `value()` itself: an array, each entry compared
   one level deep
 - `keep(written, v)` - true: the written value still stands for the new `v`
+- `live` - also compare at each write to what `deps()` (or `value()`) reads, while a written
+  value is held and the component is connected - for a field that follows a store or the
+  component's own state, not only props
 
 `delete this.state.value`, or `resetLinked(this.state, 'value')`, follows the value again;
 `resetLinked(this.state)` resets every linked field of that state. `isWritten(this.state, 'value')`
 is true while the field holds the component's value. A throw in `deps` or `keep` is logged and the
 field keeps its previous value. Top-level keys of the initial state only; the constructor reads
-the marker, not the value. See [components.md](components.md#values-the-user-and-the-page-share-linked).
+the marker, not the value, and must not write the field (it would become plain state). `value`,
+`deps` and `keep` only read. New `children`/`slots` settle a field that follows them. See [components.md](components.md#values-the-user-and-the-page-share-linked).
 
 ### keepScroll(nodes)
 

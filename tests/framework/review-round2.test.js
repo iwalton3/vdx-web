@@ -467,7 +467,7 @@ describe('F4: bound <select>', function(it) {
         assert.deepEqual(got, [-1, -1, -1, -1, -1, -1, -1, -1], 'selectedIndex at mount, after b then back');
     });
 
-    it('a pick never written back survives an unrelated re-run of the binding, until the value changes', async () => {
+    it('a pick never written back is overwritten by an unrelated re-render, as 1.2 (review r5, D1)', async () => {
         const el = await mountSel({ v: 'c', opts: ['a', 'b', 'c'] }, 'oneway');
         await pick(el.querySelector('select'), 'b');
         el.state.n++;
@@ -476,7 +476,7 @@ describe('F4: bound <select>', function(it) {
         el.state.v = 'a';
         await wait();
         const got = [kept, shows(el)]; el.remove();
-        assert.deepEqual(got, ['b', 'a'], 'kept on a re-run, state wins when it changes');
+        assert.deepEqual(got, ['c', 'a'], 'the bound value on a re-run, and when it changes');
     });
 });
 

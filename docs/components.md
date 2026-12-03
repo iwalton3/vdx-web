@@ -331,13 +331,27 @@ class MyTabs extends Component {
   stand through a change it still fits.
 - **A page that writes the value back stays in step.** With `x-model`, or `prop + on-change`,
   the page's value and the user's are the same after each change. Write back synchronously in
-  the event handler: a component's props are committed at the next frame from the page's
-  latest state, so a synchronous write-back is never older than what the user has typed since.
+  the event handler: a component's props are committed from the page's latest state when the
+  render commits, so a synchronous write-back is never older than what the user has typed since.
   A debounced or awaited write-back can be, and replaces the user's newer value when it lands.
 - **A page that only sets a starting value** (`activeindex="1"`, or `${}` without a write-back)
   keeps the user's choice across its own re-renders, because the prop does not change.
 - **Moves keep it**, and a prop changed while the element is detached ends the written value as
-  it would connected (`A -> B -> A` counts as a change).
+  it would connected (`A -> B -> A` set on the element counts as a change). One limit: when a
+  parent's own state goes `A -> B -> A` within one tick, its template binding runs once, with
+  `A`, so the child sees no change and the user's value stands.
+- **`children` and `slots` count as props**: a field following them settles when the page passes
+  new content (no `propsChanged` is called for content, as in 1.2).
+- **Following state, not only props: `live: true`.** Without it a field settles when a prop
+  changes, and for anything else it follows (a store, the component's own state) at its next
+  read - so a source that goes `A -> B -> A` between two reads keeps the user's value.
+  `linked(value, { deps, live: true })` also compares at each write to what `deps()` reads
+  (`value()` without `deps`), while a written value is held and the component is connected, so
+  that round trip ends the user's value; an equal copy does not. It stops listening while the
+  component is detached (a source changed meanwhile is still seen at the first read after it
+  reconnects; one that went `A -> B -> A` meanwhile is not). A user effect that loops through a
+  live field (writes the state it follows from the field) is disposed and logged by the effect
+  loop guard, like any effect loop.
 - **Reset:** `delete this.state.x` (or `resetLinked(this.state, 'x')`) drops the written value;
   `resetLinked(this.state)` drops every linked field's. Give your component a public `reset()`
   for pages that want to re-assert a value equal to the one they last passed (a "reset"
@@ -350,9 +364,15 @@ class MyTabs extends Component {
   the field follows, `propsChanged` sees the new value too.
 - **Limits:** only top-level keys of the initial state (assigned in the constructor, a `state =`
   field, or `data()`); the constructor itself reads the marker object, not the value - the field
-  is installed when the constructor returns; a followed array comes back wrapped by the state
-  proxy, not as the page's own array. A throw in `deps` or `keep` is logged and the field keeps
-  the value it had.
+  is installed when the constructor returns. **Do not write the field in the constructor**, or
+  in a method it calls: the write replaces the marker and the field is plain state from then on.
+  Apply a starting value in `mounted()`, or fold it into `value()`. `optimize.js --lint-only`
+  reports a write in the constructor body or one call away (not deeper, nor through another
+  module). A followed array or object comes back as the state proxy: it is `!==` the page's own
+  object, and a `change` detail that carries it carries the proxy. A throw in `deps` or `keep` is
+  logged and the field keeps the value it had (a write while `deps` throws is refused).
+- **`value()`, `deps()` and `keep()` only read.** None may write the field it guards, or (with
+  `live`) a source it follows: they run inside reads and writes of the field.
 
 #### Derived values and drafts
 
@@ -942,6 +962,10 @@ defineComponent('cart-summary', CartSummary);
 
 ## Lifecycle Hooks
 
+`Component` defines `mounted()`, `unmounted()`, `afterRender()` and `propsChanged()` as empty
+methods, so a subclass can always call `super.mounted()` (and the others), whether or not a class
+in between defines the hook. A component that declares none of them is never called.
+
 ### mounted()
 
 Called after component is added to DOM. Perfect for:
@@ -1027,7 +1051,7 @@ propsChanged(prop, newValue, oldValue) {
 - Not called on initial mount - use `mounted()` for initial setup
 - Called only while the element is connected - a change made while it is detached is not delivered (read it in a getter or a [`linked()` field](#values-the-user-and-the-page-share-linked), which see it)
 - Not called if the prop value is the same as before (strict equality)
-- Multiple prop changes in a single update will result in multiple calls
+- Multiple prop changes in a single update will result in multiple calls, made after every prop of the update is stored (a sibling prop read in the callback is current)
 
 **Wrapping a text field.** A component that binds an inner field to a prop
 (`<input value="${this.props.value}">`) shows the prop only when the prop changes. A parent that

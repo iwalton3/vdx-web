@@ -190,3 +190,22 @@ describe('keyed lists: onReorder + keepScroll', function (it) {
     }
 });
 
+
+describe('keyed lists: onReorder returning nothing', function (it) {
+    it('is called once per moving update when it returns undefined (review r5, C9)', async () => {
+        const tag = 'km-reorder-void';
+        let calls = 0;
+        defineComponent(tag, class extends Component {
+            state = { rows: ['a', 'b', 'c', 'd'] };
+            template() {
+                return html`<div>${each(this.state.rows, r => html`<div class="row">${r}</div>`, r => r, { onReorder() { calls++; } })}</div>`;
+            }
+        });
+        const el = document.createElement(tag); document.body.appendChild(el); await frame();
+        flushSync(() => { el.state.rows = ['d', 'c', 'b', 'a']; });
+        const order = [...el.querySelectorAll('.row')].map(r => r.textContent).join('');
+        el.remove();
+        assert.equal(order, 'dcba');
+        assert.equal(calls, 1, 'one call for one reconcile, not one per moved row');
+    });
+});

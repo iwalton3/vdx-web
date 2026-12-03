@@ -162,13 +162,14 @@ export class ClMultiselect extends Component {
         }
     }
 
-    _scrollActiveIntoView() {
-        requestAnimationFrame(() => {
-            const activeOption = this.querySelector('.option.active');
-            if (activeOption) {
-                activeOption.scrollIntoView({ block: 'nearest' });
-            }
-        });
+    // After the render that moved .active: a bare frame can run before the commit
+    // that delivers it (review r5, F-scroll)
+    async _scrollActiveIntoView() {
+        await this.nextRender();
+        const activeOption = this.querySelector('.option.active');
+        if (activeOption) {
+            activeOption.scrollIntoView({ block: 'nearest' });
+        }
     }
 
     handleOptionMouseEnter(index) {

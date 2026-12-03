@@ -70,6 +70,18 @@ mechanics for cutting the tag:
 - **Default option for a bound `<select>`** (opt-in) - let the page choose the option
   shown for `null`/initial instead of blank or the first option. 1.3 matches 1.2 there
   (owner Q-SEL2, round 2026-12-02-v1x-review-r3).
+- **Refuse a misplaced `linked()` marker** (1.4) - a marker assigned after construction,
+  nested inside an object, or put into a store renders as "[object Object]" with no warning;
+  so does a constructor write that replaces one (the cl-virtual-list case; `optimize.js
+  --lint-only` catches the direct and one-hop shapes in 1.3). Owner: "Let's do the marker
+  refusal in 1.4, not now as it touches a bunch of machinery from the sound of it." Shape
+  proposed (round 2026-12-02-v1x-review-r5, C6c/F6, Fable's A6 rows in that round's
+  `reviews/fable-core-probes/r5f-linked.test.js`): `linked()` throws when called outside a
+  component's construction scope - a depth-counted scope around `runClassConstructor` and
+  options `data()` in component.js; at the end of construction, a marker created during it but
+  not installed as a top-level state field throws, which catches nesting and a constructor
+  write that replaced the marker. No cost on the write path. In round 3 the owner said code that
+  mishandles its own data should fail loudly; a check on the write path was not measured.
 
 ## Post-v1: known small issues (LOW, from the 2026-07-12 review)
 

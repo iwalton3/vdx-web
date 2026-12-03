@@ -9,6 +9,13 @@ import { createAnchoredOverlay } from '../../lib/overlay.js';
  * @fires change - detail: { value } - ISO date string, or { start, end } in range mode
  * @fires range-change - detail: { start, end } (ISO dates or null)
  */
+// What a value means when asking "did the page change it": a Date by its time, a
+// { start, end } range by both. A fresh but equal new Date(...) each render is no
+// change; compared raw, every parent render dropped the user's month, pick and
+// typed text (review r5, D6)
+const dateKey = (v) => (v instanceof Date ? v.getTime()
+    : v && typeof v === 'object' ? [dateKey(v.start), dateKey(v.end)] : v);
+
 export class ClCalendar extends Component {
     static props = {
         value: '',
@@ -27,7 +34,7 @@ export class ClCalendar extends Component {
 
         this.state = {
             // The user's date, until the page changes the prop
-            value: linked(() => this.props.value),
+            value: linked(() => this.props.value, { deps: () => [dateKey(this.props.value)] }),
             // Drafts: typed text (single mode), a half-picked range start, the month
             // in view. Each follows the value and ends when what it depends on changes
             inputValue: linked(() => (this.isRange() ? '' : this.computeValueText()), {
@@ -36,7 +43,7 @@ export class ClCalendar extends Component {
             }),
             pickStart: linked(() => null, { deps: () => this._draftInputs() }),
             viewDate: linked((shown) => (this.isRange() ? this.computeValueRange().start : this.computeSelectedTs()) ?? shown ?? Date.now(),
-                { deps: () => [this.state.value] }),
+                { deps: () => [dateKey(this.state.value)] }),
             showPicker: false,
             viewMode: 'days',      // 'days', 'months', 'years'
             yearRangeStart: 0,
@@ -76,14 +83,11 @@ export class ClCalendar extends Component {
     // Drop the user's value and drafts: follow the page's props again
     reset(name) { resetLinked(this.state, name); }
 
-    _draftInputs() { return [this.state.value, this.props.dateFormat, this.props.selectionMode]; }
+    _draftInputs() { return [dateKey(this.state.value), this.props.dateFormat, this.props.selectionMode]; }
 
-    // DERIVED (cached getters over value + dateFormat + selectionMode). A getter
-    // reads undefined in the constructor and while detached (computeds are per
-    // connect), so the draft code calls the compute* methods directly.
+    // DERIVED (cached getters over value + dateFormat + selectionMode)
     get selectedTs() { return this.computeSelectedTs(); }
     get valueRange() { return this.computeValueRange(); }
-    get valueText() { return this.computeValueText(); }
 
     computeSelectedTs() {
         if (this.isRange()) return null;

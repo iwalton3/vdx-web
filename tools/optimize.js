@@ -1426,6 +1426,142 @@ function lintClassComponentFields(source, filename = '') {
 }
 
 /**
+ * Lint class components for a constructor write to a key its initial state
+ * declares with linked(): the marker is installed only when the constructor
+ * returns, so the write replaces it and the field is plain state from then on
+ * (review r5, D4). Finds a write in the constructor body, and one hop away - in
+ * a method of the class (or its same-file chain) the constructor calls as
+ * this.m(...). Deeper calls and writes through another module are not seen.
+ */
+function lintLinkedConstructorWrites(source, filename = '') {
+    const issues = [];
+    if (!/\blinked\s*\(/.test(source) || !/class\s+[A-Za-z_$][\w$]*\s+extends\s+/.test(source)) return issues;
+    const masked = maskStringsAndComments(source);
+    const spanAfter = (from) => {   // `from` is just past an opening brace
+        let depth = 1, i = from;
+        while (i < masked.length && depth > 0) {
+            if (masked[i] === '{') depth++;
+            else if (masked[i] === '}') depth--;
+            i++;
+        }
+        return [from, i - 1];
+    };
+    const classes = new Map();
+    const classPattern = /class\s+([A-Za-z_$][\w$]*)\s+extends\s+([A-Za-z_$][\w$.]*)\s*\{/g;
+    let m;
+    while ((m = classPattern.exec(masked)) !== null) {
+        const [start, end] = spanAfter(m.index + m[0].length);
+        classes.set(m[1], { superName: m[2], start, end });
+    }
+    // A method at the class body's top level: `name(...) {` at a line start
+    const findMethod = (cls, name) => {
+        const re = new RegExp(`(^|\\n)[ \\t]*(?:async[ \\t]+)?${name.replace(/\$/g, '\\$')}[ \\t]*\\([^)]*\\)[ \\t]*\\{`, 'g');
+        const body = masked.slice(cls.start, cls.end);
+        let d;
+        while ((d = re.exec(body)) !== null) {
+            const open = cls.start + d.index + d[0].length;
+            // depth 0 of the class body only
+            let depth = 0;
+            for (let k = cls.start; k < cls.start + d.index; k++) {
+                if (masked[k] === '{') depth++; else if (masked[k] === '}') depth--;
+            }
+            if (depth === 0) return spanAfter(open);
+        }
+        return null;
+    };
+    const chainMethod = (name, method) => {
+        for (let c = name, seen = new Set(); c && classes.has(c) && !seen.has(c); c = classes.get(c).superName) {
+            seen.add(c);
+            const span = findMethod(classes.get(c), method);
+            if (span) return span;
+        }
+        return null;
+    };
+    const lineOf = (pos) => (masked.slice(0, pos).match(/\n/g) || []).length + 1;
+    // Function bodies nested in [a, b) - arrows and `function`s - run later (a
+    // callback handed to a controller or a listener), after the marker is installed
+    const deferred = (a, b) => {
+        const out = [];
+        const close = { '(': ')', '[': ']', '{': '}' };
+        const bodyEnd = (k) => {   // k at the first char of a body: end index (exclusive)
+            if (masked[k] === '{') return spanAfter(k + 1)[1] + 1;
+            const stack = [];
+            for (let i = k; i < b; i++) {
+                const ch = masked[i];
+                if (close[ch]) stack.push(close[ch]);
+                else if (stack.length && ch === stack[stack.length - 1]) stack.pop();
+                else if (!stack.length && (ch === ',' || ch === ';' || ch === ')' || ch === ']' || ch === '}')) return i;
+            }
+            return b;
+        };
+        const text = masked.slice(a, b);
+        const re = /=>\s*|\bfunction\b[^(]*\([^)]*\)\s*/g;
+        let m;
+        while ((m = re.exec(text)) !== null) {
+            const k = a + m.index + m[0].length;
+            out.push([k, bodyEnd(k)]);
+        }
+        return out;
+    };
+    const inside = (ranges, pos) => ranges.some(([s, e]) => pos >= s && pos < e);
+    const writes = ([a, b], keys) => {
+        const out = [];
+        const re = /this\.state\.([A-Za-z_$][\w$]*)\s*(?:=(?!=)|\+=|-=|\+\+|--)/g;
+        const text = masked.slice(a, b);
+        const later = deferred(a, b);
+        let w;
+        while ((w = re.exec(text)) !== null) {
+            if (keys.has(w[1]) && !inside(later, a + w.index)) out.push({ key: w[1], pos: a + w.index });
+        }
+        return out;
+    };
+
+    for (const [name, cls] of classes) {
+        const ctor = findMethod(cls, 'constructor');
+        if (!ctor) continue;
+        const ctorText = masked.slice(ctor[0], ctor[1]);
+        const lit = /this\.state\s*=\s*\{/.exec(ctorText);
+        if (!lit) continue;
+        const [ls, le] = spanAfter(ctor[0] + lit.index + lit[0].length);
+        // Top-level keys of the literal whose value is a linked(...) call
+        const keys = new Set();
+        let depth = 0, seg = ls;
+        const segs = [];
+        for (let k = ls; k <= le; k++) {
+            const ch = masked[k];
+            if (ch === '{' || ch === '[' || ch === '(') depth++;
+            else if (ch === '}' || ch === ']' || ch === ')') depth--;
+            if ((ch === ',' && depth === 0) || k === le) { segs.push(masked.slice(seg, k)); seg = k + 1; }
+        }
+        for (const s of segs) {
+            const km = /^\s*([A-Za-z_$][\w$]*)\s*:\s*linked\s*\(/.exec(s);
+            if (km) keys.add(km[1]);
+        }
+        if (keys.size === 0) continue;
+        const report = (w, via) => issues.push({
+            line: lineOf(w.pos),
+            variable: w.key,
+            path: `this.state.${w.key}`,
+            fixable: false,
+            message: `[${name}] Constructor writes linked field "${w.key}"${via ? ` (via this.${via}())` : ''} - ` +
+                'the write replaces the linked() marker, so the field is plain state; apply it in mounted() or fold it into the value function'
+        });
+        for (const w of writes(ctor, keys)) report(w, null);
+        const called = new Set();
+        const callRe = /this\.([A-Za-z_$][\w$]*)\s*\(/g;
+        let c;
+        const later = deferred(ctor[0], ctor[1]);
+        while ((c = callRe.exec(ctorText)) !== null) if (!inside(later, ctor[0] + c.index)) called.add(c[1]);
+        for (const method of called) {
+            if (method === 'constructor') continue;
+            const span = chainMethod(name, method);
+            if (span) for (const w of writes(span, keys)) report(w, method);
+        }
+    }
+    return issues;
+}
+
+/**
  * Check if an expression will be modified (either wrapped or fixed).
  */
 function willBeModified(exprText, varToPath, computedStateLocals) {
@@ -3115,6 +3251,7 @@ function runLintOnly(inputDir, options) {
             }
             // Class component checks apply in both modes (always a real defect)
             issues = issues.concat(lintClassComponentFields(content, relativePath));
+            issues = issues.concat(lintLinkedConstructorWrites(content, relativePath));
         }
         // Template binding checks apply in both modes (always a real defect).
         // tests/ trees are skipped by default - they contain deliberate errors.

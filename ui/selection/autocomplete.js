@@ -9,7 +9,7 @@
  * - Keyboard navigation: Arrow keys, Enter, Escape
  * - Proper label association
  */
-import { linked, resetLinked } from '../../lib/utils.js';
+import { linked, resetLinked, isWritten } from '../../lib/utils.js';
 import { defineComponent, html, when, each, boolProp, Component } from '../../lib/framework.js';
 import { createAnchoredOverlay } from '../../lib/overlay.js';
 
@@ -82,7 +82,12 @@ export class ClAutocomplete extends Component {
     }
 
     // Drop the user's value and typed text: follow the page's props again
-    reset(name) { resetLinked(this.state, name); }
+    // A reset ends the typing too: a pending debounce must not commit after it
+    reset(name) {
+        if (this.state.timeout) { clearTimeout(this.state.timeout); this.state.timeout = null; }
+        this._pending = null;
+        resetLinked(this.state, name);
+    }
 
     propsChanged(prop) {
         // New suggestions show at once in an open list (owner V-CACHE)
@@ -92,7 +97,7 @@ export class ClAutocomplete extends Component {
     }
 
     // Typed text that a move interrupted before its debounce ran is committed
-    // after the move, not dropped (review r4, C30; 1.2 dropped it)
+    // after the move, not dropped (review r4, C30)
     mounted() {
         if (this._pending != null) this._commitLater(this._pending);
     }
@@ -136,6 +141,9 @@ export class ClAutocomplete extends Component {
         this.state.timeout = setTimeout(() => {
             this.state.timeout = null;
             this._pending = null;
+            // Only while the typed text stands: a page write (connected, or while
+            // detached before mounted() re-commits) ended it (review r5, C12)
+            if (!isWritten(this.state, 'inputValue') || this.state.inputValue !== value) return;
             this.filterSuggestions(value);
             this.state.value = value;
             this.emitChange(null, value);
@@ -170,7 +178,7 @@ export class ClAutocomplete extends Component {
         const displayValue = typeof suggestion === 'object' ? suggestion.label : suggestion;
 
         // A pick ends the typing: the debounce must not write the typed text over it
-        // (review r4, C32; 1.2 did)
+        // (review r4, C32)
         if (this.state.timeout) { clearTimeout(this.state.timeout); this.state.timeout = null; }
         this._pending = null;
         this.state.lastPick = { value, label: displayValue };
@@ -231,13 +239,14 @@ export class ClAutocomplete extends Component {
         }
     }
 
-    _scrollActiveIntoView() {
-        requestAnimationFrame(() => {
-            const activeOption = this.querySelector('.suggestion.active');
-            if (activeOption) {
-                activeOption.scrollIntoView({ block: 'nearest' });
-            }
-        });
+    // After the render that moved .active: a bare frame can run before the commit
+    // that delivers it (review r5, F-scroll)
+    async _scrollActiveIntoView() {
+        await this.nextRender();
+        const activeOption = this.querySelector('.suggestion.active');
+        if (activeOption) {
+            activeOption.scrollIntoView({ block: 'nearest' });
+        }
     }
 
     handleSuggestionMouseEnter(index) {

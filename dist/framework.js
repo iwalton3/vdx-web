@@ -22,6 +22,8 @@ function track(target,key){if (activeEffect&&activeEffect.deps){let depsMap=targ
 let deps=depsMap.get(key);if (!deps){depsMap.set(key,(deps=new Set()));}
 deps.add(activeEffect);activeEffect.deps.add(deps);}}
 const targetMap=new WeakMap();const runningEffects=new Set();const pendingEffects=new Set();let flushScheduled=false;let isFlushing=false;const MAX_FLUSH_ITERATIONS=100;let nextRenderResolvers=[];let nextRenderFlushHook=null;function registerNextRenderFlush(fn){nextRenderFlushHook=fn;}
+let frameFlushHook=null;function registerFrameFlush(fn){frameFlushHook=fn;}
+function getFrameFlush(){return frameFlushHook;}
 let pendingLifecycleHolds=0;function holdNextRender(){pendingLifecycleHolds++;}
 function releaseNextRender(){if (pendingLifecycleHolds>0) pendingLifecycleHolds--;if (pendingLifecycleHolds===0&&nextRenderResolvers.length>0){queueMicrotask(drainNextRender);}}
 function drainNextRender(){if (nextRenderResolvers.length===0) return;if (isFlushing||flushScheduled||pendingEffects.size>0){if (pendingEffects.size>0) scheduleFlush();return;}
@@ -45,7 +47,7 @@ if (onAfterEffectFlush) onAfterEffectFlush();}while (pendingEffects.size>0&&iter
 function trigger(target,key){const depsMap=targetMap.get(target);if (!depsMap) return;const deps=depsMap.get(key);if (deps){if (debugReactivityHook){debugReactivityHook(target,key,target[key],`trigger(${deps.size} effects)`);}
 for (const effect of[...deps]){if (effect._syncInvalidate){if (!effect._disposed&&!runningEffects.has(effect)){runningEffects.add(effect);try{effect();}finally{runningEffects.delete(effect);}}}else{addPendingEffect(effect);}}
 scheduleFlush();}}
-const UNTRACKED=Symbol('untracked');const SELF_MANAGED=Symbol('selfManaged');const STATE_FIELD=Symbol('stateField');const MUTATION_VERSION=Symbol('mutationVersion');const ITERATE_KEY=Symbol('iterate');const ARRAY_MUTATORS=new Set(['push','pop','shift','unshift','splice','sort','reverse']);const reactiveCollectionCache=new WeakMap();const reactiveProxyCache=new WeakMap();function reactive(obj){if (obj===null||typeof obj!=='object'){return obj;}
+const UNTRACKED=Symbol('untracked');const SELF_MANAGED=Symbol('selfManaged');const STATE_FIELD=Symbol('stateField');const STATE_FIELD_KEYS=Symbol('stateFieldKeys');const MUTATION_VERSION=Symbol('mutationVersion');const ITERATE_KEY=Symbol('iterate');const ARRAY_MUTATORS=new Set(['push','pop','shift','unshift','splice','sort','reverse']);const reactiveCollectionCache=new WeakMap();const reactiveProxyCache=new WeakMap();function reactive(obj){if (obj===null||typeof obj!=='object'){return obj;}
 if (obj.__isReactive||isReactiveCollection(obj)){return obj;}
 if (obj instanceof Set&&!obj[UNTRACKED]){if (reactiveCollectionCache.has(obj)){return reactiveCollectionCache.get(obj);}
 const wrapped=reactiveSet(obj);reactiveCollectionCache.set(obj,wrapped);return wrapped;}
@@ -54,7 +56,7 @@ const wrapped=reactiveMap(obj);reactiveCollectionCache.set(obj,wrapped);return w
 if (obj instanceof WeakSet||obj instanceof WeakMap||obj instanceof Promise||obj instanceof Error){return obj;}
 if (obj[HTML_MARKER]===true){return obj;}
 if (reactiveProxyCache.has(obj)){return reactiveProxyCache.get(obj);}
-const isDate=obj instanceof Date;const untrackedKeys=new Set();for (const key in obj){const v=obj[key];if (v!==null&&typeof v==='object'&&v[UNTRACKED]&&!v[SELF_MANAGED]){untrackedKeys.add(key);}}
+const isDate=obj instanceof Date;const untrackedKeys=new Set();for (const key in obj){const d=Object.getOwnPropertyDescriptor(obj,key);const v=d?d.value:obj[key];if (v!==null&&typeof v==='object'&&v[UNTRACKED]&&!v[SELF_MANAGED]){untrackedKeys.add(key);}}
 const proxy=new Proxy(obj,{get(target,key,receiver){if (key==='__isReactive'){return true;}
 if (key===MUTATION_VERSION){track(target,MUTATION_VERSION);return target[MUTATION_VERSION]||0;}
 if (Array.isArray(target)&&typeof key==='string'&&/^\d+$/.test(key)){track(target,'length');}else{track(target,key);}
@@ -62,7 +64,7 @@ const value=Reflect.get(target,key,receiver);if (isDate&&typeof value==='functio
 if (Array.isArray(target)&&typeof value==='function'){if (ARRAY_MUTATORS.has(key)){return function(...args){if (key==='sort'||key==='reverse'){const copy=[...target];copy[key](...args);target.length=copy.length;for (let i=0;i<copy.length;i++) target[i]=copy[i];trigger(target,'length');target[MUTATION_VERSION]=(target[MUTATION_VERSION]||0)+1;trigger(target,MUTATION_VERSION);return proxy;}
 const result=value.apply(target,args);trigger(target,'length');target[MUTATION_VERSION]=(target[MUTATION_VERSION]||0)+1;trigger(target,MUTATION_VERSION);return result;};}}
 if (typeof value==='object'&&value!==null&&!(value instanceof WeakSet)&&!(value instanceof WeakMap)&&!(value instanceof Promise)&&!(value instanceof Error)&&!(typeof Node!=='undefined'&&value instanceof Node)&&value[HTML_MARKER]!==true&&!value[UNTRACKED]){return reactive(value);}
-return value;},has(target,key){track(target,Array.isArray(target)&&typeof key==='string'&&/^\d+$/.test(key)?'length':key);return Reflect.has(target,key);},ownKeys(target){track(target,Array.isArray(target)?'length':ITERATE_KEY);return Reflect.ownKeys(target);},set(target,key,value,receiver){const oldValue=target[key];const hadKey=Object.prototype.hasOwnProperty.call(target,key);if (untrackedKeys.has(key)&&value!==null&&typeof value==='object'&&!value[UNTRACKED]){untracked(value);}
+return value;},has(target,key){track(target,Array.isArray(target)&&typeof key==='string'&&/^\d+$/.test(key)?'length':key);return Reflect.has(target,key);},ownKeys(target){track(target,Array.isArray(target)?'length':ITERATE_KEY);return Reflect.ownKeys(target);},set(target,key,value,receiver){const oldValue=target[STATE_FIELD_KEYS]?.has(key)?withoutTracking(()=>target[key]):target[key];const hadKey=Object.prototype.hasOwnProperty.call(target,key);if (untrackedKeys.has(key)&&value!==null&&typeof value==='object'&&!value[UNTRACKED]){untracked(value);}
 const result=Reflect.set(target,key,value,receiver);const isNewKey=!hadKey&&Object.prototype.hasOwnProperty.call(target,key);const isObjectAssignment=value!==null&&typeof value==='object';if (oldValue!==value||isObjectAssignment||isNewKey){if (debugReactivityHook){debugReactivityHook(target,key,value,'set');}
 if (Array.isArray(target)&&typeof key==='string'&&/^\d+$/.test(key)){trigger(target,'length');}else{trigger(target,key);if (isNewKey){trigger(target,ITERATE_KEY);}}
 target[MUTATION_VERSION]=(target[MUTATION_VERSION]||0)+1;trigger(target,MUTATION_VERSION);}
@@ -102,7 +104,11 @@ if (deleted>0){trigger(target,'size');}
 return deleted;},has(key){track(target,'size');return internal.has(key);},clear(){if (internal.size>0){internal.clear();trigger(target,'size');}},get size(){track(target,'size');return internal.size;},forEach(callback,thisArg){track(target,'size');internal.forEach(callback,thisArg);},*[Symbol.iterator](){track(target,'size');yield*internal;},*keys(){track(target,'size');yield*internal.keys();},*values(){track(target,'size');yield*internal.values();},*entries(){track(target,'size');yield*internal.entries();},get[Symbol.toStringTag](){return'ReactiveMap';}};return wrapper;}
 function isReactiveCollection(value){return value&&typeof value==='object'&&value[Symbol.toStringTag]&&(value[Symbol.toStringTag]==='ReactiveSet'||value[Symbol.toStringTag]==='ReactiveMap');}
 let constructionTarget=null;class Component{constructor(){if (!constructionTarget){throw new Error('Component classes cannot be instantiated directly. Register the class with '+"defineComponent('tag-name', MyComponent) and create elements via the DOM.");}
-const target=constructionTarget;constructionTarget=null;return target;}}
+const target=constructionTarget;constructionTarget=null;return target;}
+mounted(){}
+unmounted(){}
+afterRender(){}
+propsChanged(){}}
 function constructInstance(element,UserClass){const previous=constructionTarget;constructionTarget=element;try{new UserClass(element.props);}finally{constructionTarget=previous;}}
 const LIFECYCLE_HOOKS=new Set(['template','mounted','unmounted','afterRender','propsChanged','renderError']);function classToOptions(UserClass){if (typeof UserClass!=='function'||!(UserClass.prototype instanceof Component)){throw new Error('[defineComponent] Class components must extend Component (imported from the framework)');}
 const chain=[];for (let C=UserClass;C&&C!==Component;C=Object.getPrototypeOf(C)){chain.unshift(C);}
@@ -303,17 +309,16 @@ const pending=new WeakMap();function recordPendingProp(el,name,value){let map=pe
 if (!map) pending.set(el,map=new Map());map.set(name,value);}
 function takePendingProps(el){const map=pending.get(el);if (map) pending.delete(el);return map;}
 const pendingAttrUpdates=new Map();const appliedFormValues=new WeakMap();const boundTextValues=new WeakMap();function isRule1Field(el){return el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&el.type!=='checkbox'&&el.type!=='radio'&&el.type!=='range');}
-const boundSelectValues=new WeakMap();const reappliedSelectValue=(v)=>!nullish(v)&&v!=='';function selectBindingChanged(el,value){const b=boundSelectValues.get(el);return!(b&&Object.is(b.value,value));}
-function applySelectValue(el,value){let b=boundSelectValues.get(el);if (!b){b={value,paused:false};boundSelectValues.set(el,b);const settled=()=>{if (el.value===String(b.value)) b.paused=false;};const userPick=()=>{if (el.value===String(b.value)) return;b.paused=true;setTimeout(settled,0);};el.addEventListener('input',userPick);el.addEventListener('change',userPick);if (typeof MutationObserver!=='undefined'){new MutationObserver(()=>{if (b.paused) settled();if (!b.paused&&reappliedSelectValue(b.value)&&el.value!==String(b.value)){el.value=b.value;}}).observe(el,{childList:true,subtree:true,attributes:true,attributeFilter:['value']});}}
-b.value=value;b.paused=false;if (nullish(value)){el.removeAttribute('value');if (appliedFormValues.get(el)){if (el.value!=='') el.value='';appliedFormValues.delete(el);}
+const boundSelectValues=new WeakMap();const reappliedSelectValue=(v)=>!nullish(v)&&v!=='';function applySelectValue(el,value){let b=boundSelectValues.get(el);if (!b){b={value};boundSelectValues.set(el,b);if (typeof MutationObserver!=='undefined'){new MutationObserver(()=>{if (reappliedSelectValue(b.value)&&el.value!==String(b.value)){el.value=b.value;}}).observe(el,{childList:true,subtree:true,attributes:true,attributeFilter:['value']});}}
+b.value=value;if (nullish(value)){el.removeAttribute('value');if (appliedFormValues.get(el)){if (el.value!=='') el.value='';appliedFormValues.delete(el);}
 return;}
 if (el.value!==String(value)) el.value=value;appliedFormValues.set(el,true);}
 function textBindingChanged(el,value){if (boundTextValues.has(el)&&Object.is(boundTextValues.get(el),value)) return false;boundTextValues.set(el,value);return true;}
-let isDeferringUpdates=false;let domCommitScheduled=false;let hadInstantiations=false;function applyPendingDOMUpdates(){domCommitScheduled=false;for (const[el,attrs]of pendingAttrUpdates){for (const[name,{value,isCustomTag,owner}]of attrs){if (owner&&owner._disposed) continue;applyAttributeDirect(el,name,value,isCustomTag);}}
-pendingAttrUpdates.clear();}
+let isDeferringUpdates=false;let domCommitScheduled=false;let hadInstantiations=false;function applyPendingDOMUpdates(){domCommitScheduled=false;while (pendingAttrUpdates.size>0){const pass=new Map(pendingAttrUpdates);pendingAttrUpdates.clear();for (const[el,attrs]of pass){try{const batch=attrs.size>1&&typeof el._beginPropBatch==='function'&&el._beginPropBatch();try{for (const[name,{value,isCustomTag,owner}]of attrs){if (owner&&owner._disposed) continue;applyAttributeDirect(el,name,value,isCustomTag);}}finally{if (batch) el._endPropBatch();}}catch (e){setTimeout(()=>{throw e;});}}}}
+function commitFrame(){domCommitScheduled=false;(getFrameFlush()||applyPendingDOMUpdates)();}
 function beginDeferredUpdates(){isDeferringUpdates=true;hadInstantiations=false;}
 function markInstantiation(){if (isDeferringUpdates){hadInstantiations=true;}}
-function commitDeferredUpdates(){isDeferringUpdates=false;const hasPendingUpdates=pendingAttrUpdates.size>0;if (hasPendingUpdates){if (hadInstantiations){applyPendingDOMUpdates();}else if (!domCommitScheduled){domCommitScheduled=true;requestAnimationFrame(applyPendingDOMUpdates);}}
+function commitDeferredUpdates(){isDeferringUpdates=false;const hasPendingUpdates=pendingAttrUpdates.size>0;if (hasPendingUpdates){if (hadInstantiations){applyPendingDOMUpdates();}else if (!domCommitScheduled){domCommitScheduled=true;requestAnimationFrame(commitFrame);}}
 hadInstantiations=false;}
 function hasPendingDOMUpdates(){return pendingAttrUpdates.size>0;}
 function flushDOMUpdates(){if (pendingAttrUpdates.size>0){applyPendingDOMUpdates();}}
@@ -348,7 +353,7 @@ const reuse=new Array(newChildren.length).fill(null);for (let i=0;i<newChildren.
 const oldIndexByKey=new Map();for (let i=0;i<oldKeys.length;i++){if (!oldIndexByKey.has(oldKeys[i])){oldIndexByKey.set(oldKeys[i],i);}}
 const reusedPositions=[];for (let i=0;i<newChildren.length;i++){if (reuse[i]){reusedPositions.push({i,v:oldIndexByKey.get(newChildren[i].key)});}}
 const stableIndices=longestIncreasingIndices(reusedPositions);let insertPoint=placeholder;let afterMoves;try{for (let i=0;i<newChildren.length;i++){const newChild=newChildren[i];const key=newChild?.key;const existingItem=reuse[i];if (existingItem){if (existingItem.valuesRef){const newValues=newChild._itemValues||[];existingItem.valuesRef.current=newValues;}
-const itemNodes=existingItem.nodes;if (!stableIndices.has(i)&&itemNodes[0]&&itemNodes[0].previousSibling!==insertPoint){if (afterMoves===undefined){afterMoves=onReorder?onReorder(reuse.flatMap(r=>(r?r.nodes:[]))):null;}
+const itemNodes=existingItem.nodes;if (!stableIndices.has(i)&&itemNodes[0]&&itemNodes[0].previousSibling!==insertPoint){if (afterMoves===undefined){afterMoves=(onReorder&&onReorder(reuse.flatMap(r=>(r?r.nodes:[]))))||null;}
 for (const node of itemNodes){moveNodeAfter(insertPoint,node);insertPoint=node;}}else if (itemNodes.length>0){insertPoint=itemNodes[itemNodes.length-1];}
 existingItem.compiled=newChild;newItemMap.set(key,existingItem);allNodes.push(...itemNodes);allEffects.push(...existingItem.effects);}else{const{fragment,record}=createItem(newChild,component,slotInSvg);insertPoint.after(fragment);const nodes=record.nodes;if (nodes.length>0){insertPoint=nodes[nodes.length-1];}
 newItemMap.set(key,record);allNodes.push(...nodes);allEffects.push(...record.effects);}}}finally{if (typeof afterMoves==='function') afterMoves();}
@@ -433,7 +438,7 @@ cleanupContain();placeholder.remove();currentNodes=[];currentEffects=[];currentI
 function instantiateElement(node,values,component,parent,effects,inheritedSvg=false){const tag=node.tag;const inSvg=tag==='svg'||inheritedSvg||(parent&&parent.namespaceURI===SVG_NS);const el=inSvg?document.createElementNS(SVG_NS,SVG_TAG_CASE.get(tag)||tag):document.createElement(tag);const isCustomElement=!inSvg&&componentDefinitions.has(tag);const isCustomTag=!inSvg&&(node.isCustomTag??tag.includes('-'));if (node.staticProps){for (const[name,value]of Object.entries(node.staticProps)){if (isCustomTag){applyAttributeDirect(el,name,literalAttrValue(name,value,true),true);}else{writeLiteralAttr(el,name,value,inSvg);}}}
 for (const{name,def}of node.dynamicProps||[]){if (def.refName!==undefined){if (component&&component.refs){component.refs[def.refName]=el;effects.push({dispose(){if (component.refs[def.refName]===el){delete component.refs[def.refName];}}});}
 continue;}
-let isFirstRun=true;const textValue=!isCustomTag&&name==='value'&&def.xModel===undefined&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA');const selectValue=!isCustomTag&&name==='value'&&el.tagName==='SELECT';const effect=createEffect(()=>{const value=resolveDynamicProp(name,def,values,component);if ((textValue&&isRule1Field(el)&&!textBindingChanged(el,value))||(selectValue&&!selectBindingChanged(el,value))){isFirstRun=false;return;}
+let isFirstRun=true;const textValue=!isCustomTag&&name==='value'&&def.xModel===undefined&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA');const effect=createEffect(()=>{const value=resolveDynamicProp(name,def,values,component);if (textValue&&isRule1Field(el)&&!textBindingChanged(el,value)){isFirstRun=false;return;}
 if (isFirstRun){isFirstRun=false;applyAttributeDirect(el,name,value,isCustomTag);}else{applyAttribute(el,name,value,isCustomTag);}},{label:`prop:${name}@${node.tag||'el'}`});effects.push(effect);}
 for (const{name,def}of node.events||[]){const handler=resolveEventHandler(name,def,values,component);if (handler){if (name==='clickoutside'||name==='click-outside'){setupClickOutside(el,handler,effects);}else{const modifiers=def.modifiers||(def.modifier?[def.modifier]:[]);let listenerOptions;if (modifiers.includes('passive')){if (modifiers.includes('prevent')){console.warn(`[Events] on-${name}: -passive conflicts with -prevent; ignoring -passive`);}else{listenerOptions={passive:true};}}
 el.addEventListener(name,handler,listenerOptions);effects.push({dispose(){el.removeEventListener(name,handler,listenerOptions);}});}}}
@@ -512,8 +517,8 @@ component._fineGrainedCleanup=()=>{if (currentCleanup) currentCleanup();};}
 const sameRaw=(a,b)=>a===b||(a!==a&&b!==b);const isDeliverableProp=(options,propName)=>Boolean(options.props)&&Object.prototype.hasOwnProperty.call(options.props,propName)&&!RESERVED_PROP_NAMES.has(propName)&&propName!=='style'&&propName!=='children'&&propName!=='slots';const RESERVED_PROP_NAMES=new Set(['constructor','__proto__','prototype','toString','valueOf','hasOwnProperty','isPrototypeOf']);const toKebabCase=(str)=>str.replace(/[A-Z]/g,c=>'-'+c.toLowerCase());function createPropSpec(options,tag='component'){const propAttrNames=new Map();const attrToProp=new Map();if (options.props){for (const propName of Object.keys(options.props)){const kebab=toKebabCase(propName);propAttrNames.set(propName,kebab);attrToProp.set(kebab,propName);const lower=propName.toLowerCase();if (!attrToProp.has(lower)){attrToProp.set(lower,propName);}}}
 const resolveIncoming=(propName,value)=>value===undefined?options.props[propName]:value;const writeProp=(el,propName,value)=>{el.props[propName]=value;};const mirrorAttribute=(el,propName,value)=>{const attrName=propAttrNames.get(propName)||propName;el._suppressAttributeChange=true;const host=hostAppliedRule(el,attrName);if (host){host(el,attrName,value);}else if (typeof value==='string'){el.setAttribute(attrName,value);}else if (el.hasAttribute(attrName)){el.removeAttribute(attrName);}
 if (attrName!==propName.toLowerCase()&&el.hasAttribute(propName)){el.removeAttribute(propName);}
-el._suppressAttributeChange=false;};const commitProp=(el,propName,value,fromAttribute=false)=>{const oldValue=el.props[propName];if (sameRaw(value,oldValue)) return null;el.props[propName]=value;if (!fromAttribute) mirrorAttribute(el,propName,value);return[propName,value,oldValue];};const notifyProps=(el,changes)=>{if (changes.length===0) return;if (el._propsVersion){if (el._isMounted){el._propsVersion.v++;if (el._hasRenderError) scheduleRender(el);}else{withoutTracking(()=>{el._propsVersion.v++;});}}
-if (el._onProps) for (const fn of el._onProps) fn();if (!el._isMounted) return;if (typeof el.propsChanged==='function'){for (const[propName,value,oldValue]of changes){el.propsChanged(propName,value,oldValue);}}};const isDeclared=(propName)=>isDeliverableProp(options,propName);return{propAttrNames,attrToProp,resolveIncoming,mirrorAttribute,writeProp,commitProp,notifyProps,isDeclared,observedAttributes:[...attrToProp.keys()]};}
+el._suppressAttributeChange=false;};const commitProp=(el,propName,value,fromAttribute=false)=>{const oldValue=el.props[propName];if (sameRaw(value,oldValue)) return null;el.props[propName]=value;if (!fromAttribute) mirrorAttribute(el,propName,value);return[propName,value,oldValue];};const notifyProps=(el,changes)=>{if (changes.length===0) return;settleProps(el);if (!el._isMounted) return;if (typeof el.propsChanged==='function'){for (const[propName,value,oldValue]of changes){el.propsChanged(propName,value,oldValue);}}};const settleProps=(el)=>{if (el._propsVersion){if (el._isMounted){el._propsVersion.v++;if (el._hasRenderError) scheduleRender(el);}else{withoutTracking(()=>{el._propsVersion.v++;});}}
+if (el._onProps) for (const fn of el._onProps) fn();};const isDeclared=(propName)=>isDeliverableProp(options,propName);return{propAttrNames,attrToProp,resolveIncoming,mirrorAttribute,writeProp,commitProp,notifyProps,settleProps,isDeclared,observedAttributes:[...attrToProp.keys()]};}
 function parseAttributes(el,options,spec){const pending=takePendingProps(el);if (options.props){for (const propName of Object.keys(options.props)){if (propName==='style'){continue;}
 if (pending&&pending.has(propName)){spec.commitProp(el,propName,pending.get(propName));continue;}
 if (Object.prototype.hasOwnProperty.call(el.props,propName)){continue;}
@@ -524,9 +529,9 @@ const jsonAttrsToRemove=[];for (const attr of el.attributes){if (attr.name.start
 if (spec.isDeclared(propName)){const change=spec.commitProp(el,propName,parsed,true);if (change) spec.notifyProps(el,[change]);}else{spec.writeProp(el,propName,parsed);}};if (scriptEl&&scriptEl.type==='application/json'){hydrate(scriptEl.textContent,e=>warn(`invalid JSON in #${scriptId} (${e.message})`,`fix the JSON in <script id="${scriptId}">`));}else if (!scriptEl){hydrate(scriptId,e=>warn(`no element #${scriptId}, and not inline JSON (${e.message})`,`add <script type="application/json" id="${scriptId}">, or give inline JSON`));}else{warn(`#${scriptId} has type "${scriptEl.type||'(none)'}"`,'add type="application/json" to the script tag');}
 jsonAttrsToRemove.push(attr.name);}}
 for (const attrName of jsonAttrsToRemove){el.removeAttribute(attrName);}}
-const componentDefinitions=new Map();function flushAll(){for (let pass=0;pass<MAX_FLUSH_PASSES;pass++){flushEffects();flushDOMUpdates();if (isFlushingEffects()||(!hasPendingEffects()&&!hasPendingDOMUpdates())) return;}
-console.error('[VDX] flushSync: still not quiet after '+MAX_FLUSH_PASSES+' passes');}
-const MAX_FLUSH_PASSES=50;const flushRenders=flushAll;function flushSync(fn){const result=fn();flushAll();return result;}
+const componentDefinitions=new Map();function flushAll(source='flushSync'){for (let pass=0;pass<MAX_FLUSH_PASSES;pass++){flushEffects();flushDOMUpdates();if (isFlushingEffects()||(!hasPendingEffects()&&!hasPendingDOMUpdates())) return;}
+console.error('[VDX] '+source+': still not quiet after '+MAX_FLUSH_PASSES+' passes');}
+const MAX_FLUSH_PASSES=50;registerFrameFlush(()=>flushAll('frame commit'));const flushRenders=flushAll;function flushSync(fn){const result=fn();flushAll();return result;}
 let debugPropSetHook=null;const processedStylesCache=new Map();function stripCSSComments(css){let result='';let i=0;const len=css.length;while (i<len){if (css[i]==='/'&&i+1<len&&css[i+1]==='*'){i+=2;while (i<len-1&&!(css[i]==='*'&&css[i+1]==='/')){i++;}
 i+=2;result+=' ';}else{result+=css[i];i++;}}
 return result;}
@@ -565,11 +570,11 @@ names.push(cname);}
 return names;}
 function captureLightDom(el){if (el.childNodes.length===0) return;const defaultChildren=[];const namedSlots={};for (const child of Array.from(el.childNodes)){if (child.nodeType===Node.ELEMENT_NODE){const slotName=child.getAttribute('slot');if (slotName){child.removeAttribute('slot');if (!namedSlots[slotName]) namedSlots[slotName]=[];namedSlots[slotName].push(child);}else{defaultChildren.push(child);}}else if (child.nodeType===Node.COMMENT_NODE||(child.nodeType===Node.TEXT_NODE&&child.textContent.trim())){defaultChildren.push(child);}}
 el.replaceChildren();if (defaultChildren.length>0||Object.keys(namedSlots).length>0){el.props.children=defaultChildren;el.props.slots=namedSlots;}}
-function installStateFields(el,state){let host;for (const key of Object.keys(state)){const v=state[key];if (v!==null&&typeof v==='object'&&v[STATE_FIELD]){host??={track:()=>void el._propsVersion.v,onProps:(fn)=>{(el._onProps??=[]).push(fn);}};v[STATE_FIELD](state,key,host);}}
+function installStateFields(el,state){let host;for (const key of Object.keys(state)){const v=state[key];if (v!==null&&typeof v==='object'&&v[STATE_FIELD]){host??={track:()=>void el._propsVersion.v,onProps:(fn)=>{(el._onProps??=[]).push(fn);},onConnect:(fn)=>{(el._onConnect??=[]).push(fn);},mounted:()=>!!el._isMounted};v[STATE_FIELD](state,key,host);if (!state[STATE_FIELD_KEYS]) Object.defineProperty(state,STATE_FIELD_KEYS,{value:new Set()});state[STATE_FIELD_KEYS].add(key);}}
 return state;}
 function runClassConstructor(el,options,name){const ownBefore=new Set(Object.getOwnPropertyNames(el));constructInstance(el,options._class);for (const key of Object.getOwnPropertyNames(el)){if (ownBefore.has(key)) continue;const isDeclaredProp=options.props&&Object.prototype.hasOwnProperty.call(options.props,key);if (isDeclaredProp||key==='children'||key==='slots'||key==='style'){delete el[key];console.warn(`[${name}] Class field "${key}" conflicts with a `+`${isDeclaredProp?'declared prop':'reserved property'} and was removed - `+'set prop defaults in static props instead');}}
 if (!isReactive(el.state)){el.state=reactive(installStateFields(el,el.state||{}));}}
-function createComputeds(component,options,computedNames){const table=component._computeds={};for (const cname of computedNames){let materializing=false;const stub={materialize(){if (materializing) return undefined;materializing=true;let c;try{c=withoutTracking(()=>materializeComputed(component,options.computed[cname]));}finally{materializing=false;}
+function createComputeds(component,options,computedNames){const table=component._computeds={};component._gettersRun=true;for (const cname of computedNames){let materializing=false;const stub={materialize(){if (materializing) return undefined;materializing=true;let c;try{c=withoutTracking(()=>materializeComputed(component,options.computed[cname]));}finally{materializing=false;}
 if (component._computeds!==table){c.dispose();return undefined;}
 table[cname]=c;return c;},get(){const c=stub.materialize();return c?c.get():undefined;},dispose(){}};table[cname]=stub;}}
 function materializeComputed(component,getter){let probe=component.__propsProbe;if (!probe){const realProps=component.props;probe=component.__propsProbe={flags:[],realProps};Object.defineProperty(component,'props',{get(){for (const f of probe.flags) f.touched=true;return realProps;},configurable:true,enumerable:true});}
@@ -594,14 +599,14 @@ if (el._ready){const r=await Promise.race([el._ready,unmounted]);if (r===UNMOUNT
 return el;}}
 createTask(fn){const task=createTask(fn);this._boundTasks.push(task);return task;}
 connectedCallback(){if (!this.isConnected) return;if (this._isDestroyed){this._isDestroyed=false;}
-const gen=++this._connectGen;const isReconnect=this._childrenCaptured;this._parseAttributes();this._isMounted=true;if (!this._resolveReady){this._ready=new Promise(resolve=>{this._resolveReady=resolve;});}
+const gen=++this._connectGen;const isReconnect=this._childrenCaptured;this._parseAttributes();this._isMounted=true;if (this._onConnect) for (const fn of this._onConnect) fn(true);if (!this._resolveReady){this._ready=new Promise(resolve=>{this._resolveReady=resolve;});}
 if (!isReconnect){captureLightDom(this);this._childrenCaptured=true;}else if (options.template){this.textContent='';}
 if (options._class&&!this._classConstructed){this._classConstructed=true;runClassConstructor(this,options,name);}
 if (computedNames.length>0&&!this._computeds){createComputeds(this,options,computedNames);}
 if (options.template) mountTemplate(this,options,name,gen);holdNextRender();queueMicrotask(()=>{try{if (this._isMounted&&!this._isDestroyed&&gen===this._connectGen){this._mountedHookRan=true;if (options.mounted){options.mounted.call(this);}
 if (this._resolveReady){this._resolveReady(this);this._resolveReady=null;}}}finally{releaseNextRender();}});}
 connectedMoveCallback(){}
-disconnectedCallback(){this._isDestroyed=true;this._isMounted=false;if (this._unmountResolvers&&this._unmountResolvers.length>0){const resolvers=this._unmountResolvers;this._unmountResolvers=[];for (const resolve of resolvers) resolve();}
+disconnectedCallback(){this._isDestroyed=true;this._isMounted=false;if (this._onConnect) for (const fn of this._onConnect) fn(false);if (this._unmountResolvers&&this._unmountResolvers.length>0){const resolvers=this._unmountResolvers;this._unmountResolvers=[];for (const resolve of resolvers) resolve();}
 if (this._resolveReady){this._resolveReady(this);this._resolveReady=null;}
 if (this._boundTasks){for (const task of this._boundTasks) task.cancel();}
 if (this._cleanups&&this._cleanups.length>0){this._cleanups.forEach(fn=>fn());this._cleanups=[];}
@@ -615,12 +620,14 @@ if (this._connectGen===0){return;}
 const propName=attrToProp.get(name);if (propName){const change=spec.commitProp(this,propName,newValue,true);if (change) spec.notifyProps(this,[change]);}}
 static get observedAttributes(){return spec.observedAttributes;}
 _parseAttributes(){parseAttributes(this,options,spec);}
+_beginPropBatch(){if (this._propBatch) return false;this._propBatch=[];return true;}
+_endPropBatch(){const changes=this._propBatch;const settle=this._propBatchSettle;this._propBatch=null;this._propBatchSettle=false;if (changes.length) spec.notifyProps(this,changes);else if (settle) spec.settleProps(this);}
 _injectStyles(){injectStyles(this,options);}
 render(){}
 $method(name){return options.methods?.[name]?.bind(this);}}
 const createPropSetter=(propName)=>({get(){return this.props?this.props[propName]:undefined;},set(value){value=spec.resolveIncoming(propName,value);if (debugPropSetHook){debugPropSetHook(this.tagName||name,propName,value,this._isMounted);}
-const change=spec.commitProp(this,propName,value);if (change) spec.notifyProps(this,[change]);},enumerable:true,configurable:true});const contentAccessor=(accessor,key)=>({get(){return this.props?this.props[key]:undefined;},set(value){if (debugPropSetHook){debugPropSetHook(this.tagName||name,accessor,value,this._isMounted);}
-this.props[key]=value;if (this._isMounted&&this._propsVersion){this._propsVersion.v++;}},enumerable:true,configurable:true});for (const[accessor,key]of[['children','children'],['slots','slots'],['_vdxChildren','children'],['_vdxSlots','slots']]){Object.defineProperty(Component.prototype,accessor,contentAccessor(accessor,key));}
+const change=spec.commitProp(this,propName,value);if (change){if (this._propBatch) this._propBatch.push(change);else spec.notifyProps(this,[change]);}},enumerable:true,configurable:true});const contentAccessor=(accessor,key)=>({get(){return this.props?this.props[key]:undefined;},set(value){if (debugPropSetHook){debugPropSetHook(this.tagName||name,accessor,value,this._isMounted);}
+this.props[key]=value;if (this._propBatch) this._propBatchSettle=true;else spec.settleProps(this);},enumerable:true,configurable:true});for (const[accessor,key]of[['children','children'],['slots','slots'],['_vdxChildren','children'],['_vdxSlots','slots']]){Object.defineProperty(Component.prototype,accessor,contentAccessor(accessor,key));}
 Object.defineProperty(Component.prototype,'setProps',{value:function setProps(newProps){if (!newProps||typeof newProps!=='object') return;const changes=[];for (const[propName,rawValue]of Object.entries(newProps)){if (!spec.isDeclared(propName)){this[propName]=rawValue;continue;}
 const value=spec.resolveIncoming(propName,rawValue);if (debugPropSetHook){debugPropSetHook(this.tagName||name,propName,value,this._isMounted);}
 const change=spec.commitProp(this,propName,value);if (change) changes.push(change);}
@@ -628,7 +635,7 @@ spec.notifyProps(this,changes);},writable:true,configurable:true});if (options.p
 continue;}
 if (propName==='style'){console.warn(`[VDX] <${name}>: a "style" prop is never delivered - style="" lands on the host element. Use another name (cl-dialog: dialog-style).`);continue;}
 Object.defineProperty(Component.prototype,propName,createPropSetter(propName));}}
-for (const cname of computedNames){Object.defineProperty(Component.prototype,cname,{get(){const c=this._computeds&&this._computeds[cname];if (c) return c.get();return this._connectGen>0?options.computed[cname].call(this):undefined;},enumerable:true,configurable:true});}
+for (const cname of computedNames){Object.defineProperty(Component.prototype,cname,{get(){const c=this._computeds&&this._computeds[cname];if (c) return c.get();return this._gettersRun?options.computed[cname].call(this):undefined;},enumerable:true,configurable:true});}
 const existing=customElements.get(name);if (existing){const registered=componentDefinitions.get(name)||existing;if (registered._vdxSource!==source){console.warn(`[defineComponent] <${name}> is already defined; kept the first - use another tag name`);}
 return registered;}
 Component._vdxSource=source;customElements.define(name,Component);componentDefinitions.set(name,Component);return Component;}
