@@ -1490,6 +1490,16 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                         }
                     }
                 }
+                // Any context: an x-model path with ${} in it is wrong whatever the state is
+                if (on('t2-xmodel')) {
+                    for (const def of [...Object.values(node.attrs || {}), ...Object.values(node.events || {})]) {
+                        if (def && typeof def.xModel === 'string' && def.xModel.includes('\x00')) {
+                            report(locate('x-model-slot', 'x-model\\s*=\\s*["\'][^"\']*\\$\\{'), 't2-xmodel', 'error',
+                                'x-model takes a literal state path, not ${...} - it throws at runtime. Bind a row with value="${...}" and on-input/on-change');
+                            break;
+                        }
+                    }
+                }
                 if (on('t2-xmodel') && checkContext) {
                     const paths = new Set();
                     for (const def of Object.values(node.attrs || {})) {

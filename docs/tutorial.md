@@ -527,10 +527,13 @@ ${each(this.state.items, (item, index) => html`
 ```javascript
 ${each(this.state.items, item => html`
     <li>
-        <input type="text" x-model="items[${item.id}].name">
+        <input type="text" value="${item.name}" on-input="${e => { item.name = e.target.value; }}">
     </li>
 `, item => item.id)}  // Key function
 ```
+
+`x-model` takes a literal state path (`x-model="name"`), so it cannot name a row: a row binds with
+`value=` and a handler, as here. An `x-model` with `${...}` in it throws.
 
 A keyed reorder moves rows rather than re-creating them. A scrolled element inside a moved row
 keeps its scroll in Chromium and loses it in Firefox and in browsers without `moveBefore` (Safari today); to keep it everywhere, pass
@@ -2129,6 +2132,7 @@ node tools/optimize.js -i ./src --lint-only
 | `<button onclick="fn()">` | **It works** — and that is the problem. Static markup is built by the compile-time static-DOM path, which has no `on[a-z]` guard, so the handler runs outside the framework and outside your CSP with nothing logged. | `<button on-click="fn">` | `t10-inline-events` |
 | `<button onclick="${this.fn}">` | Refused at render by the `on[a-z]` security guard: console warning, handler never binds, button does nothing. | `<button on-click="fn">` | `t10-inline-events` |
 | `<button ?disabled="${x}">`, `@click`, `.value`, `:href` | **Throws.** VDX has no Lit/Vue binding sugar; the sigil stays in the attribute name. | `disabled="${x}"`, `on-click="fn"`, `value="${v}"`, `href="${u}"` | `t7-binding` |
+| `<input x-model="items.${i}.name">` | **Throws.** `x-model` takes a literal state path; before 1.3 the `${}` made it bind only the path's last static piece, silently. | `value="${item.name}" on-input="${e => { item.name = e.target.value; }}"` | `t2-xmodel` |
 | `rows="${JSON.stringify(items)}"` | The child receives a string it has to parse back, and reference-based change detection stops working. | `rows="${items}"` | `t11-attr-stringify` |
 | `this.method.bind(this)` | Redundant — methods are already bound onto the element — and the copy is a *different* function, so `removeEventListener(…, this.method)` misses it. | `this.method` | `t12-manual-bind` |
 | `disabled="false"` (any HTML boolean attribute) | Does not mean false, and fails in two opposite ways. Literal text is HTML source, so on a native element the attribute is *present* and the flag is ON. On a component the name is an ordinary prop, so it arrives as the string `"false"` — truthy in any plain check. Nothing re-coerces it. | `disabled="${false}"`, or omit the attribute | `t13-bool-false` |

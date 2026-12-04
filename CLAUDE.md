@@ -144,6 +144,8 @@ table with fixes in [docs/tutorial.md](docs/tutorial.md#banned-patterns);
   form are refused at render with a console warning (one rule, `isRefusedAttr`, in both sinks);
   the lint is what tells you at the source line
 - Lit/Vue sigils `?attr @evt .prop :attr` -> plain attributes / `on-*` (`t7-binding`)
+- `x-model="items.${i}.name"` (a `${}` in the path) -> throws; bind a row with `value="${...}"` + an
+  `on-input`/`on-change` handler (`t2-xmodel`)
 - `JSON.stringify()` into a prop -> pass the object (`t11-attr-stringify`)
 - `this.method.bind(this)` -> `this.method`, already bound (`t12-manual-bind`)
 - `disabled="false"` on a boolean attribute or a flag prop -> `disabled="${false}"` or omit

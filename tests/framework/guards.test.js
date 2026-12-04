@@ -84,6 +84,24 @@ describe('Guard 1: parser rejects lit/Vue attribute sigils', function(it) {
     });
 });
 
+describe('Guard 1b: x-model takes a literal state path', function(it) {
+    // An interpolated x-model used to bind nothing, silently (a keyed-list example taught it;
+    // typing wrote state["]"]). Owner, 2026-12-04: "Should probably make that throw".
+    it('throws on x-model="${path}"', () => {
+        throwsWith(() => html`<input x-model="${'name'}">`, 'x-model takes a literal state path', 'a whole-slot x-model should be rejected');
+    });
+    it('throws on a path with ${} inside it', () => {
+        throwsWith(() => html`<input x-model="items.${0}.name">`, 'x-model takes a literal state path', 'a partly interpolated x-model should be rejected');
+    });
+    it('throws on a component too', () => {
+        throwsWith(() => html`<cl-input-text x-model="${'q'}"></cl-input-text>`, 'x-model takes a literal state path', 'x-model on a custom element should be rejected');
+    });
+    it('does NOT throw on literal paths', () => {
+        const ok = html`<input x-model="name"><input x-model="form.email"><cl-input-text x-model="q"></cl-input-text>`;
+        assert.ok(ok && ok._compiled, 'literal x-model paths compile');
+    });
+});
+
 describe('Guard 2: defineComponent rejects reserved/colliding member names', function(it) {
     it('throws when a method is named after a structural DOM method (remove)', () => {
         throwsWith(

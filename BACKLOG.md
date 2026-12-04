@@ -127,6 +127,52 @@ mechanics for cutting the tag:
   one lost error report, with no wrong DOM - by reading, not measured. The rule: the drain's
   first error reaches the caller, and a later one goes to a timer.
 
+## 1.4: deferred from the r9 field model (2026-12-04)
+
+**Source.** The owner's words are verbatim in
+`docs/tasklists/2026-12-03-v1x-review-r9/owner-2026-12-04-model.md`, turns 7 and 8.
+
+**Owner, turn 8:** "Let's log the svelte v5 features to the v1.4 backlog and consider enhancements
+then, and keep the distinction we have now of x-model and value+on-change are different. I'd take the
+same style syntax svelte v5 uses wholesale most likely."
+
+**What 1.3 keeps:** x-model is controlled, and `value=` + `on-change` is uncontrolled.
+
+The features below are from recall of Svelte 5; check them against its docs before designing:
+- [ ] **`bind:name`, binding any prop by name.** Examples: `bind:checked`, `bind:selection`,
+      `bind:visible`. x-model becomes a legacy alias for `bind:value` that is never deprecated
+      (owner, turn 3). This also fixes x-model on cl-datatable and cl-tree, whose `change` is a
+      selection, not their `value`.
+- [ ] **Function bindings:** `bind:value={() => get(), (v) => set(v)}`. This is the controlled
+      spelling for the bindings a literal state path cannot express. The owner names two:
+      - a form with a variable number of fields (a row in `each()`);
+      - drilling a value through several components without event passing.
+- [ ] **`$bindable`-style pass-through.** A wrapper component re-exposes a bindable prop, so `bind:`
+      chains through layers. In 1.3 a wrapper x-models its inner field onto its own state.
+- [ ] **What `bind:` means beyond "syntactic sugar for value syncing".** Owner, turn 7: "In a way I
+      think bind: in thr future might want to get away from that, but am not certain yet of the
+      specifics".
+
+## 1.4: deferred value updates (r9, 2026-12-04)
+
+**Why it is needed.** 1.3 moves prop commits from the animation frame to a microtask. The rAF clock
+used to collapse keystrokes within a frame into one render for free; a heavy reader of a typed value
+(a large list filtered as you type) now renders per keystroke, as in Vue and Svelte.
+
+**Owner, turn 11** (verbatim in `docs/tasklists/2026-12-03-v1x-review-r9/owner-2026-12-04-model.md`):
+"add a throttled feature for v1.4 since that deserves a brief discussion of how it combined with
+other options".
+
+- [ ] **The deferral sits with the reader**, as React's `useDeferredValue` does: the heavy subtree
+      reads a lagging copy, while the field stays live.
+- [ ] **Shape (a):** an option on `linked()`, beside `live`, `deps` and `keep`. For example
+      `linked(() => this.state.q, { throttle: 'frame' })`. To settle: leading or trailing edge, and
+      how it combines with `live` and `keep`.
+- [ ] **Shape (b):** a dedicated `throttled()` usable in any value passed into another component
+      across a render boundary.
+- [ ] **Until then, the recipe:** throttle by hand with a timeout and `propsChanged`. Document it
+      with the 1.3 microtask change.
+
 ## Post-v1: known small issues (LOW, from the 2026-07-12 review)
 
 - Parser edges: unquoted attr values containing `/` truncate (`href=/docs`);

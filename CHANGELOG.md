@@ -305,7 +305,13 @@ Ordered by how likely your app is to hit it.
    their state across a move instead of re-reading props; `pruneTemplateCache()` does nothing (the
    cache is a `WeakMap`); a `<select>` takes its bound value when matching options are inserted.
 
-12. If you vendor `dist/` or the tools, **re-vendor both**: fixes land in the compiler, the renderer,
+12. **An `x-model` with `${...}` in its path throws.** `x-model="items.${id}.name"` used to bind
+   only the last static piece of the path (`.name`), silently. Typing then wrote somewhere
+   unexpected, and the tutorial's keyed-list example did exactly this. Bind a row with
+   `value="${...}"` and an `on-input`/`on-change` handler. The template lint reports it as
+   `t2-xmodel`, in any context.
+
+13. If you vendor `dist/` or the tools, **re-vendor both**: fixes land in the compiler, the renderer,
    both minifiers and `optimize.js`. **The `cl-*` components now import `lib/utils.js`** (for
    `linked()`): a vendored componentlib needs `utils.js` beside `framework.js`. Importing it runs
    its module code once, which reads and writes one localStorage key for the theme store
