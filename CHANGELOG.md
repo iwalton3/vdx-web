@@ -95,12 +95,17 @@ Ordered by how likely your app is to hit it.
    next render reads the new value. Reads do see it: a getter read while detached returns the
    current value (1.2 returned `undefined`), and an effect or `linked()` field reading a prop sees
    the change. A component that reacts to a prop only in `propsChanged` still misses a detached change
-   - `cl-dialog` and `cl-sidebar` lock page scroll from there, which a detached one must not. What differs from 1.2 is the `cl-*` props read once - `cl-splitter` `panelsizes`,
-   `cl-calendar` and `cl-colorpicker` `inline`, `cl-code-runner` `persistKey`: 1.2 re-read them in `mounted()` at every reconnect; 1.3 keeps them as first
-   rendered. Re-key the component to start over. As on 1.2, a change made while detached to
+   - `cl-dialog` and `cl-sidebar` lock page scroll from there, which a detached one must not. What differs from 1.2 is the `cl-*` props read once, which 1.3 keeps as first rendered:
+   `cl-splitter` `panelsizes` (1.2 re-read it in `mounted()` at every reconnect), `cl-calendar` and
+   `cl-colorpicker` `inline` (1.2 read it at every render, so switching it while connected changed
+   the layout - half-working: a colorpicker switched to inline lost its trigger and showed no
+   panel) and `cl-code-runner` `persistKey` (1.2 read it at every save and load, so a change moved
+   where edits were saved). Re-key the component to start over. As on 1.2, a change made while detached to
    `cl-calendar` `date-format` / `selection-mode`, `cl-input-mask` `mask` and `cl-virtual-list`
    `selected-index` is applied at reconnect. `cl-accordion` `multiple` is read at each click, as in 1.2:
-   a change takes effect at the next click, starting from the tabs open then.
+   a change takes effect at the next click, starting from the tabs open then; so after `multiple`
+   turns off, a page `activeindex` applies from the next click. `reset()` returns the open tabs
+   and the mode to what a new element with the same props shows - in multiple mode, no tab open.
 
 6. **Values the user changes in 24 `cl-*` components are now `linked()` fields**
    ([componentlib.md](docs/componentlib.md#values-the-user-and-the-page-share)), read as
@@ -115,13 +120,26 @@ Ordered by how likely your app is to hit it.
    counted from the declarations). What that changes from 1.2:
    - **A different value from the page replaces the user's**, also after mount. 1.2 read
      `cl-fieldset` `collapsed`, `cl-tabview`/`cl-accordion` `activeindex`, `cl-autocomplete` `value`,
-     `cl-datatable` `sortfield`/`sortorder` and `cl-tree` `selection` only at connect.
+     `cl-datatable` `sortfield`/`sortorder`, `cl-tree` `selection` and `cl-code-runner` `activeFile`
+     only at connect. New `files` from the page keep the tab the user opened when the new set has
+     it (1.2 opened the page's `activeFile`, else the first file).
    - **`cl-textarea` shows the page's value after the user typed** (1.2 bound it as the textarea's
      text, which the field stops showing once edited, so `t = ''` did not clear it).
    - **An equal value does not** - including an equal copy of an array or object passed on every
      render (1.2 re-seeded `cl-chips` from it).
    - **A move keeps the user's value** for `cl-toggle`, `cl-virtual-list`, `cl-otp`,
      `cl-code-editor` and `cl-code-runner` (1.2 re-read the prop in `mounted()`).
+   - **1.2's own state keys for these values are gone** - undocumented, but readable as
+     `el.state.*`: `internalValue` (`cl-input-text`, `cl-input-password`, `cl-input-search`,
+     `cl-slider`, `cl-rating`, `cl-colorpicker`, `cl-segmented`, `cl-chips`, `cl-inplace`),
+     `internalChecked` (`cl-toggle`), `internalSelectedKey` (`cl-virtual-list`), `activeTab`
+     (`cl-tabview`), `activeTabs` (`cl-accordion`), `currentStep` (`cl-stepper`), `isCollapsed`
+     (`cl-fieldset`),
+     `sortBy`/`sortDirection` (`cl-datatable`), `selectedDate`/`rangeStart`/`rangeEnd`
+     (`cl-calendar`). Read the linked field instead, `el.state.<prop>` (`cl-calendar`:
+     `el.state.value`, and `el.valueRange` for the range as times); `cl-tree`'s `selectedKeys` and
+     `cl-input-password`'s `strength`/`strengthLabel` are now derived (`el.selectedKeys`,
+     `el.strengthInfo`, which is `{ strength, label }`).
    - **A literal starting value works**: given `activeindex="1"`, `active-index="1"` or
      `value="3"`, the component reads them as numbers where the value is numeric
      (`el.state.activeindex`; the prop itself keeps the string). 1.2 used the string, so
@@ -131,14 +149,28 @@ Ordered by how likely your app is to hit it.
    - **`cl-input-text` no longer ignores a page write while it is focused** (an Enter or Escape
      handler that clears the field now clears it). Write the value back synchronously in the event
      handler; a debounced write-back can arrive after the user typed on.
-   - **`cl-input-text`, `cl-input-password` and `cl-input-number` emit one fewer `change`**: the
-     browser's own `change` on blur or Enter is no longer re-emitted with a value typing already
-     emitted (`cl-input-number` still emits when its commit clamps the value). The repeat raced an
-     Enter handler that cleared the field: it arrived before the cleared value reached the
-     component and x-model wrote the typed text back (1.2 too).
+   - **A `change` listener that writes the field's inner input is shown at once.**
+     `cl-input-text`, `cl-input-password`, `cl-textarea`, `cl-input-search`, `cl-code-editor`,
+     `cl-otp` and `cl-input-mask` take what the field holds after their `change` when it is neither
+     what was typed nor their value (a digits-only filter that writes `1` over `1a`); 1.2 showed the
+     typed text until blur (`cl-input-mask` kept it). A listener that *reformats* the field (writes
+     `1,234` for `1234`) sets the component's value to that text, with no second `change`; the
+     page's own value replaces it when it arrives. A filter in an `input` listener that never
+     writes the field is not covered: when a frame falls between the keys, the page's value
+     equals the one already delivered, so the field keeps the typed text until the value changes,
+     as on 1.2.
+   - **`reset()` writes the field, at the next render**, also when the value it goes back to is
+     the one the field was last written with (a `change` listener that rejects a key with
+     `reset('value')`); until that render the field may still show the old text.
+   - **`cl-input-text`, `cl-input-password`, `cl-input-number` and `cl-textarea` emit one fewer
+     `change`**: the browser's own `change` on blur or Enter is no longer re-emitted with a value
+     typing already emitted (`cl-input-number` still emits when its commit clamps the value). The
+     repeat raced a key handler that cleared the field - Enter on the inputs, Tab-away on
+     `cl-textarea`: it arrived before the cleared value reached the component and x-model wrote
+     the typed text back (1.2 too).
    - **Known: `cl-input-mask` under `x-model` reports its value on blur**, so an Enter handler
-     that "clears" it sets state to the `''` it already holds and the typed text stays.
-     Unchanged from 1.2.
+     that "clears" it sets state to the `''` it already holds and the typed text stays, and a
+     clear in a Tab keydown is followed by the blur's report of the typed text. Unchanged from 1.2.
    - **`cl-inplace`**: a page change while the editor is open is the value when it closes.
    - **`cl-autocomplete`** shows the picked suggestion's label while the value is that pick, else
      the label of the suggestion with that value, else the value - at construction too (1.2 showed
@@ -203,16 +235,42 @@ Ordered by how likely your app is to hit it.
    - **A value reaches every level in the frame it is committed in.** 1.2 committed one component
      level per frame (a value five components deep showed on the fifth frame); the frame now
      commits, runs the renders that queued and commits again until nothing is pending - the loop
-     `flushSync()` uses, with the same 50-pass cap and `console.error`.
-   - **A `propsChanged` that throws no longer stops the rest of the commit**: the error is
-     reported (it still reaches `window.onerror`) and the other components and attributes of that
-     frame are written. On 1.2 they waited for the next frame.
+     `flushSync()` uses. That loop runs at most 50 passes per `flushSync()` or frame. A pass is one
+     round of running the pending renders and committing the prop and attribute writes they
+     queued: a value handed down costs one pass per component level whose props are delivered at
+     the commit (a level that also mounts new elements in that render does not count), and a child
+     that reports back to a parent that writes back costs one pass per round. Past 50 it logs one
+     `console.error` (`[VDX] frame commit: still not quiet after 50 passes - the rest continues at
+     the next frame`, or `flushSync:`) and the rest continues at the next frame; `flushSync()`
+     returns with it not yet done. The longest chain found in `ui/`, mrepo-web and codemap forwards
+     a value 2 levels.
+   - **An error in `propsChanged` or in a commit no longer stops the rest of the work**: every
+     handler of the batch runs and every component and attribute of the commit is written. Then
+     `flushSync()`, `flushRenders()`, `setProps()` and a direct `el.x = v` throw the first error to
+     their caller (a `flushSync()` inside a handler throws into that handler). Errors after the
+     first, a frame commit's errors and those of a commit nobody waited for synchronously - including
+     `await nextRender()`, which resolves with the DOM current - are reported on a timer
+     (`window.onerror`). 1.2 threw at the first error and skipped the rest of that batch; a frame
+     commit's remaining writes waited for the next frame.
+   - **A queued `propsChanged` call whose prop changed again before it ran is skipped**, so
+     `newValue` always equals the prop. A component that writes its own prop `b` in
+     `propsChanged('a')` is told about its own write, not the parent's earlier value for `b`; the
+     prop keeps the component's value until the parent's changes again.
    - **A `propsChanged` that calls `flushSync()` during a frame commit** gets its own writes
-     committed (its DOM is current after the call), but other components still waiting in that
-     commit are written after it returns, in the same frame - on 1.2 they were written inside the
-     call. A handler that flushSyncs and then reads a sibling's DOM sees it stale. No such handler
-     in `ui/`, mrepo-web or codemap. 1.2 overflowed the stack with about 3,000 siblings doing this;
-     that is fixed.
+     committed (its DOM is current after the call), and a waiting component it wrote again is
+     committed inside the call, all of that component's props as one batch, as on 1.2. Other
+     components still waiting in that commit are written after it returns, in the same frame - on
+     1.2 they were written inside the call - so a handler that flushSyncs and then reads such a
+     sibling's DOM sees it stale. No such handler in `ui/`, mrepo-web or codemap (the only nested
+     `flushSync()` there, `cl-virtual-list`'s, is 1 deep).
+   - **A `flushSync()` nested more than 10 deep inside commits returns without flushing**, with one
+     `console.error` (`[VDX] flushSync: flushSync nested more than 10 deep - the rest continues at
+     the next frame`), and the frame finishes the work; so does every `flushSync()` in a drain that
+     already hit the 50-pass cap. Handlers that each `flushSync()` a change the others receive,
+     more than 10 deep, therefore finish in a second frame with one `console.error`; 1.2 finished
+     small ones in the frame, overflowed the stack from about 200 and left about 3,000 stale. A
+     loop that never settles through nested `flushSync()` calls is stopped, about 10 calls a frame;
+     on 1.2 it ended in a `RangeError`.
 
 11. **Fixes you may have worked around** - check for a workaround that now double-applies:
    `flushSync()` runs until nothing is pending (a wrapper's inner control is written once; it
@@ -284,7 +342,11 @@ Ordered by how likely your app is to hit it.
   `propsChanged`, or in a `watch()` started in `mounted()`. New `children` or `slots` settle a
   field that follows them, as a declared prop does (no `propsChanged`, as in 1.2).
   **A constructor write to a linked key** replaces the marker and leaves plain state;
-  `optimize.js --lint-only` reports one in the constructor or in a method it calls.
+  `optimize.js --lint-only` reports one in the constructor or in a method it calls, in a named
+  class or one written inline in `defineComponent('tag', class extends Component {...})`, with
+  state set in the constructor or as a class field. It does not see a write inside a synchronous
+  callback (`forEach`), through an alias of `this.state`, a compound write (`+=`), or code without
+  semicolons.
 - **`linked(value, { deps, live: true })`** also follows state, not only props: while a written
   value is held and the component is connected, each write to what `deps()` reads (`value()`
   without `deps`) is compared, so a store or the component's own state going A -> B -> A in one
@@ -293,9 +355,10 @@ Ordered by how likely your app is to hit it.
   value). `deps`, `keep` and `value` must not write the field they guard. A user effect that
   loops through a live field is disposed and logged, like any effect loop.
 - **`super.mounted()`, `super.unmounted()`, `super.afterRender()` and `super.propsChanged()`**
-  work from any subclass: `Component` has them as empty methods (a subclass of a `cl-*` class
+  run from any subclass: `Component` has them as empty methods (a subclass of a `cl-*` class
   threw when the class did not define the hook). A component that declares none is still never
-  called.
+  called. In `framework.d.ts` the four hooks stay optional, as in 1.2, so under TypeScript's
+  `--strict` write `super.mounted?.()`.
 - **`cl-*` `reset(name?)`** drops the user's value and follows the page's props again; with no
   name, every linked field, which for `cl-calendar` and `cl-autocomplete` includes the draft (a
   half-typed date, typed text). `cl-input-mask`'s partial text is re-seeded only if the value it
@@ -309,8 +372,6 @@ Ordered by how likely your app is to hit it.
   the edits, `reset('files')` the edits only, `reset()` both.
 - **`cl-autocomplete`** commits a pending keystroke only while the typed text stands: a page write
   or `reset()` before the debounce runs (connected, or while detached) is not overwritten by it.
-- **`cl-virtual-list`** built with `selected-index` follows a later `selected-key` from the page
-  (it ignored it).
 - **`cl-calendar`** compares a `Date` value by its time: `value="${new Date(...)}"`, fresh but
   equal at each render, keeps the month the user navigated to, the day they picked and the date
   they are typing (each unrelated parent render reset them).
@@ -326,7 +387,12 @@ Ordered by how likely your app is to hit it.
 - `flushSync()` runs until nothing is pending, so a wrapper's inner control is not written wrong
   then right (called from inside an effect it does one pass, as before).
 - Getters are lazy: a component or store getter runs at its first read, not at connect.
-- `cl-dialog` gains `dialog-style`; `style` keeps landing on the host.
+- `cl-dialog` gains `dialog-style`; `style` keeps landing on the host. `defineComponent` warns
+  when a component declares a `style` prop: `style=""` lands on the host element, so the prop is
+  never delivered (on 1.2 it was not delivered either, without the warning).
+- **`cl-button`'s text and outlined buttons and `cl-code-runner`'s active tab** colour their label
+  with `--primary-text`, which `styles/theme.css` now defines (`#0a58ca` light, `#6ea8fe` dark)
+  for contrast. A page without the variable renders as 1.2.
 - **SVG attributes keep their case** (`gradientUnits`, `viewBox`...) when an SVG element is built
   outside an `<svg>` (an inner template's root, or under a dynamic `<svg>`); they were lowercased
   and ignored.
@@ -369,22 +435,23 @@ Ordered by how likely your app is to hit it.
 ### Size
 
 - `dist/framework.js` gzip (stdin, GNU gzip default level, one machine): 31,766 B (1.2.0) ->
-  33,321 B (1.3.0), **+1,555 B (+4.9%)**. Review round 4 took out `controllable`, `propmap` and its
+  33,943 B (1.3.0), **+2,177 B (+6.9%)**. Review round 4 took out `controllable`, `propmap` and its
   refused-write error state, `model-filter` and default scroll preservation (35,566 B before it)
   and added the `linked()` seam (installing state fields, a settle after a prop commit, `delete` as
   reset), the `onReorder` hook and readable detached getters; round 5 added `live`, the one-batch
-  commit and the drain to quiet (+249 B). `dist/utils.js`: 3,028 -> 4,261 B (`linked()`,
+  commit and the drain to quiet (+249 B); round 6 the ordered nested commit, the drain's single
+  stop and the error rule (+622 B). `dist/utils.js`: 3,028 -> 4,256 B (`linked()`,
   `keepScroll`). Per commit in each commit message.
-- Speed against 1.2.0 (headless Chromium and Chrome, median of three runs; the review's benches,
-  [docs/tasklists/2026-12-02-v1x-review-r5/bench-r5-summary.md](docs/tasklists/2026-12-02-v1x-review-r5/bench-r5-summary.md)): a plain prop commit,
-  `setProps`, a same-value commit and a re-render of 1000 children are level with 1.2
-  (0.84-1.12x); mounting 1000 component rows 1.07-1.08x. Slower: a `cl-input-text` keystroke
-  21-22 us against 12-15 us, reordering `cl-*` rows on the remount path (no `moveBefore`)
-  1.22-1.25x, a bound select's first render 1.11-1.16x and adding an option 1.03-1.30x, a
-  million plain state writes 1.03-1.08x and `in` on a reactive array 1.20-1.33x. Faster: a keyed
-  reorder of component rows where `moveBefore` exists 0.46x (no remount), a `cl-datatable`
-  re-sort 0.60x. Layout: a value five components deep is current in the first frame (one level
-  per frame in 1.2; 20 layouts for 20 updates against 100), and a parent updating sparse children
+- Speed against 1.2.0 (headless Chromium and Chrome, median of five runs; the review's benches,
+  [docs/tasklists/2026-12-03-v1x-review-r6/bench-r6-summary.md](docs/tasklists/2026-12-03-v1x-review-r6/bench-r6-summary.md)):
+  `setProps`, a re-render of 1000 children, mounting 1000 component rows and the commit loop per
+  write are level with 1.2 (0.97-1.12x). Slower: a changed prop value written from script
+  1.08-1.29x, a `cl-input-text` keystroke 21 us against 12-16 us, reordering `cl-*` rows on the
+  remount path (no `moveBefore`) 1.11-1.17x, a bound select's first render 1.11-1.22x and adding
+  an option 1.07-1.32x, a million plain state writes 1.03-1.05x. Faster: a keyed reorder of
+  component rows where `moveBefore` exists 0.43x (no remount), a `cl-datatable` re-sort
+  0.63-0.65x. Layout: a value five components deep is current in the first frame (one level per
+  frame in 1.2; 20 layouts for 20 updates against 100), and a parent updating sparse children
   lays out once per update, not twice.
 
 ### Deprecated (still working in all of 1.x)
@@ -404,6 +471,9 @@ Ordered by how likely your app is to hit it.
 - Unchanged, known: `optimize.js`'s `contain()` wrap and `--auto-fix` can mis-inline a local
   (a reassigned `let`, a shadowed callback parameter); fixing it is planned after 1.3.
 - The debug formatter no longer throws on BigInt or cyclic values.
+- The template lint's `t13` and `optimize.js`'s prop-shadow and linked-key checks see a component
+  class written inline in `defineComponent('tag', class extends Component {...})` (they skipped
+  it), and the linked-key check reads a class-field `state = {...}`.
 - Template lint: a subclass that redeclares a flag as a string prop is classified as the runtime
   does (`t13` flagged it); a report lands on its own element's line, not on an earlier element
   with the same attribute text that was skipped, nor on a commented-out copy.

@@ -49,20 +49,27 @@ export class ClTextarea extends Component {
         }
 
         this.emitChange(e, value);
+        // A change listener that wrote the field: take what it holds (review r6 O3)
+        if (e.target.value !== value && e.target.value !== this.state.value) this.state.value = e.target.value;
     }
 
+    // Swallow the native change: x-model would get an event with no detail.value.
+    // Not re-sent - handleInput already emitted this value, and a re-send after a
+    // page's Tab keydown cleared the state wrote the typed text back (review r6, 4.6b)
     handleChange(e) {
-        // Stop the native change event from bubbling up
-        // This prevents x-model from receiving the native event (which lacks detail.value)
-        if (e && e.stopPropagation) {
-            e.stopPropagation();
-        }
-        // Emit a proper change event with the current value
-        this.emitChange(e, e.target.value);
+        if (e && e.stopPropagation) e.stopPropagation();
     }
 
     // Drop the user's value: follow the page's prop again
-    reset(name) { resetLinked(this.state, name); }
+    reset(name) {
+        resetLinked(this.state, name);
+        // The field is written at the next render even when the value it follows
+        // did not change - a reset in a change listener (review r6 D-RESETNOW, owner N1)
+        this.nextRender().then(() => {
+            const field = this.querySelector('textarea');
+            if (field && field.value !== String(this.state.value ?? '')) field.value = this.state.value ?? '';
+        });
+    }
 
     resizeTextarea(textarea) {
         textarea.style.height = 'auto';

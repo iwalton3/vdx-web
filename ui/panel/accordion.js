@@ -53,8 +53,15 @@ export class ClAccordion extends Component {
         return this.state.multi ? this.state.openTabs.has(index) : this.state.activeindex === index;
     }
 
-    // Drop the user's value(s): follow the page's props again
-    reset(name) { resetLinked(this.state, name); }
+    // Drop the user's value(s): follow the page's props again. The open set and
+    // the mode go back to what the constructor gives for the current props
+    reset(name) {
+        resetLinked(this.state, name);
+        if (name === undefined || name === 'activeindex') {
+            this.state.openTabs = new Set();
+            this.state.multi = boolProp(this.props.multiple);
+        }
+    }
 
     template() {
         const tabs = this.props.tabs || [];

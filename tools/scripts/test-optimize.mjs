@@ -41,8 +41,16 @@ try {
     const w = lint('linked-ctor/write');
     check('linked ctor write: the direct write reports', /direct\.js[\s\S]*?Constructor writes linked field "selectedKey" -/.test(w), w.slice(0, 300));
     check('linked ctor write: the one-hop write reports', /onehop\.js[\s\S]*?Constructor writes linked field "selectedKey" \(via this\._pick\(\)\)/.test(w), w.slice(0, 300));
+    // One class finder (template-lint.js) feeds every lint: an anonymous class handed to
+    // defineComponent and a class-field `state = {` are seen; a method shorthand in an
+    // object literal the constructor builds runs later (review r6, C10)
+    check('linked ctor write: an anonymous class passed to defineComponent reports', /class-expression\.js[\s\S]*?\[fx-ce\] Constructor writes linked field "x"/.test(w), w.slice(0, 600));
+    check('linked ctor write: a class-field state literal reports', /class-field-state\.js[\s\S]*?Constructor writes linked field "x"/.test(w), w.slice(0, 600));
     const c = lint('linked-ctor/clean');
     check('linked ctor write: mounted(), an uncalled method, a plain key and writes in callbacks the constructor creates are clean', !/Constructor writes/.test(c), c.slice(0, 300));
+    const s = lint('tc-shadow');
+    check('TcShadow: a class field shadowing a prop reports in a named class and in an anonymous one', /anon\.js[\s\S]*?\[x-foo\] Class field "title" shadows/.test(s) && /named\.js[\s\S]*?\[FooNamed\] Class field "title" shadows/.test(s), s.slice(0, 600));
+    check('t13 through the optimizer: a flag of an anonymous class reports', /anon\.js[\s\S]*?\[t13-bool-false\] on="false"/.test(s), s.slice(0, 600));
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(`\n${pass} passed, ${fail} failed (${OPT})`);
 process.exit(fail ? 1 : 0);

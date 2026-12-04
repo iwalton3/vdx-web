@@ -54,6 +54,8 @@ export class ClInputText extends Component {
         // Emit both input and change events for flexibility
         this.emitInput(e, value);
         this.emitChange(e, value);
+        // A change listener that wrote the field: take what it holds (review r6 O3)
+        if (e.target.value !== value && e.target.value !== this.state.value) this.state.value = e.target.value;
     }
 
     emitInput(e, value) {
@@ -113,7 +115,15 @@ export class ClInputText extends Component {
     }
 
     // Drop the user's value(s): follow the page's props again
-    reset(name) { resetLinked(this.state, name); }
+    reset(name) {
+        resetLinked(this.state, name);
+        // The field is written at the next render even when the value it follows
+        // did not change - a reset in a change listener (review r6 D-RESETNOW, owner N1)
+        this.nextRender().then(() => {
+            const field = this.querySelector('input');
+            if (field && field.value !== String(this.state.value ?? '')) field.value = this.state.value ?? '';
+        });
+    }
 
     template() {
         const inputId = this.state.inputId;

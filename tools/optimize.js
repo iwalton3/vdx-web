@@ -32,6 +32,7 @@ import { fileURLToPath } from 'url';
 import { parseError } from './parse-check.js';
 import {
     maskStringsAndComments,
+    findComponentClasses,
     buildRegistry as buildTemplateRegistry,
     lintTemplates,
     serializeRegistry,
@@ -1293,29 +1294,15 @@ function lintStaleArgumentPatterns(source, filename = '') {
  */
 function lintClassComponentFields(source, filename = '') {
     const issues = [];
-    if (!/class\s+[A-Za-z_$][\w$]*\s+extends\s+/.test(source)) return issues;
+    if (!/\bclass\b[^{]*?\bextends\b/.test(source)) return issues;
 
     const masked = maskStringsAndComments(source);
 
-    // Collect class declarations: name, superclass, body span
-    const classes = new Map(); // name -> { superName, bodyStart, bodyEnd, props: Set }
-    const classPattern = /class\s+([A-Za-z_$][\w$]*)\s+extends\s+([A-Za-z_$][\w$.]*)\s*\{/g;
-    let match;
-    while ((match = classPattern.exec(masked)) !== null) {
-        const bodyStart = match.index + match[0].length;
-        let depth = 1;
-        let i = bodyStart;
-        while (i < masked.length && depth > 0) {
-            if (masked[i] === '{') depth++;
-            else if (masked[i] === '}') depth--;
-            i++;
-        }
-        classes.set(match[1], {
-            superName: match[2],
-            bodyStart,
-            bodyEnd: i - 1,
-            props: new Set()
-        });
+    // Class declarations and expressions, anonymous ones keyed by their tag
+    // (template-lint.js findComponentClasses, the one class finder)
+    const classes = new Map(); // key -> { label, superName, bodyStart, bodyEnd, props: Set }
+    for (const [key, c] of findComponentClasses(source, masked)) {
+        classes.set(key, { label: c.label, superName: c.superName, bodyStart: c.bodyStart, bodyEnd: c.bodyEnd, props: new Set() });
     }
 
     // A class is a component class if its superclass chain (within this file)
@@ -1415,7 +1402,7 @@ function lintClassComponentFields(source, filename = '') {
                     variable: fieldName,
                     path: `static props = { ${fieldName}: ... }`,
                     fixable: false,
-                    message: `[${name}] Class field "${fieldName}" shadows a ${kind} - the framework removes it at mount; move the default into static props`
+                    message: `[${cls.label}] Class field "${fieldName}" shadows a ${kind} - the framework removes it at mount; move the default into static props`
                 });
             }
             k += fieldMatch[1].length;
@@ -1435,7 +1422,7 @@ function lintClassComponentFields(source, filename = '') {
  */
 function lintLinkedConstructorWrites(source, filename = '') {
     const issues = [];
-    if (!/\blinked\s*\(/.test(source) || !/class\s+[A-Za-z_$][\w$]*\s+extends\s+/.test(source)) return issues;
+    if (!/\blinked\s*\(/.test(source) || !/\bclass\b[^{]*?\bextends\b/.test(source)) return issues;
     const masked = maskStringsAndComments(source);
     const spanAfter = (from) => {   // `from` is just past an opening brace
         let depth = 1, i = from;
@@ -1447,11 +1434,8 @@ function lintLinkedConstructorWrites(source, filename = '') {
         return [from, i - 1];
     };
     const classes = new Map();
-    const classPattern = /class\s+([A-Za-z_$][\w$]*)\s+extends\s+([A-Za-z_$][\w$.]*)\s*\{/g;
-    let m;
-    while ((m = classPattern.exec(masked)) !== null) {
-        const [start, end] = spanAfter(m.index + m[0].length);
-        classes.set(m[1], { superName: m[2], start, end });
+    for (const [key, c] of findComponentClasses(source, masked)) {
+        classes.set(key, { label: c.label, superName: c.superName, start: c.bodyStart, end: c.bodyEnd });
     }
     // A method at the class body's top level: `name(...) {` at a line start
     const findMethod = (cls, name) => {
@@ -1501,6 +1485,14 @@ function lintLinkedConstructorWrites(source, filename = '') {
             const k = a + m.index + m[0].length;
             out.push([k, bodyEnd(k)]);
         }
+        // A method shorthand in an object literal (`{ onPick() { ... } }`): after `{`
+        // or `,`, so a statement such as `if (x) {` is not one
+        const sh = /([{,]\s*)(?:async\s+)?([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{/g;
+        while ((m = sh.exec(text)) !== null) {
+            if (/^(?:if|for|while|switch|catch|with|function)$/.test(m[2])) continue;
+            const k = a + m.index + m[0].length - 1;
+            out.push([k, bodyEnd(k)]);
+        }
         return out;
     };
     const inside = (ranges, pos) => ranges.some(([s, e]) => pos >= s && pos < e);
@@ -1520,9 +1512,25 @@ function lintLinkedConstructorWrites(source, filename = '') {
         const ctor = findMethod(cls, 'constructor');
         if (!ctor) continue;
         const ctorText = masked.slice(ctor[0], ctor[1]);
+        // The initial state: `this.state = {` in the constructor, else a class field
+        // `state = {` at the class body's top level
+        let litOpen = -1;
         const lit = /this\.state\s*=\s*\{/.exec(ctorText);
-        if (!lit) continue;
-        const [ls, le] = spanAfter(ctor[0] + lit.index + lit[0].length);
+        if (lit) litOpen = ctor[0] + lit.index + lit[0].length;
+        else {
+            const fre = /(^|[\n;])[ \t]*state[ \t]*=[ \t]*\{/g;
+            const body = masked.slice(cls.start, cls.end);
+            let f;
+            while ((f = fre.exec(body)) !== null) {
+                let depth = 0;
+                for (let k = cls.start; k < cls.start + f.index; k++) {
+                    if (masked[k] === '{') depth++; else if (masked[k] === '}') depth--;
+                }
+                if (depth === 0) { litOpen = cls.start + f.index + f[0].length; break; }
+            }
+        }
+        if (litOpen < 0) continue;
+        const [ls, le] = spanAfter(litOpen);
         // Top-level keys of the literal whose value is a linked(...) call
         const keys = new Set();
         let depth = 0, seg = ls;
@@ -1543,7 +1551,7 @@ function lintLinkedConstructorWrites(source, filename = '') {
             variable: w.key,
             path: `this.state.${w.key}`,
             fixable: false,
-            message: `[${name}] Constructor writes linked field "${w.key}"${via ? ` (via this.${via}())` : ''} - ` +
+            message: `[${cls.label}] Constructor writes linked field "${w.key}"${via ? ` (via this.${via}())` : ''} - ` +
                 'the write replaces the linked() marker, so the field is plain state; apply it in mounted() or fold it into the value function'
         });
         for (const w of writes(ctor, keys)) report(w, null);

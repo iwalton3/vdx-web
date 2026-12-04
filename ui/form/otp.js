@@ -47,7 +47,12 @@ export class ClOtp extends Component {
     }
 
     // Drop the user's value: follow the page's prop again
-    reset(name) { resetLinked(this.state, name); }
+    reset(name) {
+        resetLinked(this.state, name);
+        // The boxes are written at the next render even when the value it follows
+        // did not change - a reset in a change listener (review r6 D-RESETNOW, owner N1)
+        this.nextRender().then(() => { if (this._read() !== String(this.state.value ?? '')) this._applyValue(this.state.value); });
+    }
 
     _showValue(newValue) {
         // Ignore null/undefined: those are never a meaningful value and can
@@ -83,6 +88,9 @@ export class ClOtp extends Component {
         const value = this._read();
         this.state.value = value;
         this.emitChange(null, value);
+        // A change listener that wrote the boxes: take what it holds (review r6 O3)
+        const now = this._read();
+        if (now !== value && now !== this.state.value) this.state.value = now;
         this.dispatchEvent(new CustomEvent('input', {
             bubbles: true, composed: true, detail: { value }
         }));

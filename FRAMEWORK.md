@@ -66,7 +66,9 @@ export default defineComponent('todo-list', TodoList);   // import the class to 
   docs/components.md#values-the-user-and-the-page-share-linked.
 - **Timing**: after a state or prop write, `await this.nextRender()` - `propsChanged` has run and
   the DOM is current, every component level deep. `flushSync()` is current too, except across a
-  whole-template switch (`return a ? html\`...\` : html\`...\``), which mounts on a microtask.
+  whole-template switch (`return a ? html\`...\` : html\`...\``), which mounts on a microtask,
+  and - called from `propsChanged` during a commit - for waiting components it did not write,
+  which follow when the handler returns.
   Never wait for a render with a bare `requestAnimationFrame`: the frame can run before the
   commit. See docs/reactivity.md#what-flushsync-guarantees.
 - **Derived values and drafts**: a value computed from props and state is a getter; what the user

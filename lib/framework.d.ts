@@ -478,20 +478,21 @@ export abstract class Component<P = any, S = any, St = any> extends HTMLElement 
   /** Template function returning an html`` tagged template */
   abstract template(): HtmlTemplate;
 
-  // The four lifecycle hooks below exist on Component as empty methods, so
-  // `super.mounted()` (and the others) works from any subclass.
+  // The four lifecycle hooks below are optional, as in 1.2. Component has them as
+  // empty methods, so `super.mounted()` runs at runtime from any subclass; under
+  // `--strict` write `super.mounted?.()` (TS2722 otherwise).
 
   /** Called after the component is added to the DOM */
-  mounted(): void | Promise<void>;
+  mounted?(): void | Promise<void>;
 
   /** Called when the component is removed from the DOM - clean up here */
-  unmounted(): void;
+  unmounted?(): void;
 
   /** Called after each render (before browser layout/paint) */
-  afterRender(): void;
+  afterRender?(): void;
 
   /** Called when a prop value changes - use newValue, not this.props */
-  propsChanged(prop: string, newValue: unknown, oldValue: unknown): void;
+  propsChanged?(prop: string, newValue: unknown, oldValue: unknown): void;
 
   /** Error boundary - return a fallback template when template() throws */
   renderError?(error: Error): HtmlTemplate | void;

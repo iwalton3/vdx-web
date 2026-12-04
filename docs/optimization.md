@@ -91,8 +91,12 @@ Two class-component checks run in both modes, and are always unfixable:
   constructor's `this.state = { ... }` literal declares with `linked(`, in the constructor body
   or in a method of the class (or its same-file parent chain) the constructor calls as
   `this.m(...)`. A write or call inside a callback the constructor creates (an arrow or a
-  `function` it passes on) runs later and is not reported. Deeper calls, and writes made through
-  another module, are not seen.
+  `function` it passes on, or a method of an object literal) runs later and is not reported.
+  The class may be named or written inline (`defineComponent('tag', class extends Component
+  {...})`), and the state may be a class field (`state = { ... }`). Not seen: deeper calls,
+  writes made through another module, a write inside a callback that runs synchronously
+  (`items.forEach(...)`), a write through an alias (`const s = this.state; s.value = 1`), a
+  compound write (`this.state.value += 1`), and code written without semicolons.
 
 ### CI/Strict Linting
 

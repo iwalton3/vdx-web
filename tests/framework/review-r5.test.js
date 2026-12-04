@@ -404,7 +404,7 @@ describe('review r5 D10: one throwing or flushSync-ing propsChanged does not sto
         const p = document.createElement('pd-r0'); document.body.appendChild(p); await settle();
         const errs = []; const h = (e) => { errs.push(String(e.message).slice(0, 60)); e.preventDefault(); }; window.addEventListener('error', h);
         const orig = console.error; let spins = 0;
-        console.error = (...a) => { if (String(a[0]).includes('still not quiet')) spins++; else orig(...a); };
+        console.error = (...a) => { if (/still not quiet|nested more than/.test(String(a[0]))) spins++; else orig(...a); };
         p.state.v = 1; await settle();
         console.error = orig; window.removeEventListener('error', h); p.remove();
         assert.equal(`errors=${JSON.stringify(errs.slice(0, 1))} flushSync-spins=${spins}`, 'errors=[] flushSync-spins=0');
@@ -776,14 +776,15 @@ describe('review r5 5.3: the documented limits of the props default (no live)', 
 });
 
 describe('review r5 D9: the frame-commit hook does not depend on module order', function (it) {
-    it('a page whose first import is template-renderer.js loads and drains a two-level update in one frame', async () => {
+    it('a page whose first import is template-renderer.js loads and drains a three-level update in one frame (the drain, not one apply)', async () => {
         const iframe = document.createElement('iframe');
         const base = new URL('../../', import.meta.url).href;
         iframe.srcdoc = `<script type=module>
             try {
                 await import('${base}lib/core/template-renderer.js');
                 const fw = await import('${base}lib/framework.js');
-                fw.defineComponent('r5-ord-l1', class extends fw.Component { static props = { v: 0 }; template() { return fw.html\`<s>\${this.props.v}</s>\`; } });
+                fw.defineComponent('r5-ord-l2', class extends fw.Component { static props = { v: 0 }; template() { return fw.html\`<s>\${this.props.v}</s>\`; } });
+                fw.defineComponent('r5-ord-l1', class extends fw.Component { static props = { v: 0 }; template() { return fw.html\`<r5-ord-l2 v="\${this.props.v}"></r5-ord-l2>\`; } });
                 fw.defineComponent('r5-ord-l0', class extends fw.Component { constructor(p) { super(p); this.state = { v: 0 }; } template() { return fw.html\`<r5-ord-l1 v="\${this.state.v}"></r5-ord-l1>\`; } });
                 const el = document.createElement('r5-ord-l0'); document.body.appendChild(el);
                 await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));

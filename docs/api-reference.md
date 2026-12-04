@@ -897,7 +897,7 @@ defineComponent('my-form', MyForm);
 
 **When to use:** Genuinely synchronous needs - rAF-driven code that must commit in the current frame (virtual-scroll range commits), measure-after-write, tests.
 
-**Note:** Use sparingly - bypasses automatic batching and can hurt performance if overused. `flushSync()` renders until nothing is pending, child components and their `when()` branches included; a component whose `template()` switches to a different whole template mounts it on a microtask - use `await nextRender()` for that (see below).
+**Note:** Use sparingly - bypasses automatic batching and can hurt performance if overused. `flushSync()` renders until nothing is pending, child components and their `when()` branches included; a component whose `template()` switches to a different whole template mounts it on a microtask - use `await nextRender()` for that (see below). Called from `propsChanged` during a commit, it commits its own writes and the components it wrote again; other waiting components follow when the handler returns. It stops after 50 passes, and nested more than 10 deep it returns without flushing; each logs one `console.error` and the next frame finishes the work. An error in the work is thrown to the caller after the rest is done (the first one; later ones go to `window.onerror`). See [reactivity.md](reactivity.md#what-flushsync-guarantees).
 
 ### moveNode(node, parent, before?)
 

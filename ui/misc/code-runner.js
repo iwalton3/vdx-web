@@ -235,7 +235,16 @@ export class ClCodeRunner extends Component {
         if (!files && !tab) { resetLinked(this.state, name); return; }   // throws: not a linked field
         if (tab) resetLinked(this.state, 'activeFile');
         if (files) this._resetFiles();
-        if (tab) this._sync();
+        if (tab && !this._sync()) {
+            // A page activeFile that names no file (or none at all) opens the
+            // first file, as at mount
+            const names = this.state.fileNames;
+            const first = names[0] || '';
+            if (!names.includes(this.state.activeFile) && this.state.active !== first) {
+                this.state.active = first;
+                this._showInEditor(this._code[first] || '');
+            }
+        }
     }
 
     _resetFiles() {

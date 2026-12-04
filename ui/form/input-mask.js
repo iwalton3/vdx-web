@@ -66,7 +66,16 @@ export class ClInputMask extends Component {
     }
 
     // Drop the user's value: follow the page's prop again
-    reset(name) { resetLinked(this.state, name); }
+    reset(name) {
+        resetLinked(this.state, name);
+        // A complete draft that no longer stands for the value (a change listener that
+        // rejected it) is re-seeded at the next render even when the value did not
+        // change (review r6 D-RESETNOW, owner N1); a partial one stays, as documented
+        this.nextRender().then(() => {
+            const filled = this.state.buffer.filter(c => c).length;
+            if (filled === this.state.buffer.length && !this.draftStandsForValue()) this.reseedDraft();
+        });
+    }
 
     _inputs(v = this.state.value) {
         return [v, this.props.mask, boolProp(this.props.unmask)];
@@ -424,12 +433,22 @@ export class ClInputMask extends Component {
         if (filledCount === totalCount || filledCount === 0) {
             const value = boolProp(this.props.unmask) ? this.getRawValue() : this.getMaskedValue();
             this.state.value = value;   // the buffer already stands for it
+            const shown = this.displayValue;
 
             this.dispatchEvent(new CustomEvent('change', {
                 bubbles: true,
                 composed: true,
                 detail: { value }
             }));
+            // A change listener that wrote the field: take what it holds (review r6 O3)
+            const field = this.querySelector('input');
+            if (field && field.value !== shown && field.value !== this.displayValue) {
+                this.bufferFromText(field.value);
+                const filled = this.state.buffer.filter(c => c).length;
+                if (filled === totalCount || filled === 0) {
+                    this.state.value = boolProp(this.props.unmask) ? this.getRawValue() : this.getMaskedValue();
+                }
+            }
         }
     }
 

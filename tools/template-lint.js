@@ -155,6 +155,34 @@ function matchBracket(masked, openIdx) {
     return masked.length - 1;
 }
 
+/**
+ * Every `class ... extends X { }` in a source - declarations, named class
+ * expressions, and anonymous ones such as `defineComponent('tag', class extends
+ * Component {...})`. The one class recogniser: buildRegistry here and the
+ * optimizer's lints all read classes through it (review r6, C10).
+ * Returns Map key -> { key, name, tag, at, label, superName, bodyStart, bodyEnd }:
+ * key is the class name, or `<tag>` for an anonymous class handed to
+ * defineComponent, or `<anonymous@pos>`; tag is that defineComponent tag (null
+ * otherwise); at is the index of `class`; label names it in a message (name, else tag); bodyStart is just
+ * past `{`, bodyEnd the index of the matching `}`.
+ */
+export function findComponentClasses(source, masked) {
+    const out = new Map();
+    const re = /(?:^|[^\w$.])class(?:\s+([A-Za-z_$][\w$]*))?\s+extends\s+([A-Za-z_$][\w$.]*)\s*\{/g;
+    let m;
+    while ((m = re.exec(masked)) !== null) {
+        const bodyOpen = m.index + m[0].length - 1;
+        const classAt = m.index + m[0].indexOf('class');
+        // `defineComponent('tag', class ...`: masked keeps the quotes, source has the text
+        const before = /\bdefineComponent\s*\(\s*(['"`])([^'"`\n]+)\1\s*,\s*$/.exec(source.slice(Math.max(0, classAt - 200), classAt));
+        const tag = before ? before[2] : null;
+        const name = m[1] || null;
+        const key = name || (tag ? `<${tag}>` : `<anonymous@${classAt}>`);
+        out.set(key, { key, name, tag, at: classAt, label: name || tag || 'anonymous class', superName: m[2], bodyStart: bodyOpen + 1, bodyEnd: matchBracket(masked, bodyOpen) });
+    }
+    return out;
+}
+
 /** Top-level comma-separated member spans of a bracketed region (masked). */
 function splitTopLevel(masked, openIdx, closeIdx) {
     const spans = [];
@@ -756,20 +784,17 @@ export function buildRegistry(fileEntries) {
             continue;
         }
 
-        const classes = new Map(); // name -> {superName, bodyStart, bodyEnd, harvest, jsdoc}
-        const classRe = /(?:^|[^\w$.])class\s+([A-Za-z_$][\w$]*)\s+extends\s+([A-Za-z_$][\w$.]*)\s*\{/g;
-        let cm;
-        while ((cm = classRe.exec(masked)) !== null) {
-            const bodyOpen = cm.index + cm[0].length - 1;
-            const bodyEnd = matchBracket(masked, bodyOpen);
-            const harvest = harvestClassBody(source, masked, bodyOpen + 1, bodyEnd);
-            const jsdoc = parseJsDocBefore(source, cm.index + cm[0].indexOf('class'));
+        const classes = new Map(); // key -> {superName, tag, bodyStart, bodyEnd, harvest, jsdoc}
+        for (const [key, c] of findComponentClasses(source, masked)) {
+            const harvest = harvestClassBody(source, masked, c.bodyStart, c.bodyEnd);
+            const jsdoc = parseJsDocBefore(source, c.at);
             if (jsdoc && jsdoc.fires) harvest.fires = jsdoc.fires;
-            harvestCustomEvents(source, bodyOpen + 1, bodyEnd, harvest.customEvents);
-            classes.set(cm[1], {
-                superName: cm[2],
-                bodyStart: bodyOpen + 1,
-                bodyEnd,
+            harvestCustomEvents(source, c.bodyStart, c.bodyEnd, harvest.customEvents);
+            classes.set(key, {
+                superName: c.superName,
+                tag: c.tag,
+                bodyStart: c.bodyStart,
+                bodyEnd: c.bodyEnd,
                 harvest,
                 jsdoc,
             });
@@ -861,7 +886,7 @@ export function buildRegistry(fileEntries) {
 
         for (const [name, decl] of info.classes) {
             components.push({
-                kind: 'class', name, tag: null,
+                kind: 'class', name, tag: decl.tag || null,
                 bodyStart: decl.bodyStart, bodyEnd: decl.bodyEnd,
                 harvest: resolveMerged(filePath, name),
                 ownPropDocs: decl.jsdoc ? decl.jsdoc.propDocs : null,
@@ -915,6 +940,11 @@ export function buildRegistry(fileEntries) {
                         components.push(entry);
                     }
                 }
+            } else if (/^class\b/.test(arg2)) {
+                // An anonymous (or named) class expression: found by findComponentClasses
+                const cls = components.find(c => c.kind === 'class' &&
+                    c.bodyStart > argSpans[1].start && c.bodyStart <= argSpans[1].end);
+                if (cls) { cls.tag = cls.tag || tag; entry = { ...cls, tag }; }
             } else if (arg2.startsWith('{')) {
                 const openIdx = masked.indexOf('{', argSpans[1].start);
                 const bodyEnd = matchBracket(masked, openIdx);

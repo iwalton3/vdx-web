@@ -367,6 +367,46 @@ class T extends Component {
 }
 defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
 
+// Review r6 step 4.6b: the Enter race measured on the two fields that still re-emit the
+// native change (their handleChange). The page clears its state on a key - which key is
+// window.mode - or from a submit button. A textarea has no Enter commit, so the page
+// prevents the newline, as a page that submits on Enter does.
+PAGES.enter2 = `
+import { defineComponent, Component, html } from '/lib/framework.js';
+import '/ui/form/textarea.js'; import '/ui/form/code-editor.js';
+window.mode = 'enter';
+class T extends Component {
+  state = { ta: '', ce: '', tick: 0 };
+  clear(e) {
+    const k = e.currentTarget.id, m = window.mode;
+    if (e.key === 'Enter' && (m === 'ctrl') === e.ctrlKey && (m === 'enter' || m === 'ctrl')) { e.preventDefault(); this.state[k] = ''; }
+    else if (m === 'tab' && e.key === 'Tab') this.state[k] = '';
+  }
+  template() { return html\`
+    <cl-textarea id="ta" x-model="ta" on-keydown="clear"></cl-textarea>
+    <cl-code-editor id="ce" x-model="ce" on-keydown="clear"></cl-code-editor>
+    <button id="submit-ta" on-click="\${() => { this.state.ta = ''; }}">s</button>
+    <button id="submit-ce" on-click="\${() => { this.state.ce = ''; }}">s</button>
+    <button id="tick" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>\`; }
+}
+defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
+
+// Review r6 step 4.7: cl-input-mask under the O3 shape, with real keys (synthetic input
+// events do not drive the mask). The page rejects the completed value in its change
+// listener - which arrives on blur - and either writes the inner field or calls reset('value').
+PAGES.mask6 = `
+import { defineComponent, Component, html } from '/lib/framework.js';
+import '/ui/form/input-mask.js';
+window.recipe = 'write';
+class T extends Component {
+  state = { m: '', tick: 0 };
+  reject(e) { if (window.recipe === 'reset') e.currentTarget.reset('value'); else e.currentTarget.querySelector('input').value = ''; }
+  template() { return html\`
+    <cl-input-mask id="m" mask="9-9" value="\${this.state.m}" on-change="reject"></cl-input-mask>
+    <button id="tick" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>\`; }
+}
+defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
+
 // ---------------------------------------------------------------------------
 // Rows. run(h) returns `got`; the row passes when got equals want.
 
@@ -501,12 +541,35 @@ pr('P9', 'regress', [[true, true], [false, false]], async h => {
 pr('P9b', 'regress', [[true, true], [true, true]], async h => {
     await h.click('#b3'); await wait(40); const a = [await h.chk('#b3'), await h.st('b3')]; await h.tick(); return [a, [await h.chk('#b3'), await h.st('b3')]];
 }, 'on-change veto writes e.target.checked back');
-pr('P11', 'regress', ['12', '12', '12'], async h => {
-    await h.typeIn('#cvv input', '12a'); const a = [await h.val('#cvv input'), await h.st('cvv')]; await h.tick(); await h.tick(); return [...a, await h.val('#cvv input')];
-}, 'checkout shape without model-filter: the parent\'s corrected value replaces the typed text (cl-input-text value is a linked() field; controllable in review r2; known on fe2c107)');
-pr('P13', 'regress', ['1', '1', '1'], async h => {
-    await h.typeIn('#aemu input', '1a'); return [await h.val('#aemu input'), await h.p.evaluate(() => document.getElementById('aemu').state.value), await h.st('aemu')];
-}, 'parent filters in the change listener and writes the inner field: the corrected value shows (a linked() field; controllable in review r2; known on fe2c107)');
+// P11 and P13 at forced timings (review r6 step 4.8): typed with no delay, the row passed only
+// when every key landed before the frame that delivers the page's value (49 of 160 Chrome runs
+// lost that race at 1eba7fe). Each now runs with a frame between the last two keys, and with all
+// keys inserted in one task (reviews/perf-p13-probes/p13-trace.mjs), from a cleared field.
+// P11 with a frame before the rejected key is known: the page filters in on-input and never
+// writes the field, so its value equals the one already delivered and no render writes the
+// field (the G1 shape, as P4; v1.2.0 shows ["12a","12","12a"] at both timings). The adopt
+// (O3) needs a write to the field to take.
+const clearField = async (h, id, key) => { await h.p.evaluate((id, key) => { document.querySelector('t-all').state[key] = ''; document.getElementById(id).reset?.(); }, id, key); await wait(80); };
+const splitKeys = async (h, sel, head, tail) => {
+    await h.click(sel, { clickCount: 3 }); await h.p.keyboard.type(head);
+    await h.p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await h.p.keyboard.type(tail); await wait(40);
+};
+const sameTask = async (h, sel, text) => {
+    await h.click(sel, { clickCount: 3 });
+    await h.p.evaluate((text) => { for (const ch of text) document.execCommand('insertText', false, ch); }, text); await wait(40);
+};
+for (const [suffix, how] of [['', 'a frame between the last two keys'], ['s', 'every key in one task']]) {
+    pr(`P11${suffix}`, suffix ? 'regress' : 'known', ['12', '12', '12'], async h => {
+        await clearField(h, 'cvv', 'cvv');
+        if (suffix) await sameTask(h, '#cvv input', '12a'); else await splitKeys(h, '#cvv input', '12', 'a');
+        const a = [await h.val('#cvv input'), await h.st('cvv')]; await h.tick(); await h.tick(); return [...a, await h.val('#cvv input')];
+    }, `checkout shape without model-filter, ${how}: the parent's corrected value replaces the typed text (cl-input-text value is a linked() field)`);
+    pr(`P13${suffix}`, 'regress', ['1', '1', '1'], async h => {
+        await clearField(h, 'aemu', 'aemu');
+        if (suffix) await sameTask(h, '#aemu input', '1a'); else await splitKeys(h, '#aemu input', '1', 'a');
+        return [await h.val('#aemu input'), await h.p.evaluate(() => document.getElementById('aemu').state.value), await h.st('aemu')];
+    }, `parent filters in the change listener and writes the inner field, ${how}: the corrected value shows (review r6 O3)`);
+}
 pr('P15', 'regress', ['', '', '["a","b"]'], async h => {
     await h.click('#chips input'); await h.p.keyboard.sendCharacter('a,b,'); await wait(80);
     return [await h.val('#chips input'), await h.p.evaluate(() => document.getElementById('chips').state.inputValue), await h.p.evaluate(() => JSON.stringify(document.querySelector('t-all').state.chips))];
@@ -606,6 +669,51 @@ for (const [id, sel] of ENTER_FIELDS) {
         return [await h.val(s), await h.st('v_' + id.replace('-', '_'))];
     }, `${id}: Enter clears the focused field and state`);
 }
+
+// --- enter2: the Enter race on cl-textarea and cl-code-editor (review r6 step 4.6b) ---
+// [field, state] after the key, then again after an unrelated re-render. The race would
+// show as the typed text coming back. cl-code-editor has no Tab-away: Tab indents.
+// ta-tab showed it (10 of 10, bundled and Chrome; v1.2.0 the same): the Tab keydown cleared
+// the state, the browser's native change followed in the same task with the typed text,
+// and cl-textarea re-sent it. cl-textarea no longer re-sends the native change.
+const ENTER2 = [['ta', 'cl-textarea', ['enter', 'ctrl', 'tab', 'submit']], ['ce', 'cl-code-editor', ['enter', 'ctrl', 'submit']]];
+const ENTER2_KIND = {};
+for (const [id, tag, modes] of ENTER2) for (const mode of modes) {
+    row('enter2', `${id}-${mode}`, ENTER2_KIND[`${id}-${mode}`] || 'regress', ['', '', '', ''], async h => {
+        const s = `#${id} textarea`;
+        await h.p.evaluate((id, mode) => { window.mode = mode; document.querySelector('t-all').state[id] = ''; document.getElementById(id).reset?.(); }, id, mode);
+        await wait(80);
+        await h.typeIn(s, '123', true);
+        if (mode === 'enter') await h.p.keyboard.press('Enter');
+        else if (mode === 'ctrl') { await h.p.keyboard.down('Control'); await h.p.keyboard.press('Enter'); await h.p.keyboard.up('Control'); }
+        else if (mode === 'tab') await h.p.keyboard.press('Tab');
+        else await h.click(`#submit-${id}`);
+        await wait(80);
+        const a = [await h.val(s), await h.st(id)];
+        await h.tick();
+        return [...a, await h.val(s), await h.st(id)];
+    }, `${tag}: the page clears its state on ${mode === 'submit' ? 'a submit button' : mode === 'ctrl' ? 'Ctrl+Enter' : mode === 'tab' ? 'Tab-away' : 'Enter'} - the field stays clear`);
+}
+
+// --- mask6: cl-input-mask, the page rejects the completed value (review r6 step 4.7) ---
+// [field, component value, page value] after Tab-away, then after an unrelated re-render.
+for (const recipe of ['write', 'reset']) {
+    row('mask6', `M6-${recipe}`, 'regress', ['', '', '', '', '', ''], async h => {
+        await h.p.evaluate((r) => { window.recipe = r; const m = document.getElementById('m'); m.reset?.(); }, recipe); await wait(80);
+        await h.click('#m input'); await h.p.keyboard.type('12'); await h.p.keyboard.press('Tab'); await wait(80);
+        const g = () => h.p.evaluate(() => { const m = document.getElementById('m'); return [m.querySelector('input').value, m.state.value ?? '', document.querySelector('t-all').state.m]; });
+        const a = await g(); await h.tick(); return [...a, ...await g()];
+    }, `the page's change listener rejects "1-2" and ${recipe === 'write' ? 'writes the inner field' : "calls reset('value')"}: the field shows what the page holds`);
+}
+row('mask6', 'M6-partial', 'regress', ['1-_', '1-_', '1-_', ''], async h => {
+    await h.p.evaluate(() => { window.recipe = 'write'; const m = document.getElementById('m'); m.reset?.(); }); await wait(80);
+    await h.click('#m input'); await h.p.keyboard.type('1'); await wait(80);
+    const a = await h.val('#m input');
+    await h.p.evaluate(() => document.getElementById('m').reset?.()); await wait(100);
+    const b = await h.val('#m input');
+    await h.p.evaluate(() => document.getElementById('m').reset?.('value')); await wait(100);
+    return [a, b, await h.val('#m input'), await h.p.evaluate(() => document.getElementById('m').state.value ?? '')];
+}, "a half-typed mask survives reset() and reset('value') when the value does not change (componentlib.md)");
 
 // ---------------------------------------------------------------------------
 

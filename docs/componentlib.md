@@ -63,8 +63,17 @@ user has not changed it; the prop (`el.activeindex`) stays what the page wrote.
 - When the page passes a *different* value, it replaces the user's. An equal
   value (an equal copy of an array or object included) does not.
 - `el.reset('prop')` shows the page's value again even when it did not change
-  (a "reset" button); `el.reset()` resets every linked field - for `cl-calendar`
-  and `cl-autocomplete` that includes the half-typed text. `cl-input-mask`'s
+  (a "reset" button), at the next render; `el.reset()` resets every linked
+  field - for `cl-calendar` and `cl-autocomplete` that includes the half-typed
+  text.
+- A page that rejects typed text in a text field's `change` listener can call
+  `e.currentTarget.reset('value')` (the field shows the page's value at the next
+  render) or write the corrected text into the inner field
+  (`e.currentTarget.querySelector('input').value = out`), which the component
+  takes as its value. `cl-input-text`, `cl-input-password`, `cl-textarea`,
+  `cl-input-search`, `cl-code-editor`, `cl-otp` and `cl-input-mask` do both. A
+  filter in an `input` listener that never writes the field can leave the typed
+  text showing while the page's value is unchanged. `cl-input-mask`'s
   partial text is re-seeded only when the value it goes back to differs. Form
   reset comes with 1.4.
 - A half-typed date or mask, or autocomplete text, survives the page's

@@ -41,7 +41,12 @@ export class ClCalendar extends Component {
                 deps: () => this._draftInputs(),
                 keep: (t, text) => !this.isRange() && t === text
             }),
-            pickStart: linked(() => null, { deps: () => this._draftInputs() }),
+            // A start-only range value is a half pick: the next click completes it (as 1.2)
+            pickStart: linked(() => {
+                if (!this.isRange()) return null;
+                const r = this.computeValueRange();
+                return r.start != null && r.end == null ? r.start : null;
+            }, { deps: () => this._draftInputs() }),
             viewDate: linked((shown) => (this.isRange() ? this.computeValueRange().start : this.computeSelectedTs()) ?? shown ?? Date.now(),
                 { deps: () => [dateKey(this.state.value)] }),
             showPicker: false,
@@ -584,6 +589,8 @@ export class ClCalendar extends Component {
         const weekDays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
         const months = this.months;
         const years = this.years;
+        // One read of the linked field per render, not one per month and year cell
+        const view = new Date(this.state.viewDate), viewMonth = view.getMonth(), viewYear = view.getFullYear();
         return html`
             <div class="cl-calendar-wrapper">
                 ${when(this.props.label, html`
@@ -698,7 +705,7 @@ export class ClCalendar extends Component {
                                 ${each(months, (month, idx) => {
                                     const classes = [
                                         'month-cell',
-                                        this.isCurrentMonth(idx) ? 'current' : ''
+                                        viewMonth === idx ? 'current' : ''
                                     ].filter(Boolean).join(' ');
                                     return html`
                                         <div class="${classes}" on-click="${() => this.selectMonth(idx)}">
@@ -719,7 +726,7 @@ export class ClCalendar extends Component {
                                 ${each(years, year => {
                                     const classes = [
                                         'year-cell',
-                                        this.isCurrentYear(year) ? 'current' : ''
+                                        viewYear === year ? 'current' : ''
                                     ].filter(Boolean).join(' ');
                                     return html`
                                         <div class="${classes}" on-click="${() => this.selectYear(year)}">

@@ -61,7 +61,14 @@ export class ClCodeEditor extends Component {
     }
 
     // Drop the user's text: follow the page's prop again
-    reset(name) { resetLinked(this.state, name); }
+    reset(name) {
+        resetLinked(this.state, name);
+        // The field is written at the next render even when the value it follows
+        // did not change - a reset in a change listener (review r6 D-RESETNOW, owner N1)
+        this.nextRender().then(() => {
+            if (this._ta && this._ta.value !== String(this.state.value ?? '')) { this._ta.value = this.state.value ?? ''; this._paint(); }
+        });
+    }
 
     _showValue(newValue) {
         const next = newValue == null ? '' : String(newValue);
@@ -89,8 +96,11 @@ export class ClCodeEditor extends Component {
 
     handleInput(e) {
         this._paint();
-        this.state.value = this._ta.value;
-        this.emitChange(e, this._ta.value);
+        const typed = this._ta.value;
+        this.state.value = typed;
+        this.emitChange(e, typed);
+        // A change listener that wrote the field: take what it holds (review r6 O3)
+        if (this._ta.value !== typed && this._ta.value !== this.state.value) { this.state.value = this._ta.value; this._paint(); }
     }
 
     handleChange(e) {

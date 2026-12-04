@@ -151,6 +151,30 @@ are all in the DOM when it returns. One boundary: a component whose `template()`
 microtask, so right after `flushSync` its nodes and refs are still missing. Use
 `await nextRender()` for that case, and whenever you don't need synchronous rendering.
 
+A second boundary: a `flushSync()` called from a `propsChanged` while a commit is running. Its
+own writes are in the DOM when it returns, and so is any waiting component it wrote again (all
+of that component's props, as one batch); other components still waiting in the running commit
+are written after the handler returns, in the same frame. Such calls nested more than 10 deep
+return without flushing, with one `console.error` (`flushSync nested more than 10 deep - the
+rest continues at the next frame`), and the frame finishes the work.
+
+**The cap.** The loop runs at most 50 passes per `flushSync()` or frame. A pass is one round of
+"run the pending renders, commit the prop and attribute writes they queued": a value handed down
+through components costs one pass per component level whose props are delivered at the commit (a
+level that also mounts new elements in that render does not count), and a child that reports back
+to a parent that writes back costs one pass per round. Past 50 it logs `[VDX] <source>: still
+not quiet after 50 passes - the rest continues at the next frame` and returns, and the rest is
+committed at the next frame; a `flushSync()` in a drain that hit the cap returns without
+flushing. The deepest chain found in real apps forwards a value 2 levels.
+
+**Errors.** An error thrown in `propsChanged` or in a commit does not stop the rest: every
+handler of the batch runs and every write of the commit is made. Then `flushSync()`,
+`flushRenders()`, `setProps()` and a direct `el.prop = v` throw the first error to their caller;
+a `flushSync()` inside a handler throws into that handler. Errors after the first, and those of
+a commit nobody waited for synchronously - the frame's, or one during `await nextRender()`, which
+resolves with the DOM current - are reported on a timer, where `window.onerror` sees them. A
+render error puts the component in its error state, as before.
+
 **The timing contract.** After a state or prop write, `await nextRender()` (or
 `this.nextRender()`) resolves when `propsChanged` has run and the DOM is current at every
 component level. Without either, the write is committed in the next frame - all levels in that

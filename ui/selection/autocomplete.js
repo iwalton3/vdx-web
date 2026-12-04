@@ -87,6 +87,8 @@ export class ClAutocomplete extends Component {
         if (this.state.timeout) { clearTimeout(this.state.timeout); this.state.timeout = null; }
         this._pending = null;
         resetLinked(this.state, name);
+        // The typed text is a draft of the value: dropping the value drops it
+        if (name === 'value') resetLinked(this.state, 'inputValue');
     }
 
     propsChanged(prop) {
