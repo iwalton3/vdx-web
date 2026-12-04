@@ -149,25 +149,32 @@ Ordered by how likely your app is to hit it.
    - **`cl-input-text` no longer ignores a page write while it is focused** (an Enter or Escape
      handler that clears the field now clears it). Write the value back synchronously in the event
      handler; a debounced write-back can arrive after the user typed on.
-   - **A `change` listener that writes the field's inner input is shown at once.**
-     `cl-input-text`, `cl-input-password`, `cl-textarea`, `cl-input-search`, `cl-code-editor`,
-     `cl-otp` and `cl-input-mask` take what the field holds after their `change` when it is neither
-     what was typed nor their value (a digits-only filter that writes `1` over `1a`); 1.2 showed the
-     typed text until blur (`cl-input-mask` kept it). A listener that *reformats* the field (writes
-     `1,234` for `1234`) sets the component's value to that text, with no second `change`; the
-     page's own value replaces it when it arrives. A filter in an `input` listener that never
-     writes the field is not covered: when a frame falls between the keys, the page's value
-     equals the one already delivered, so the field keeps the typed text until the value changes,
-     as on 1.2.
+   - **To filter or reject typed text, a page writes its own state in the field's `change`
+     listener, then calls `e.currentTarget.reset('value')`**: the field shows the page's value at
+     the next render (docs/componentlib.md). The fields' events are 1.2's: `input`, validation,
+     `search` and `complete` describe the text as typed. `cl-otp` is accepted or cleared as a
+     whole code (check it on `complete`; clear it by setting the state to `''`, plus
+     `reset('value')` with `value=`), not rejected key by key.
+     Known: after `reset('value')`, `cl-textarea`'s autoresize height and `cl-input-mask`'s
+     "required" message stay as they were until the next input or blur.
+   - **`cl-otp`: Backspace on a filled box sends `change` once** (1.2 sent it twice: from the
+     browser's `input` and a timed re-read) and `complete` at most once.
    - **`reset()` writes the field, at the next render**, also when the value it goes back to is
      the one the field was last written with (a `change` listener that rejects a key with
      `reset('value')`); until that render the field may still show the old text.
-   - **`cl-input-text`, `cl-input-password`, `cl-input-number` and `cl-textarea` emit one fewer
-     `change`**: the browser's own `change` on blur or Enter is no longer re-emitted with a value
-     typing already emitted (`cl-input-number` still emits when its commit clamps the value). The
-     repeat raced a key handler that cleared the field - Enter on the inputs, Tab-away on
-     `cl-textarea`: it arrived before the cleared value reached the component and x-model wrote
-     the typed text back (1.2 too).
+   - **`cl-input-text`, `cl-input-password`, `cl-input-number` and `cl-textarea` no longer re-emit
+     the browser's own `change`** on blur or Enter with a value typing already emitted
+     (`cl-input-number` still emits when its commit clamps the value). The repeat raced a key
+     handler that cleared the field - Enter on the inputs, Tab-away on `cl-textarea`: it arrived
+     before the cleared value reached the component and x-model wrote the typed text back (1.2
+     too). Instead, after typing, `cl-input-text`, `cl-input-password` and `cl-textarea` send
+     `change` once more one frame after blur, only while the page has not changed its value
+     since: a `change` listener that wrote the inner field (a digits-only filter writing `1`
+     over `1a`) is still corrected on blur, as on 1.2, and a field the page cleared stays clear.
+     Under x-model the blur adds no `change`. With `pattern` the correction now holds (1.2 kept
+     the typed text), and "Invalid format" can show for that one frame. `cl-textarea` and
+     `cl-code-editor` show such a write while typing, as on 1.2: their field follows the page's
+     value, never the typed text.
    - **Known: `cl-input-mask` under `x-model` reports its value on blur**, so an Enter handler
      that "clears" it sets state to the `''` it already holds and the typed text stays, and a
      clear in a Tab keydown is followed by the blur's report of the typed text. Unchanged from 1.2.
@@ -235,42 +242,60 @@ Ordered by how likely your app is to hit it.
    - **A value reaches every level in the frame it is committed in.** 1.2 committed one component
      level per frame (a value five components deep showed on the fifth frame); the frame now
      commits, runs the renders that queued and commits again until nothing is pending - the loop
-     `flushSync()` uses. That loop runs at most 50 passes per `flushSync()` or frame. A pass is one
+     `flushSync()` uses. That loop runs at most 50 passes per `flushSync()`, frame or awaited
+     `nextRender()` (there a pass is one microtask round whose commit had writes). A pass is one
      round of running the pending renders and committing the prop and attribute writes they
      queued: a value handed down costs one pass per component level whose props are delivered at
      the commit (a level that also mounts new elements in that render does not count), and a child
      that reports back to a parent that writes back costs one pass per round. Past 50 it logs one
      `console.error` (`[VDX] frame commit: still not quiet after 50 passes - the rest continues at
-     the next frame`, or `flushSync:`) and the rest continues at the next frame; `flushSync()`
-     returns with it not yet done. The longest chain found in `ui/`, mrepo-web and codemap forwards
+     the next frame`, or `flushSync:`, `nextRender:`) and the rest continues at the next frame;
+     `flushSync()` returns with it not yet done, and a pending `await nextRender()` resolves with
+     the DOM not yet current; an `await nextRender()` begun after the stop resolves after that
+     frame (in a hidden page, on the next task; at most about 100 ms otherwise). On 1.2 a loop under `nextRender()` spun without a frame (a prop
+     echo) or ended in a `RangeError` (nested `flushSync()`). The longest chain found in `ui/`, mrepo-web and codemap forwards
      a value 2 levels.
    - **An error in `propsChanged` or in a commit no longer stops the rest of the work**: every
      handler of the batch runs and every component and attribute of the commit is written. Then
      `flushSync()`, `flushRenders()`, `setProps()` and a direct `el.x = v` throw the first error to
-     their caller (a `flushSync()` inside a handler throws into that handler). Errors after the
-     first, a frame commit's errors and those of a commit nobody waited for synchronously - including
-     `await nextRender()`, which resolves with the DOM current - are reported on a timer
-     (`window.onerror`). 1.2 threw at the first error and skipped the rest of that batch; a frame
-     commit's remaining writes waited for the next frame.
-   - **A queued `propsChanged` call whose prop changed again before it ran is skipped**, so
-     `newValue` always equals the prop. A component that writes its own prop `b` in
-     `propsChanged('a')` is told about its own write, not the parent's earlier value for `b`; the
-     prop keeps the component's value until the parent's changes again.
+     their caller (a `flushSync()` inside a handler throws into that handler). A `flushSync()`
+     throws the first `propsChanged` or commit error of everything it drained, from any component,
+     as on 1.2. Errors after the first, a frame commit's errors and those of a commit nobody waited
+     for synchronously - including `await nextRender()` - are reported on a timer
+     (`window.onerror`); so are the later errors of a `setProps()` or direct set made inside a
+     running `flushSync()`, which never join that `flushSync()`'s. A render error (the component's
+     error state) and an effect error (`[Effect Error]`) never reach a caller, as on 1.2. 1.2 threw
+     at the first error and skipped the rest of that batch; a frame commit's remaining writes
+     waited for the next frame. The windowing controller's `refresh()` and `scrollToIndex()` now
+     report the range to `onRange` and scroll before such an error reaches their caller; on 1.2
+     another component's error skipped both.
+   - **A queued `propsChanged` call whose prop no longer holds the queued value is skipped**, so
+     `newValue` always equals the prop. A prop that changes and changes back before the call runs
+     (A -> B -> A, in the component's own handler) is delivered again, with the older `oldValue`.
+     A component that writes its own prop `b` in `propsChanged('a')` is told about its own write,
+     not the parent's earlier value for `b`; the prop keeps the component's value until the
+     parent's changes again.
    - **A `propsChanged` that calls `flushSync()` during a frame commit** gets its own writes
      committed (its DOM is current after the call), and a waiting component it wrote again is
      committed inside the call, all of that component's props as one batch, as on 1.2. Other
      components still waiting in that commit are written after it returns, in the same frame - on
      1.2 they were written inside the call - so a handler that flushSyncs and then reads such a
      sibling's DOM sees it stale. No such handler in `ui/`, mrepo-web or codemap (the only nested
-     `flushSync()` there, `cl-virtual-list`'s, is 1 deep).
-   - **A `flushSync()` nested more than 10 deep inside commits returns without flushing**, with one
+     `flushSync()` there, `cl-virtual-list`'s, is 1 deep). When the commit runs inside the render's
+     own flush (a render that created elements), `flushSync()` there returns without flushing, as
+     on 1.2.
+   - **A `flushSync()` nested more than 10 deep, counting the outermost flush (the frame's, a
+     `flushSync()` or an awaited `nextRender()`), returns without flushing**, with one
      `console.error` (`[VDX] flushSync: flushSync nested more than 10 deep - the rest continues at
      the next frame`), and the frame finishes the work; so does every `flushSync()` in a drain that
      already hit the 50-pass cap. Handlers that each `flushSync()` a change the others receive,
      more than 10 deep, therefore finish in a second frame with one `console.error`; 1.2 finished
      small ones in the frame, overflowed the stack from about 200 and left about 3,000 stale. A
-     loop that never settles through nested `flushSync()` calls is stopped, about 10 calls a frame;
-     on 1.2 it ended in a `RangeError`.
+     loop that never settles through nested `flushSync()` calls is stopped, about 10 calls a frame,
+     under a frame, a `flushSync()` or an awaited `nextRender()`; on 1.2 it ended in a `RangeError`.
+   - **Known: a host-applied name (`hidden`, `spellcheck`, `class`) that a component also
+     declares as a prop can end with the older value after a nested `flushSync()`**: the prop and
+     the attribute disagree. Unchanged from 1.2; fixed in 1.4.
 
 11. **Fixes you may have worked around** - check for a workaround that now double-applies:
    `flushSync()` runs until nothing is pending (a wrapper's inner control is written once; it
@@ -350,7 +375,10 @@ Ordered by how likely your app is to hit it.
 - **`linked(value, { deps, live: true })`** also follows state, not only props: while a written
   value is held and the component is connected, each write to what `deps()` reads (`value()`
   without `deps`) is compared, so a store or the component's own state going A -> B -> A in one
-  tick ends the user's value; an equal copy does not. Without `live`, a field settles on a prop
+  tick ends the user's value; an equal copy does not. The compare runs once per proxy mutation,
+  after all of it (adding a key, a `push()`). Writing another `linked()` field, or an accessor
+  whose setter writes other reactive keys, is several writes: the compare after the first can
+  end the held value. Without `live`, a field settles on a prop
   change, or at its next read for other sources (an A -> B -> A between reads keeps the user's
   value). `deps`, `keep` and `value` must not write the field they guard. A user effect that
   loops through a live field is disposed and logged, like any effect loop.
@@ -435,13 +463,14 @@ Ordered by how likely your app is to hit it.
 ### Size
 
 - `dist/framework.js` gzip (stdin, GNU gzip default level, one machine): 31,766 B (1.2.0) ->
-  33,943 B (1.3.0), **+2,177 B (+6.9%)**. Review round 4 took out `controllable`, `propmap` and its
+  34,422 B (1.3.0), **+2,656 B (+8.4%)**. Review round 4 took out `controllable`, `propmap` and its
   refused-write error state, `model-filter` and default scroll preservation (35,566 B before it)
   and added the `linked()` seam (installing state fields, a settle after a prop commit, `delete` as
   reset), the `onReorder` hook and readable detached getters; round 5 added `live`, the one-batch
   commit and the drain to quiet (+249 B); round 6 the ordered nested commit, the drain's single
-  stop and the error rule (+622 B). `dist/utils.js`: 3,028 -> 4,256 B (`linked()`,
-  `keepScroll`). Per commit in each commit message.
+  stop and the error rule (+622 B); round 7 nextRender's cap and the per-mutation `live` compare
+  (+236 B); round 8 the bounded frame wait after a stop, the post-commit branch check and the
+  single `live` compare (+256 B). `dist/utils.js`: 3,028 -> 4,256 B (`linked()`, `keepScroll`). Per commit in each commit message.
 - Speed against 1.2.0 (headless Chromium and Chrome, median of five runs; the review's benches,
   [docs/tasklists/2026-12-03-v1x-review-r6/bench-r6-summary.md](docs/tasklists/2026-12-03-v1x-review-r6/bench-r6-summary.md)):
   `setProps`, a re-render of 1000 children, mounting 1000 component rows and the commit loop per
@@ -477,6 +506,8 @@ Ordered by how likely your app is to hit it.
 - Template lint: a subclass that redeclares a flag as a string prop is classified as the runtime
   does (`t13` flagged it); a report lands on its own element's line, not on an earlier element
   with the same attribute text that was skipped, nor on a commented-out copy.
+- Template lint: `t5-props` no longer warns on `children=` or `slots=` passed to a component; both
+  are reserved props, never declared.
 - `lib/framework.js` exports `STATE_FIELD`, the symbol `linked()` (in `lib/utils.js`) uses to
   install itself in a component's state. It is how utils reaches core, not documented API.
 - `setDebugComponentHooks`' `propSet` hook is called `(tag, prop, value, isMounted)`; 1.2 passed

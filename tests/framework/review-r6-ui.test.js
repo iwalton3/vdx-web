@@ -177,10 +177,6 @@ describe('review r6 O3 / D-RESETNOW: a page that filters in its change listener'
     for (const tag of ['cl-input-text', 'cl-input-password', 'cl-textarea']) {
         for (const split of [false, true]) {
             const when = split ? 'a frame between keys' : 'keys in one frame';
-            it(`${tag} O3: the listener writes the inner field (${when}) - the field shows the filtered value`, async () => {
-                const got = await run(tag, 'write', '1a', split);
-                assert.equal(got, '["1","1","1",2] blur ["1","1","1"]');
-            });
             it(`${tag} D-RESETNOW: the listener calls reset('value') only (${when}) - the field shows the page's value`, async () => {
                 const got = await run(tag, 'reset', '1a', split);
                 assert.equal(got, '["1","1","1",2] blur ["1","1","1"]');
@@ -235,7 +231,7 @@ async function run(tag, r) {
     p.remove(); return { got, ok };
 }
 describe('review r6 O3 / D-RESETNOW, the other per-keystroke fields: the page rejects the second key', function (it) {
-    for (const tag of Object.keys(CASES)) for (const r of (tag === 'cl-input-number' ? ['write'] : ['write', 'reset'])) {   // cl-input-number has no reset(): its field is bound to the prop
+    for (const tag of Object.keys(CASES)) for (const r of (tag === 'cl-input-number' ? ['write'] : ['reset'])) {   // the field-write adopt went with direction A (review r8)   // cl-input-number has no reset(): its field is bound to the prop
         it(`${tag}: the listener ${r === 'write' ? 'writes the field back' : "calls reset('value')"} - the field shows what the page holds`, async () => {
             const { got, ok } = await run(tag, r);
             assert.ok(ok, got);

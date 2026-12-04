@@ -68,7 +68,7 @@ Router library for client-side routing:
 <router-outlet></router-outlet>
 ```
 
-### utils.js (~<span data-measure="utils-raw">11</span> KB)
+### utils.js (~<span data-measure="utils-raw">12</span> KB)
 Utility functions for common tasks:
 - **Notifications:** `notify(message, severity, ttl)`, `notifications` store
 - **Dark theme:** `darkTheme` reactive store
@@ -346,7 +346,7 @@ Then open: http://localhost:9000/bundle-demo/
 - Store system (Store class, createStore)
 
 **router.js:** ~<span data-measure="router-raw">13</span> KB uncompressed
-**utils.js:** ~<span data-measure="utils-raw">11</span> KB uncompressed
+**utils.js:** ~<span data-measure="utils-raw">12</span> KB uncompressed
 
 ## Use Cases
 

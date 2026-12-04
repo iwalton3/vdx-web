@@ -391,6 +391,33 @@ class T extends Component {
 }
 defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
 
+// blur8 (review r8, Q-BLUR): the blur re-emit on the three fields that get it. f*: the change
+// listener writes digits into the inner field and its state (1.2's blur correction); t*: x-model,
+// the page clears its state in a Tab keydown (the race round 6 step 4.6b removed); x*: x-model,
+// no listener (counts the changes a blur adds).
+PAGES.blur8 = `
+import { defineComponent, Component, html } from '/lib/framework.js';
+import '/ui/form/input-text.js'; import '/ui/form/input-password.js'; import '/ui/form/textarea.js';
+window.changes = {};
+class T extends Component {
+  state = { ftx: '', fpw: '', fta: '', ttx: '', tpw: '', tta: '', xtx: '', tick: 0 };
+  fix(e) { const el = e.currentTarget, out = String(e.detail.value).replace(/[^0-9]/g, '');
+    if (out !== e.detail.value) el.querySelector('input, textarea').value = out; this.state[el.id] = out; }
+  clear(e) { if (e.key === 'Tab') this.state[e.currentTarget.id] = ''; }
+  template() { return html\`
+    <cl-input-text id="ftx" value="\${this.state.ftx}" on-change="fix"></cl-input-text>
+    <cl-input-password id="fpw" value="\${this.state.fpw}" on-change="fix"></cl-input-password>
+    <cl-textarea id="fta" value="\${this.state.fta}" on-change="fix"></cl-textarea>
+    <cl-input-text id="ttx" x-model="ttx" on-keydown="clear"></cl-input-text>
+    <cl-input-password id="tpw" x-model="tpw" on-keydown="clear"></cl-input-password>
+    <cl-textarea id="tta" x-model="tta" on-keydown="clear"></cl-textarea>
+    <cl-input-text id="xtx" x-model="xtx"></cl-input-text>
+    <button id="tick" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>\`; }
+}
+defineComponent('t-all', T); document.body.append(document.createElement('t-all'));
+document.addEventListener('change', e => { if (e instanceof CustomEvent && e.target.id) window.changes[e.target.id] = (window.changes[e.target.id] || 0) + 1; }, true);
+window.ready = true;`;
+
 // Review r6 step 4.7: cl-input-mask under the O3 shape, with real keys (synthetic input
 // events do not drive the mask). The page rejects the completed value in its change
 // listener - which arrives on blur - and either writes the inner field or calls reset('value').
@@ -399,13 +426,79 @@ import { defineComponent, Component, html } from '/lib/framework.js';
 import '/ui/form/input-mask.js';
 window.recipe = 'write';
 class T extends Component {
-  state = { m: '', tick: 0 };
+  state = { m: '', ac: '', tick: 0 };
   reject(e) { if (window.recipe === 'reset') e.currentTarget.reset('value'); else e.currentTarget.querySelector('input').value = ''; }
   template() { return html\`
     <cl-input-mask id="m" mask="9-9" value="\${this.state.m}" on-change="reject"></cl-input-mask>
+    <cl-input-mask id="ac" mask="9-9" auto-clear="\${true}" x-model="ac"></cl-input-mask>
     <button id="tick" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>\`; }
 }
 defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
+
+// adopt7 (review r7, D-ADOPT): each field's change listener rejects or rewrites what was
+// typed (triage/2026-12-03-v1x-review-r7/probes/measure/adopt-probe-a.mjs). The rows reload
+// the page each (h.adopt), and read the events at a document capture listener.
+PAGES.adopt7 = `
+import { defineComponent, Component, html } from '/lib/framework.js';
+import '/ui/form/input-text.js'; import '/ui/form/input-password.js'; import '/ui/form/input-search.js';
+import '/ui/form/textarea.js'; import '/ui/form/otp.js'; import '/ui/form/code-editor.js'; import '/ui/form/input-mask.js';
+window.log = []; window.mode = 'correct';
+const field = el => el.tagName === 'CL-OTP' ? null : el.querySelector('input, textarea');
+const read = el => el.tagName === 'CL-OTP' ? [...el.querySelectorAll('.otp-box')].map(b => b.value).join('') : field(el).value;
+const write = (el, v) => { if (el.tagName === 'CL-OTP') { const b = [...el.querySelectorAll('.otp-box')]; b.forEach((x, i) => { x.value = v[i] || ''; }); } else field(el).value = v; };
+// The page's rule per field: typed -> accepted text
+const rules = {
+  t1: t => t.toLowerCase(),                 // pattern ^[a-z]*$, page lowercases
+  t2: t => t.includes('x') ? '' : t,         // required, page refuses 'x' by emptying
+  pw: t => t.slice(0, 3),                    // maxlength 3, page truncates
+  s1: t => t.replace(/[0-9]/g, ''),          // page strips digits
+  s2: t => t.replace(/[0-9]/g, ''),
+  ta: t => t.replace(/\\n/g, ' '),          // autoresize rows=1, page refuses newlines
+  otp: t => t.replace(/9/g, ''),             // page refuses 9 (the box is emptied)
+  ce: t => t.toUpperCase(),
+  m: t => '',                                // mask 9-9 required, page refuses the completed value
+};
+class T extends Component {
+  state = { t1: '', t2: '', t4: '', t5: '', pw: '', s1: '', s2: '', ta: '', otp: '', ce: '', m: '', m2: '', tick: 0 };
+  // mode correct: write the field and store the accepted text; recipe: store the accepted text, then reset('value') (docs/componentlib.md); keep: reset('value') only
+  reject(e) {
+    const el = e.currentTarget, id = el.id, typed = e.detail.value;
+    const out = rules[id](typed);
+    if (window.mode === 'recipe') { this.state[id] = out; el.reset('value'); return; }
+    if (window.mode === 'keep') { el.reset('value'); return; }
+    if (out !== typed) write(el, out);
+    this.state[id] = out;
+  }
+  // a page whose input listener writes the field (lowercase), with no change listener
+  lowerOnInput(e) { const f = e.currentTarget.querySelector('input'); const lo = f.value.toLowerCase(); if (lo !== f.value) f.value = lo; }
+  seeState(e) { window.log.push({ ev: 'seen', id: 't5', detail: e.detail.value, page: this.state.t5 }); }
+  template() { return html\`
+    <cl-input-text id="t1" pattern="^[a-z]*$" value="\${this.state.t1}" on-change="reject"></cl-input-text>
+    <cl-input-text id="t2" required="\${true}" value="\${this.state.t2}" on-change="reject"></cl-input-text>
+    <cl-input-text id="t4" value="\${this.state.t4}" on-input="lowerOnInput"></cl-input-text>
+    <cl-input-text id="t5" x-model="t5" on-input="seeState"></cl-input-text>
+    <cl-input-password id="pw" maxlength="\${3}" value="\${this.state.pw}" on-change="reject"></cl-input-password>
+    <cl-input-search id="s1" debounce="\${100}" suggestions="\${['apple', 'apricot', 'cherry']}" value="\${this.state.s1}" on-change="reject"></cl-input-search>
+    <cl-input-search id="s2" debounce="\${100}" suggestions="\${['apple', 'apricot', 'cherry']}" value="\${this.state.s2}" on-change="reject"></cl-input-search>
+    <cl-textarea id="ta" rows="\${1}" autoresize="\${true}" value="\${this.state.ta}" on-change="reject"></cl-textarea>
+    <cl-otp id="otp" length="\${4}" value="\${this.state.otp}" on-change="reject"></cl-otp>
+    <cl-code-editor id="ce" value="\${this.state.ce}" on-change="reject"></cl-code-editor>
+    <cl-input-mask id="m" mask="9-9" required="\${true}" value="\${this.state.m}" on-change="reject"></cl-input-mask>
+    <cl-input-mask id="m2" mask="9-9" auto-clear="\${true}" x-model="m2"></cl-input-mask>
+    <button id="tick" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>\`; }
+}
+defineComponent('t-all', T); document.body.append(document.createElement('t-all'));
+for (const name of ['input', 'change', 'search', 'complete']) document.addEventListener(name, e => {
+  if (!(e instanceof CustomEvent)) return;
+  const el = e.target.closest('[id]'); if (el) window.log.push({ ev: name, id: el.id, detail: e.detail && e.detail.value });
+}, true);
+// [event names] -> the details sent for id, in order
+window.evs = (id, name) => window.log.filter(x => x.id === id && x.ev === name).map(x => x.detail);
+window.asnap = (id) => {
+  const el = document.getElementById(id), ta = el.querySelector('textarea');
+  return { field: read(el), internalError: el.state.internalError, showSuggestions: el.state.showSuggestions, height: ta && ta.style.height };
+};
+window.ready = true;`;
 
 // ---------------------------------------------------------------------------
 // Rows. run(h) returns `got`; the row passes when got equals want.
@@ -567,8 +660,10 @@ for (const [suffix, how] of [['', 'a frame between the last two keys'], ['s', 'e
     pr(`P13${suffix}`, 'regress', ['1', '1', '1'], async h => {
         await clearField(h, 'aemu', 'aemu');
         if (suffix) await sameTask(h, '#aemu input', '1a'); else await splitKeys(h, '#aemu input', '1', 'a');
-        return [await h.val('#aemu input'), await h.p.evaluate(() => document.getElementById('aemu').state.value), await h.st('aemu')];
-    }, `parent filters in the change listener and writes the inner field, ${how}: the corrected value shows (review r6 O3)`);
+        await h.p.keyboard.press('Tab'); await wait(100);
+        const a = [await h.val('#aemu input'), await h.st('aemu')]; await h.tick();
+        return [...a, await h.val('#aemu input')];
+    }, `parent filters in the change listener and writes the inner field, ${how}: [field, page] after Tab-away, field after a re-render - corrected on blur, as 1.2 (review r8 Q-BLUR)`);
 }
 pr('P15', 'regress', ['', '', '["a","b"]'], async h => {
     await h.click('#chips input'); await h.p.keyboard.sendCharacter('a,b,'); await wait(80);
@@ -695,9 +790,34 @@ for (const [id, tag, modes] of ENTER2) for (const mode of modes) {
     }, `${tag}: the page clears its state on ${mode === 'submit' ? 'a submit button' : mode === 'ctrl' ? 'Ctrl+Enter' : mode === 'tab' ? 'Tab-away' : 'Enter'} - the field stays clear`);
 }
 
+// --- blur8: [field, page] after Tab-away, then the field after a re-render ---
+for (const [id, sel] of [['tx', 'input'], ['pw', 'input'], ['ta', 'textarea']]) {
+    row('blur8', `fix-${id}`, 'regress', ['1', '1', '1'], async h => {
+        await h.click(`#f${id} ${sel}`); await h.p.keyboard.type('1a', { delay: 40 }); await wait(80);
+        await h.p.keyboard.press('Tab'); await wait(100);
+        const a = [await h.val(`#f${id} ${sel}`), await h.st(`f${id}`)]; await h.tick();
+        return [...a, await h.val(`#f${id} ${sel}`)];
+    }, `the change listener writes "1" into the inner field over "1a": corrected on blur, as 1.2`);
+    row('blur8', `tab-${id}`, 'regress', ['', '', ''], async h => {
+        await h.typeIn(`#t${id} ${sel}`, '123'); await h.p.keyboard.press('Tab'); await wait(100);
+        const a = [await h.val(`#t${id} ${sel}`), await h.st(`t${id}`)]; await h.tick();
+        return [...a, await h.val(`#t${id} ${sel}`)];
+    }, `x-model, the page clears its state in a Tab keydown: the field stays clear (the blur sends no typed text back)`);
+}
+row('blur8', 'typed-ta', 'regress', ['1', '1'], async h => {
+    // the page is shared with fix-ta, which leaves "1": select it so the keys replace it
+    await h.click('#fta textarea'); await h.p.keyboard.down('Control'); await h.p.keyboard.press('a'); await h.p.keyboard.up('Control');
+    await h.p.keyboard.type('1a', { delay: 40 }); await wait(80);
+    return [await h.val('#fta textarea'), await h.st('fta')];
+}, 'cl-textarea, the change listener writes "1" over "1a": the field shows it while typing, as 1.2 (it is bound to the page\'s value)');
+row('blur8', 'xm-count', 'regress', 3, async h => {
+    await h.typeIn('#xtx input', '123'); await h.p.keyboard.press('Tab'); await wait(150);
+    return h.p.evaluate(() => window.changes.xtx);
+}, 'x-model, no listener: three keys, three changes - the blur adds none');
+
 // --- mask6: cl-input-mask, the page rejects the completed value (review r6 step 4.7) ---
 // [field, component value, page value] after Tab-away, then after an unrelated re-render.
-for (const recipe of ['write', 'reset']) {
+for (const recipe of ['reset']) {
     row('mask6', `M6-${recipe}`, 'regress', ['', '', '', '', '', ''], async h => {
         await h.p.evaluate((r) => { window.recipe = r; const m = document.getElementById('m'); m.reset?.(); }, recipe); await wait(80);
         await h.click('#m input'); await h.p.keyboard.type('12'); await h.p.keyboard.press('Tab'); await wait(80);
@@ -714,6 +834,61 @@ row('mask6', 'M6-partial', 'regress', ['1-_', '1-_', '1-_', ''], async h => {
     await h.p.evaluate(() => document.getElementById('m').reset?.('value')); await wait(100);
     return [a, b, await h.val('#m input'), await h.p.evaluate(() => document.getElementById('m').state.value ?? '')];
 }, "a half-typed mask survives reset() and reset('value') when the value does not change (componentlib.md)");
+// Review r7 C8 (CR1): blur's own autoClear is not a change listener's write - the O3 adopt
+// must not put the cleared draft back. [field, filled slots, component value, page value], then after a re-render.
+row('mask6', 'M6-autoclear', 'regress', ['', 0, '', '', '', 0], async h => {
+    await h.click('#ac input'); await h.p.keyboard.type('1'); await h.p.keyboard.press('Tab'); await wait(80);
+    const g = () => h.p.evaluate(() => { const m = document.getElementById('ac'); return [m.querySelector('input').value, m.state.buffer.filter(c => c).length, m.state.value ?? '', document.querySelector('t-all').state.ac]; });
+    const a = await g(); await h.tick(); const b = await g(); return [...a, b[0], b[1]];
+}, 'auto-clear: a half-typed mask is cleared on Tab-away and stays cleared');
+
+// --- adopt7: the page's change listener runs before input/search/complete, which carry
+// the value after it (review r7, D-ADOPT; owner Q1: a keystroke the listener rejects with
+// reset('value') sends nothing more). Before/after values: the r7 plan, step 2.1.
+const type = (h, sel, text) => async () => { await h.click(sel); await h.p.keyboard.type(text); };
+
+// adopt7 rows: input-text
+row('adopt7', 't1-recipe', 'regress', [['a', 'ab', 'abC'], 'abc'], async h => {
+    await h.adopt('recipe', type(h, '#t1 input', 'abC'));
+    return [await h.evs('t1', 'input'), (await h.asnap('t1')).field];
+}, "recipe, the page lowercases: input for every key (the typed text, as 1.2), and the field shows what the page holds");
+row('adopt7', 't5-xmodel-oninput', 'regress', [{ detail: 'a', page: '' }, { detail: 'ab', page: 'a' }], async h => {
+    await h.adopt('correct', type(h, '#t5 input', 'ab'));
+    return h.p.evaluate(() => window.log.filter(x => x.ev === 'seen').map(x => ({ detail: x.detail, page: x.page })));
+}, 'as 1.2: input comes before change, so under x-model an input listener sees the page state before this key');
+
+// adopt7 rows: input-password
+row('adopt7', 'pw-recipe', 'regress', [['a', 'ab', 'abc', 'abcd'], 'abc'], async h => {
+    await h.adopt('recipe', type(h, '#pw input', 'abcd'));
+    return [await h.evs('pw', 'input'), (await h.asnap('pw')).field];
+}, "recipe, the page truncates to 3: input for every key, and the field shows what the page holds");
+
+// adopt7 rows: input-search
+row('adopt7', 's1-recipe', 'regress', [['a', 'a1'], 'a'], async h => {
+    await h.adopt('recipe', type(h, '#s1 input', 'a1'));
+    return [await h.evs('s1', 'input'), (await h.asnap('s1')).field];
+}, "recipe, the page strips digits: input for every key, and the field shows what the page holds");
+
+// adopt7 rows: otp
+row('adopt7', 'otp-backspace-reject', 'regress', [['134'], [], '1234', 1], async h => {
+    await h.adopt('correct', type(h, '#otp .otp-box', '1234'));
+    await h.p.evaluate(() => { window.mode = 'keep'; window.log = []; });
+    await h.click('#otp .otp-box:nth-child(2)'); await h.p.keyboard.press('Backspace'); await wait(120);
+    const focus = await h.p.evaluate(() => [...document.querySelectorAll('#otp .otp-box')].indexOf(document.activeElement));
+    return [await h.evs('otp', 'change'), await h.evs('otp', 'complete'), (await h.asnap('otp')).field, focus];
+}, "Backspace on a filled box, the page rejects it with reset('value'): one change, nothing after the boxes are restored (review r8 C1), focus stays on the box");
+row('adopt7', 'otp-backspace-correct', 'regress', [['134'], []], async h => {
+    await h.adopt('correct', type(h, '#otp .otp-box', '1234'));
+    await h.p.evaluate(() => { window.log = []; });
+    await h.click('#otp .otp-box:nth-child(2)'); await h.p.keyboard.press('Backspace'); await wait(120);
+    return [await h.evs('otp', 'change'), await h.evs('otp', 'complete')];
+}, 'Backspace on a filled box, the page accepts: change once (1.2 sent the shortened code twice)');
+
+// adopt7 rows: input-mask
+row('adopt7', 'm2-autoclear-nolistener', 'regress', 'Please complete the field', async h => {
+    await h.adopt('correct', async () => { await h.click('#m2 input'); await h.p.keyboard.type('1'); await h.p.keyboard.press('Tab'); });
+    return (await h.asnap('m2')).internalError;
+}, 'auto-clear with no change listener: the half-typed value is still reported');
 
 // ---------------------------------------------------------------------------
 
@@ -756,6 +931,14 @@ for (const pid of pageIds) {
             const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked');
             Object.defineProperty(el, 'checked', { get() { return d.get.call(this); }, set(v) { window.writes.push(v); d.set.call(this, v); } });
         }, s),
+        // adopt7: a fresh page, the mode set, the keys; then past the search debounce
+        adopt: async (mode, keys) => {
+            await p.reload(); await p.waitForFunction('window.ready', { timeout: 10000 }); await wait(150);
+            await p.evaluate(m => { window.mode = m; }, mode);
+            await keys(); await wait(250);
+        },
+        evs: (id, name) => p.evaluate((id, name) => window.evs(id, name), id, name),
+        asnap: id => p.evaluate(id => window.asnap(id), id),
         queue: async () => [await p.$$eval('#queue .sc', a => a.map(i => i.checked)), await p.evaluate(() => Array.from(document.querySelector('t-all').state.selIdx).sort())],
     };
     for (const r of rows) {

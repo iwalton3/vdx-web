@@ -349,8 +349,11 @@ class MyTabs extends Component {
   (`value()` without `deps`), while a written value is held and the component is connected, so
   that round trip ends the user's value; an equal copy does not. The compare runs once the write
   has propagated (every getter over that source sees it), before the statement after the write.
-  It runs per write: a store method that writes `lo` then `hi` is compared after each, the first
-  time with the new `lo` and the old `hi`. It stops listening while the
+  It runs per write - one proxy mutation, so adding or deleting a key or a `push()` is compared
+  once, after all of it: a store method that writes `lo` then `hi` is compared after each, the
+  first time with the new `lo` and the old `hi`. Writing another `linked()` field, or an accessor
+  whose setter writes other reactive keys, is several writes: the compare after the first can end
+  the held value. It stops listening while the
   component is detached (a source changed meanwhile is still seen at the first read after it
   reconnects; one that went `A -> B -> A` meanwhile is not). A user effect that loops through a
   live field (writes the state it follows from the field) is disposed and logged by the effect
@@ -1057,7 +1060,7 @@ propsChanged(prop, newValue, oldValue) {
 - Called only while the element is connected - a change made while it is detached is not delivered (read it in a getter or a [`linked()` field](#values-the-user-and-the-page-share-linked), which see it)
 - Not called if the prop value is the same as before (strict equality)
 - Multiple prop changes in a single update will result in multiple calls, made after every prop of the update is stored (a sibling prop read in the callback is current)
-- A call whose prop changed again before it ran is skipped, so `newValue` always equals the prop: a component that writes its own prop `b` in `propsChanged('a')` is told about its own write, not the parent's earlier value for `b`
+- A queued call whose prop no longer holds the queued value is skipped, so `newValue` always equals the prop: a component that writes its own prop `b` in `propsChanged('a')` is told about its own write, not the parent's earlier value for `b`. A prop that changes and changes back before the call runs (`A -> B -> A`, in the component's own handler) is delivered again, with the older `oldValue`
 - A throw does not stop the other calls; the first error goes to whoever made the change (`setProps()`, `flushSync()`), the rest to `window.onerror` (see [reactivity.md](reactivity.md#what-flushsync-guarantees))
 
 **Wrapping a text field.** A component that binds an inner field to a prop

@@ -18,7 +18,7 @@
  * @fires change - detail: { value } - fired live on every edit (x-model compatible)
  */
 import { linked, resetLinked } from '../../lib/utils.js';
-import { defineComponent, html, when, boolProp, Component, watch } from '../../lib/framework.js';
+import { defineComponent, html, when, boolProp, Component } from '../../lib/framework.js';
 import { highlightVdx } from './vdx-highlight.js';
 
 let codeEditorIdCounter = 0;
@@ -53,11 +53,12 @@ export class ClCodeEditor extends Component {
         this._ta.wrap = 'soft';
         this._ta.value = this.state.value || '';
         this._paint();
-        this._stopValue = watch(() => this.state.value, (v) => this._showValue(v));
     }
 
-    unmounted() {
-        this._stopValue();
+    // The page's value, not state.value: typing must not write the field, or a change
+    // listener's write to it is overwritten until blur (1.2 never wrote it)
+    propsChanged(prop, newValue) {
+        if (prop === 'value' && this._ta) this._showValue(newValue);
     }
 
     // Drop the user's text: follow the page's prop again
@@ -96,11 +97,8 @@ export class ClCodeEditor extends Component {
 
     handleInput(e) {
         this._paint();
-        const typed = this._ta.value;
-        this.state.value = typed;
-        this.emitChange(e, typed);
-        // A change listener that wrote the field: take what it holds (review r6 O3)
-        if (this._ta.value !== typed && this._ta.value !== this.state.value) { this.state.value = this._ta.value; this._paint(); }
+        this.state.value = this._ta.value;
+        this.emitChange(e, this._ta.value);
     }
 
     handleChange(e) {

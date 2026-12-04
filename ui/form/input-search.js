@@ -76,8 +76,6 @@ export class ClInputSearch extends Component {
 
         // Emit change event for x-model compatibility
         this.emitChange(e, value);
-        // A change listener that wrote the field: take what it holds (review r6 O3)
-        if (e.target.value !== value && e.target.value !== this.state.value) this.state.value = e.target.value;
 
         // Debounce search event
         if (this._debounceTimer) {

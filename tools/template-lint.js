@@ -1322,6 +1322,7 @@ export function lintTemplates(source, filePath, registry, options = {}) {
 
             for (const [attrName, def] of Object.entries(node.attrs || {})) {
                 if (attrName === '__ref__') continue;
+                if (attrName === 'children' || attrName === 'slots') continue;   // reserved, never declared
                 if (def && def.xModel !== undefined) continue;      // injected by x-model
                 if (!/^[A-Za-z][\w-]*$/.test(attrName)) continue;   // marker/dynamic name
                 const lower = attrName.toLowerCase();

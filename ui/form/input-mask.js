@@ -433,22 +433,12 @@ export class ClInputMask extends Component {
         if (filledCount === totalCount || filledCount === 0) {
             const value = boolProp(this.props.unmask) ? this.getRawValue() : this.getMaskedValue();
             this.state.value = value;   // the buffer already stands for it
-            const shown = this.displayValue;
 
             this.dispatchEvent(new CustomEvent('change', {
                 bubbles: true,
                 composed: true,
                 detail: { value }
             }));
-            // A change listener that wrote the field: take what it holds (review r6 O3)
-            const field = this.querySelector('input');
-            if (field && field.value !== shown && field.value !== this.displayValue) {
-                this.bufferFromText(field.value);
-                const filled = this.state.buffer.filter(c => c).length;
-                if (filled === totalCount || filled === 0) {
-                    this.state.value = boolProp(this.props.unmask) ? this.getRawValue() : this.getMaskedValue();
-                }
-            }
         }
     }
 

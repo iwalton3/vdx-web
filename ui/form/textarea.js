@@ -8,7 +8,7 @@
  * - aria-required for required fields
  */
 import { defineComponent, html, when, boolProp, Component } from '../../lib/framework.js';
-import { linked, resetLinked } from '../../lib/utils.js';
+import { linked, resetLinked, isWritten } from '../../lib/utils.js';
 
 // Counter for unique IDs
 let textareaIdCounter = 0;
@@ -34,7 +34,9 @@ export class ClTextarea extends Component {
         super(props);
 
         this.state = {
-            // The user's value, until the page changes the prop
+            // The user's value, until the page changes the prop. The field is bound to the
+            // page's value, not this: typing must not write the field, or a change
+            // listener's write to it is overwritten until blur (1.2 never wrote it)
             value: linked(() => this.props.value || '', { deps: () => [this.props.value] }),
             textareaId: `cl-textarea-${++textareaIdCounter}`
         };
@@ -43,14 +45,13 @@ export class ClTextarea extends Component {
     handleInput(e) {
         const value = e.target.value;
         this.state.value = value;
+        this._typed = true;
 
         if (boolProp(this.props.autoresize)) {
             this.resizeTextarea(e.target);
         }
 
         this.emitChange(e, value);
-        // A change listener that wrote the field: take what it holds (review r6 O3)
-        if (e.target.value !== value && e.target.value !== this.state.value) this.state.value = e.target.value;
     }
 
     // Swallow the native change: x-model would get an event with no detail.value.
@@ -58,6 +59,14 @@ export class ClTextarea extends Component {
     // page's Tab keydown cleared the state wrote the typed text back (review r6, 4.6b)
     handleChange(e) {
         if (e && e.stopPropagation) e.stopPropagation();
+    }
+
+    // change once more after typing, after the frame and only while the value is still the
+    // user's - as cl-input-text's handleBlur (review r8 Q-BLUR)
+    handleBlur() {
+        if (!this._typed) return;
+        this._typed = false;
+        this.nextRender().then(() => { if (isWritten(this.state, 'value')) this.emitChange(null, this.state.value); });
     }
 
     // Drop the user's value: follow the page's prop again
@@ -109,8 +118,9 @@ export class ClTextarea extends Component {
                     aria-invalid="${hasError ? 'true' : undefined}"
                     aria-describedby="${hasError ? errorId : undefined}"
                     on-input="handleInput"
-                    value="${this.state.value}"
-                    on-change="handleChange"></textarea>
+                    value="${this.props.value || ''}"
+                    on-change="handleChange"
+                    on-blur="handleBlur"></textarea>
                 ${when(showCounter, html`
                     <small class="char-count" aria-live="polite">
                         ${charCount}${this.props.maxlength ? ` / ${this.props.maxlength}` : ''}

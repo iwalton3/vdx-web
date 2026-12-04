@@ -28,6 +28,7 @@ class BadgeHost extends Component {
             <ui-badge label=${this.state.n} class="pill" id="b1" data-test="x" aria-label="badge"></ui-badge>
             <ui-badge x-model="n"></ui-badge>
             <ui-badge ref="badge" title="tip" hidden></ui-badge>
+            <ui-badge children="${[]}" slots="${{}}"></ui-badge>
             <ui-badge labl="typo"></ui-badge> <!-- LINT-EXPECT: t5-props -->
             <ui-badge max-cont="9"></ui-badge> <!-- LINT-EXPECT: t5-props -->
             <ui-plain anything-goes="1"></ui-plain>

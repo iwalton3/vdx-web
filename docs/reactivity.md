@@ -154,11 +154,15 @@ microtask, so right after `flushSync` its nodes and refs are still missing. Use
 A second boundary: a `flushSync()` called from a `propsChanged` while a commit is running. Its
 own writes are in the DOM when it returns, and so is any waiting component it wrote again (all
 of that component's props, as one batch); other components still waiting in the running commit
-are written after the handler returns, in the same frame. Such calls nested more than 10 deep
+are written after the handler returns, in the same frame. Not when the commit runs inside the
+render's own flush (a render that created elements): there `flushSync()` returns without
+flushing, as on 1.2. Such calls nested more than 10
+deep, counting the outermost flush (the frame's, a `flushSync()` or an awaited `nextRender()`),
 return without flushing, with one `console.error` (`flushSync nested more than 10 deep - the
 rest continues at the next frame`), and the frame finishes the work.
 
-**The cap.** The loop runs at most 50 passes per `flushSync()` or frame. A pass is one round of
+**The cap.** The loop runs at most 50 passes per `flushSync()`, frame or awaited `nextRender()`
+(there, a pass is one microtask round whose commit had writes to make). A pass is one round of
 "run the pending renders, commit the prop and attribute writes they queued": a value handed down
 through components costs one pass per component level whose props are delivered at the commit (a
 level that also mounts new elements in that render does not count), and a child that reports back
@@ -170,14 +174,24 @@ flushing. The deepest chain found in real apps forwards a value 2 levels.
 **Errors.** An error thrown in `propsChanged` or in a commit does not stop the rest: every
 handler of the batch runs and every write of the commit is made. Then `flushSync()`,
 `flushRenders()`, `setProps()` and a direct `el.prop = v` throw the first error to their caller;
-a `flushSync()` inside a handler throws into that handler. Errors after the first, and those of
-a commit nobody waited for synchronously - the frame's, or one during `await nextRender()`, which
-resolves with the DOM current - are reported on a timer, where `window.onerror` sees them. A
-render error puts the component in its error state, as before.
+a `flushSync()` inside a handler throws into that handler. A `flushSync()` throws the first
+`propsChanged` or commit error of everything it drained, from any component, not only those its
+callback wrote (as on 1.2). Errors after the first, and those of a commit nobody waited for
+synchronously - the frame's, or one during `await nextRender()` - are reported on a timer,
+where `window.onerror` sees them; so are the later errors of a `setProps()` or direct set made
+inside a running `flushSync()`, which never join that `flushSync()`'s. A render error puts the
+component in its error state and an effect error is logged (`[Effect Error]`): neither ever
+reaches a caller, as before. The windowing controller's `refresh()` and `scrollToIndex()`
+finish their own work (`onRange`, the scroll) before such an error reaches their caller.
+A loop that hits the cap or the nesting limit while `await nextRender()` is pending makes it
+resolve with the DOM not yet current, after the `console.error`, and the next frame carries on.
+An `await nextRender()` begun after the stop resolves after that frame, so a polling loop
+yields to it; in a hidden page, which has no frames, it resolves on the next task instead, and
+it never waits more than about 100 ms for a frame.
 
 **The timing contract.** After a state or prop write, `await nextRender()` (or
 `this.nextRender()`) resolves when `propsChanged` has run and the DOM is current at every
-component level. Without either, the write is committed in the next frame - all levels in that
+component level - unless a loop hit the cap or the nesting limit first (see **Errors**). Without either, the write is committed in the next frame - all levels in that
 frame, and a component's props as one batch: `propsChanged` runs after every prop of a render is
 stored. **Never wait for a render with a bare `requestAnimationFrame`**: the frame can run before
 the commit that carries your change, so the DOM it finds may be one render old.

@@ -7,7 +7,7 @@
  * - aria-invalid for error state
  * - aria-required for required fields
  */
-import { linked, resetLinked } from '../../lib/utils.js';
+import { linked, resetLinked, isWritten } from '../../lib/utils.js';
 import { defineComponent, html, when, boolProp, Component } from '../../lib/framework.js';
 
 // Counter for unique IDs
@@ -50,12 +50,11 @@ export class ClInputText extends Component {
         if (!e.target) return;
         const value = e.target.value;
         this.state.value = value;
+        this._typed = true;
         this.validateInput(value);
         // Emit both input and change events for flexibility
         this.emitInput(e, value);
         this.emitChange(e, value);
-        // A change listener that wrote the field: take what it holds (review r6 O3)
-        if (e.target.value !== value && e.target.value !== this.state.value) this.state.value = e.target.value;
     }
 
     emitInput(e, value) {
@@ -74,6 +73,18 @@ export class ClInputText extends Component {
     handleBlur(e) {
         if (!e.target) return;
         this.validateInput(e.target.value);
+        if (!this._typed) return;
+        this._typed = false;
+        // change once more after typing, so a listener that wrote the field corrects it on
+        // blur as 1.2's native-change re-send did. After the frame, and only while the value
+        // is still the user's: sent at once it wrote back the text a page had just cleared
+        // in its Tab keydown (review r6 step 4.6b; review r8 Q-BLUR)
+        this.nextRender().then(() => {
+            if (!isWritten(this.state, 'value')) return;
+            this.emitChange(null, this.state.value);
+            const field = this.querySelector('input');
+            if (field && document.activeElement !== field) this.validateInput(field.value);
+        });
     }
 
     handleChange(e) {

@@ -66,16 +66,27 @@ user has not changed it; the prop (`el.activeindex`) stays what the page wrote.
   (a "reset" button), at the next render; `el.reset()` resets every linked
   field - for `cl-calendar` and `cl-autocomplete` that includes the half-typed
   text.
-- A page that rejects typed text in a text field's `change` listener can call
-  `e.currentTarget.reset('value')` (the field shows the page's value at the next
-  render) or write the corrected text into the inner field
-  (`e.currentTarget.querySelector('input').value = out`), which the component
-  takes as its value. `cl-input-text`, `cl-input-password`, `cl-textarea`,
-  `cl-input-search`, `cl-code-editor`, `cl-otp` and `cl-input-mask` do both. A
-  filter in an `input` listener that never writes the field can leave the typed
-  text showing while the page's value is unchanged. `cl-input-mask`'s
-  partial text is re-seeded only when the value it goes back to differs. Form
-  reset comes with 1.4.
+- A page that filters or rejects typed text in a text field's `change`
+  listener writes its own state, then calls `e.currentTarget.reset('value')`:
+  the field shows the page's value at the next render. `input`, validation,
+  `search` and `complete` describe the text as typed, as in 1.2. Until the next
+  input or blur, `cl-textarea`'s autoresize height and `cl-input-mask`'s
+  "required" message stay as they were.
+- A `change` listener that writes the inner field instead (1.2's way) works as
+  in 1.2. `cl-textarea` and `cl-code-editor` show the write at once: their field
+  follows the page's value, not the typed text. `cl-input-text` and
+  `cl-input-password` show it on blur: after typing, they (and `cl-textarea`)
+  send `change` once more one frame after blur, unless the page has changed its
+  value since. `cl-code-editor` re-sends the native `change` and
+  `cl-input-mask` reports on blur, as in 1.2.
+- `cl-otp` is accepted or cleared as a whole code, not rejected key by key:
+  check the code on `complete`. To clear it, set the page's state to `''`: under
+  `x-model` that is enough; with `value=` call `e.currentTarget.reset('value')`
+  too, since a page that never wrote the code back passes the same `''`. Focus moves
+  to the next box as each key is typed, so a per-key `reset('value')` lets the
+  next key land past the refused box.
+- `cl-input-mask`'s partial text is re-seeded only when the value it goes back
+  to differs. Form reset comes with 1.4.
 - A half-typed date or mask, or autocomplete text, survives the page's
   re-renders and a move; it is replaced when the value (or a format input such
   as `date-format` or `mask`) changes to one it no longer stands for

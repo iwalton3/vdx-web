@@ -88,9 +88,6 @@ export class ClOtp extends Component {
         const value = this._read();
         this.state.value = value;
         this.emitChange(null, value);
-        // A change listener that wrote the boxes: take what it holds (review r6 O3)
-        const now = this._read();
-        if (now !== value && now !== this.state.value) this.state.value = now;
         this.dispatchEvent(new CustomEvent('input', {
             bubbles: true, composed: true, detail: { value }
         }));
@@ -106,6 +103,7 @@ export class ClOtp extends Component {
         let ch = (e.target.value || '').slice(-1); // keep only the last char
         if (ch && !this._valid(ch)) ch = '';
         e.target.value = ch;                       // enforce single, sanitized char
+        this._inputSeen = true;
         this._emit();
         if (ch && index < this._len() - 1) this._focus(index + 1);
     }
@@ -119,8 +117,10 @@ export class ClOtp extends Component {
                 this._emit();
                 this._focus(index - 1);
             } else if (e.target.value) {
-                // Let the browser clear this box, then re-read.
-                setTimeout(() => this._emit(), 0);
+                // Let the browser clear this box, then re-read - only if no input event
+                // came for it: that one already emitted, and a reset() since then is the page's
+                this._inputSeen = false;
+                setTimeout(() => { if (!this._inputSeen) this._emit(); }, 0);
             }
         } else if (e.key === 'ArrowLeft' && index > 0) {
             e.preventDefault();

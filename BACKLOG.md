@@ -46,14 +46,13 @@ mechanics for cutting the tag:
   editing draft (a date picker's typed text, a mask's buffer) as its own controllable,
   bindable two-way with `x-model:text="..."`, `x-model` becoming an alias of
   `x-model:value`. The parser already accepts a mid-name colon; `emitChange` already
-  takes a prop name. Deferred to 1.4 together with **reset**: in 1.3
-  `resetControllable` drops overrides only - it does not re-seed a draft, and there is
-  no form reset (formResetCallback). 1.4 builds both on a `controllableReset(name)`
-  hook, which 1.3 reserves (props/getters refused, methods pass): called after every
-  reset, for every declared controllable when there is no argument, each component
-  dropping its draft and cancelling pending work (autocomplete's debounce). A reset
-  needs its own signal - re-running the ordinary "does the draft stand" check was
-  measured not to be enough. Cost: parser, renderer, a per-prop change event, docs,
+  takes a prop name. Deferred to 1.4 together with **form reset** (formResetCallback),
+  built on the components' `reset()` (1.3 replaced controllables with `linked()` fields
+  in round 4). Whatever form reset adds, `reset('value')` must keep meaning "show the
+  page's value at the next render" when called inside a field's own `change` listener:
+  1.3's documented way to filter or reject typed text depends on it (round
+  2026-12-03-v1x-review-r8, direction A). A reset needs its own signal - re-running the
+  ordinary "does the draft stand" check was measured not to be enough. Cost: parser, renderer, a per-prop change event, docs,
   lint. A one-way `text="${x}"` cannot reset (an equal write is no change), so the
   sugar is part of the feature, not optional (round 2026-12-02-v1x-review-r3).
 - **`model-filter`** (1.4, with an x-model rework) - a per-keystroke filter on an x-model
@@ -64,9 +63,20 @@ mechanics for cutting the tag:
   x-model there anyways, so it deserves consideration there." The x-model idea, in the
   owner's words and marked by them as *an idea that needs more iteration, not a final
   concept*: "I may consider renaming x-model to bind:value and aliasing the old name, so
-  that bind: can be used for other fields too." Without it, 1.3 has no way to filter typed
-  text through a cl-* text field (none on 1.2 either); a native field filters by writing
+  that bind: can be used for other fields too." Without it, a page filters typed text
+  through a cl-* text field in its `change` listener: write the state, then
+  `reset('value')` (docs/componentlib.md); a native field filters by writing
   `e.target.value` in its input handler.
+- **How a page corrects a text field from its `change` listener** (1.4, decided with
+  `model-filter` and the x-model rework). 1.3 shipped neither of round 8's mechanisms:
+  the listener answers on the event (`framing C`: the event carries the question, only the
+  listener writes the answer) or the field filters before it emits (`D`, which is
+  `model-filter`). Owner: "Agree with A, and defer the improved mechanism to the backlog,
+  want to decide what to do along with all the other 1.4 features." Rounds 6-7's adopt (the
+  field reading back what the listener wrote) was backed out in round 8 for producing
+  findings each round. Record: `docs/tasklists/2026-12-03-v1x-review-r8/README.md`. Also
+  open there: a deferred reset write puts the caret at the end, and no direction handles IME
+  composition.
 - **Default option for a bound `<select>`** (opt-in) - let the page choose the option
   shown for `null`/initial instead of blank or the first option. 1.3 matches 1.2 there
   (owner Q-SEL2, round 2026-12-02-v1x-review-r3).
@@ -82,6 +92,40 @@ mechanics for cutting the tag:
   not installed as a top-level state field throws, which catches nesting and a constructor
   write that replaced the marker. No cost on the write path. In round 3 the owner said code that
   mishandles its own data should fail loudly; a check on the write path was not measured.
+
+## 1.4: deferred from the 1.3.0 review (round 2026-12-03-v1x-review-r7)
+
+- **A per-element write stamp**, designed once for two items. D-SELF: a queued `propsChanged`
+  is skipped by comparing values, so A -> B -> A in the component's own handler is delivered
+  again; the stamp would skip "changed since queued" instead (owner: "Value compare is
+  *probably* fine for now, am inclined to revisit in 1.4"). D-HOSTATTR: a host-applied name a
+  component also declares as a prop can end with the older value after a nested `flushSync()`;
+  the stamp would skip the outer host write when a newer one landed (owner: "Defer to 1.4,
+  since 1.2 has it"). This is the first finding in `applyAttributeDirect`'s ordering:
+  CLAUDE.md's settled note on it stays for 1.3 and is revisited with this item.
+- **C15's speed fix**: the props version bump became an always-run untracked write
+  (8879cd8), +18-31% on changed-value prop commits from script; `el._propsVersion.v =
+  ++el._propsBumps` measured 0.87-0.98x of 1eba7fe (docs/tasklists/2026-12-03-v1x-review-r6/
+  bench-r6-summary.md). Owner: "I'd say leave it for v1.4".
+- **`live`: a set-trap bracket** around the whole proxy set, so writing a `linked()` field or an
+  accessor whose setter writes other keys is compared once (about 10% on a subscribed set, in
+  node). A user setter then runs inside the bracket, so the after-invalidate drain needs a
+  `finally`. The pin row in `tests/framework/review-r7.test.js` (D-LIVE, "pin: writing a
+  linked() field A ...") flips when this lands. Owner: "Log set trap as possible v1.4 addition".
+- **The reset-recipe residuals**: under 1.3's documented recipe (a `change` listener writes the
+  page's state, then calls `reset('value')`), `cl-textarea`'s autoresize height and
+  `cl-input-mask`'s "required" message stay as they were until the next input or blur. A fix re-runs autoresize and validation at the next render (a new hook in two
+  components; not measured).
+
+## 1.4: deferred from the 1.3.0 review (round 2026-12-03-v1x-review-r8)
+
+- **Two older `finally` blocks that can replace an error in flight**, the shape the windowing
+  controller's `flushThen` fixed in round 8: in `lib/core/template-renderer.js`, the keyed
+  reorder's `afterMoves()` (an `onReorder` hook such as `keepScroll`) and a host attribute
+  rule's write. Each needs two faults in one update (a throwing keyed reconcile and a throwing
+  `onReorder`; a third-party accessor whose setter throws and a throwing host rule) and costs
+  one lost error report, with no wrong DOM - by reading, not measured. The rule: the drain's
+  first error reaches the caller, and a later one goes to a timer.
 
 ## Post-v1: known small issues (LOW, from the 2026-07-12 review)
 
