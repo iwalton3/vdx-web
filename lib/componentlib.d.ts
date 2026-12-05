@@ -463,7 +463,7 @@ export interface ClChipsProps {
  * cl-accordion - Collapsible panels
  */
 export interface ClAccordionProps {
-  /** Allow multiple panels open (read once, at the first render) */
+  /** Allow multiple panels open. The starting tabs follow the value at the first render; a change takes effect at the next click */
   multiple?: boolean;
   /** Open panel in single mode; null = none open (the user's pick stays until the page passes another) */
   activeindex?: number | null;

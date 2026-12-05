@@ -904,13 +904,31 @@ defineComponent('my-form', MyForm);
 Moves `node` into `parent` before `before` (`null`: at the end), keeping the components in it
 alive where the browser supports atomic moves (`Element.moveBefore()`: Chromium 133+, Firefox
 144+) - no `unmounted()`/`mounted()`, focus and open popovers kept. Elsewhere it is
-`parent.insertBefore(node, before)` and the lifecycle fires; focus is put back. Scroll is the
+`parent.insertBefore(node, before)` and the lifecycle fires. Focus is put back when the focused
+element survives the move: a native element, or a focused component host. Focus inside a
+component's own template is lost, because the component re-renders it on reconnect, and so is
+uncontrolled text typed there, as in 1.2. Scroll is the
 browser's (Chromium keeps it on the atomic path; Firefox and the insert reset it) - bracket the
 move with `keepScroll([node])` to keep it. Keyed `each()`/`memoEach()` reorders use the same move.
 
 ```javascript
 import { moveNode } from './lib/framework.js';
 moveNode(panelEl, otherColumn);          // append, components stay mounted where supported
+```
+
+### setForceMoveFallback(force), usesMoveBefore()
+
+`setForceMoveFallback(true)` makes keyed reorders and `moveNode()` take the remount path
+(`unmounted()` then `mounted()`) in a browser that has `moveBefore` - for testing that path, or
+opting out. It is read at each move, so call it before the first reorder (in the app's entry
+module, or from an e2e suite before the page reorders). It does not change an app's own
+`el.moveBefore()` calls, which stay atomic. `usesMoveBefore()` returns whether moves take the
+`moveBefore` path.
+
+```javascript
+import { setForceMoveFallback, usesMoveBefore } from './lib/framework.js';
+setForceMoveFallback(true);
+usesMoveBefore();                        // false
 ```
 
 ### nextRender()

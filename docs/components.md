@@ -1067,6 +1067,7 @@ propsChanged(prop, newValue, oldValue) {
 - Not called if the prop value is the same as before (strict equality)
 - Multiple prop changes in a single update will result in multiple calls, made after every prop of the update is stored (a sibling prop read in the callback is current)
 - A queued call whose prop no longer holds the queued value is skipped, so `newValue` always equals the prop: a component that writes its own prop `b` in `propsChanged('a')` is told about its own write, not the parent's earlier value for `b`. A prop that changes and changes back before the call runs (`A -> B -> A`, in the component's own handler) is delivered again, with the older `oldValue`
+- A handler that disconnects its own element ends that element's batch: the remaining props are stored, but their `propsChanged` is not called
 - A throw does not stop the other calls; the first error goes to whoever made the change (`setProps()`, `flushSync()`), the rest to `window.onerror` (see [reactivity.md](reactivity.md#what-flushsync-guarantees))
 
 **Wrapping a text field.** A component that binds an inner field to a prop

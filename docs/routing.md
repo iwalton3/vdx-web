@@ -372,6 +372,13 @@ Use `router-link` for navigation:
 <router-link to="/users/123/">User Profile</router-link>
 ```
 
+A modified or non-primary click (new tab, download) is left to the browser, and so is a click
+something else already cancelled with `preventDefault()`: a control inside a link that calls
+`preventDefault()` without `stopPropagation()` keeps the link from navigating. To follow a link
+from script, click its inner `<a>` (`link.querySelector('a').click()`); the `<router-link>`
+element's own `.click()` does nothing. In HTML5 mode a bare `new Event('click')` has no primary
+button and the link ignores it.
+
 ### Programmatic Navigation
 
 Navigate via JavaScript:

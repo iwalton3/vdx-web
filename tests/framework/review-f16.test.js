@@ -442,6 +442,45 @@ function capture() {
     });
 }
 
+// Pin, a known limit (BACKLOG 1.4, mount order): created in a LATER pass of the commit, its prop
+// changed in a pass after that, propsChanged runs before mounted(); 1.2 ran mounted() first. The
+// 1.4 target is ['mounted doc1', 'propsChanged doc1->doc2'] (owner, S1 Q5/Q6); the 1.3 spike that
+// got it also dropped propsChanged for script writes in the connect task (break-sweep 1.3 s1.md).
+{
+    const log = [];
+    defineComponent('f16-zsrc', class extends Component {
+        static props = { n: 0, ev: '' };
+        propsChanged(name) { if (name === 'n' && this.props.n) this.dispatchEvent(new CustomEvent(this.props.ev, { bubbles: true, detail: 'doc' + this.props.n })); }
+        template() { return html`<s>${this.props.n}</s>`; }
+    });
+    defineComponent('f16-zed', class extends Component {
+        static props = { value: '' };
+        mounted() { this.ed = 1; log.push('mounted ' + this.props.value); }
+        propsChanged(name, v, old) { if (name === 'value') log.push((this.ed ? '' : 'BEFORE mounted: ') + `propsChanged ${old}->${v}`); }
+        template() { return html`<b>${this.props.value}</b>`; }
+    });
+    defineComponent('f16-zpg', class extends Component {
+        constructor(p) { super(p); this.state = { open: false, src: 0, src2: 0, text: 'a' }; }
+        onOne() { this.state.open = true; this.state.src2++; }
+        onTwo(e) { this.state.text = e.detail; }
+        template() { return html`<f16-zsrc ev="one" n="${this.state.src}" on-one="onOne"></f16-zsrc><f16-zsrc ev="two" n="${this.state.src2}" on-two="onTwo"></f16-zsrc>${when(this.state.open, () => html`<f16-zed value="${this.state.text}"></f16-zed>`)}`; }
+    });
+    describe('f16 second pass 1, q5z: created in a later pass of the commit', function (it) {
+        for (const how of ['a plain write', 'flushSync()']) it(`pin: propsChanged before mounted() (${how})`, async () => {
+            const p = mount('f16-zpg'); await settle(); log.length = 0;
+            const c = capture();
+            if (how === 'flushSync()') flushSync(() => { p.state.src++; }); else p.state.src++;
+            await settle();
+            const first = log.slice();
+            p.state.text = 'doc2'; await p.nextRender(); await settle();
+            const lines = c.stop();
+            p.remove(); await settle();
+            assert.deepEqual({ first, log: log.slice(), errors: lines.length },
+                { first: ['BEFORE mounted: propsChanged a->doc1', 'mounted doc1'], log: ['BEFORE mounted: propsChanged a->doc1', 'mounted doc1', 'propsChanged doc1->doc2'], errors: 0 });
+        });
+    });
+}
+
 // S-D1 3, 5, 8: x-model's rewrite as a mark the commit delivers.
 {
     let seen = [];

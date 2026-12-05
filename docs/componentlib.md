@@ -6,6 +6,7 @@ Professional UI components built with the framework. All components follow frame
 
 - [Boolean props](#boolean-props)
 - [Values the user and the page share](#values-the-user-and-the-page-share)
+- [Subclassing `cl-*` components](#subclassing-cl--components)
 - [Getting Started](#getting-started)
 - [Theming & Dark Mode](#theming--dark-mode)
 - [Form Components](#form-components)
@@ -55,7 +56,8 @@ user has not changed it; the prop (`el.activeindex`) stays what the page wrote.
   in step. Write the value back synchronously in the handler. Two components'
   `change` carries another shape, so write back the field you need:
   `cl-stepper` sends `detail.value = { step, previousStep, direction }` (write
-  `detail.value.step` to `activeIndex`), and `cl-code-runner` sends
+  `detail.value.step` to `activeIndex`; writing the whole `detail.value` back
+  drops it to step 0, and it never gets past step 1), and `cl-code-runner` sends
   `detail.files` (no `detail.value`). Inside `cl-code-runner` the editor's own
   `change` bubbles too - check for `detail.files`.
 - Passed once (`activeindex="1"`, or `${}` without a write-back), it is the
@@ -88,6 +90,8 @@ user has not changed it; the prop (`el.activeindex`) stays what the page wrote.
   `x-model` the page's write there is shown at once (above), so a listener that
   trims, parses (`Number(v)`) or clamps on every change rewrites the text while
   it is typed: `1.` becomes `1` and `1.5` cannot be typed; `a ` loses its space.
+  A native `<input x-model>` with the same normalizer in `on-input` does the
+  same, and did on 1.2.
   A check that rewrites or clears the field on each key is not supported (it
   would be like checking and clearing a password while it is being typed).
 - `cl-otp` is accepted or cleared as a whole code, not rejected key by key:
@@ -114,7 +118,7 @@ user has not changed it; the prop (`el.activeindex`) stays what the page wrote.
 | cl-datatable | `sortfield`, `sortorder` | written back through `on-sort` |
 | cl-virtual-list | `selectedKey` | deprecated `selectedIndex` converts to a key |
 | cl-calendar | `value` | |
-| cl-input-text, cl-input-password, cl-input-search, cl-input-mask, cl-inplace, cl-code-editor, cl-otp, cl-autocomplete, cl-colorpicker | `value` | |
+| cl-input-text, cl-textarea, cl-input-password, cl-input-search, cl-input-mask, cl-inplace, cl-code-editor, cl-otp, cl-autocomplete, cl-colorpicker | `value` | |
 | cl-rating, cl-slider | `value` | number |
 | cl-chips | `value` | array |
 | cl-segmented | `value` | |
@@ -124,8 +128,19 @@ user has not changed it; the prop (`el.activeindex`) stays what the page wrote.
 **Read once** (the starting value; a later change is not applied, so re-key the
 component to start over): `cl-splitter` `panelsizes`, `cl-calendar` and
 `cl-colorpicker` `inline`, `cl-code-runner` `persistKey`. A value set before the
-component first renders is its starting value. `cl-accordion` `multiple` is read
+component first renders is its starting value. The first render runs inside
+`appendChild`, so set it before the append, or in the template: a value set by
+script right after `appendChild` is ignored. `cl-accordion` `multiple` is read
 at each click (a change takes effect at the next one), as in 1.2.
+
+## Subclassing `cl-*` components
+
+A `cl-*` component's API is its documented props, events and methods; its other
+methods and its `state` keys are internal. The `cl-*` classes are exported and
+can be extended, but in 1.x there is no promised API for subclassing them: a
+subclass that overrides or calls an undocumented method or `state` key can break
+in any release. We try not to change `cl-*` internals needlessly. The subclass
+surface is expected to become firmer after 1.4.
 
 ## Getting Started
 
@@ -173,6 +188,7 @@ Define theme variables in your CSS. Here are the available variables:
     /* Primary colors */
     --primary-color: #007bff;
     --primary-hover: #0056b3;
+    --primary-text: #0a58ca;   /* primary as text on the page background */
 
     /* Text colors */
     --text-color: #333;
@@ -226,6 +242,7 @@ Define theme variables in your CSS. Here are the available variables:
 body.dark {
     --primary-color: #0d6efd;
     --primary-hover: #0a58ca;
+    --primary-text: #6ea8fe;
 
     --text-color: #ccc;
     --text-secondary: #aaa;
@@ -278,10 +295,17 @@ You can create custom themes by overriding the CSS variables:
 body.theme-ocean {
     --primary-color: #0077b6;
     --primary-hover: #023e8a;
+    --primary-text: #023e8a;   /* the brand as text on the page background */
     --card-bg: #e8f4fc;
     --table-header-bg: #caf0f8;
 }
 ```
+
+If you set `--primary-color`, set `--primary-text` too: `cl-button`'s text and
+outlined buttons, and `cl-code-runner`'s active tab and its add-tab button on
+hover, colour their label with it, and `styles/theme.css` defines it as a blue. Pick a shade of your brand readable
+as text on your page background, and set a lighter one for `body.dark` if the
+theme also runs in dark mode.
 
 ### Component Showcase
 
@@ -360,6 +384,10 @@ Multi-line text input with character count.
 - `maxlength` - Maximum character count
 - `showcount` - Show character counter
 
+A native `form.reset()` empties the field without an event, as it does
+`cl-input-text`'s; the page and the component keep their value, so writing the
+same value does not bring it back. Call `el.reset('value')` after it.
+
 ### cl-checkbox
 
 Checkbox input with label.
@@ -370,6 +398,13 @@ Checkbox input with label.
     x-model="agreed">
 </cl-checkbox>
 ```
+
+A non-binary box (`binary="${false}"`) sends `checkbox-value` when ticked and
+`null` when unticked. With `checkbox-value` set, it is ticked when `value`
+equals it; `checked` decides only while `value` is `null` or `undefined`. With
+`checkbox-value` unset, `value=''` (what a tick sends) is ticked and any other
+`value` leaves it to `checked`. A boolean `value` decides by itself. Under `x-model`, start the model at `null`, not
+`''`: with `checkbox-value` unset, a model starting at `''` renders ticked.
 
 ### cl-toggle
 
@@ -836,7 +871,7 @@ template() {
         <cl-accordion
             tabs="${this.state.tabs}"
             activeindex="0"
-            multiple="false">
+            multiple="${false}">
         </cl-accordion>
     `;
 }
@@ -872,7 +907,7 @@ Content card container with optional header/footer.
 Fieldset with legend and optional toggle.
 
 ```javascript
-<cl-fieldset legend="Settings" toggleable="true" collapsed="false">
+<cl-fieldset legend="Settings" toggleable collapsed="${false}">
     <p>Fieldset content here.</p>
 </cl-fieldset>
 ```

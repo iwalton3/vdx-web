@@ -575,6 +575,8 @@ template() {
 3. When `change` fires, framework reads `e.detail.value` and updates `this.state.username`; the commit then sets the component's `value`, so `propsChanged('value')` runs at the commit, after your `emitChange()` call has returned
 4. A page that rewrites the value in its own `change` listener (strips a character, refuses a value) is a change of `value` too: the commit first gives the component what it sent, lets it render, then gives it the page's value, and the component shows the page's value (since 1.3)
 
+So a component whose `change` the page rewrites gets two `propsChanged('value')` calls: the value it sent, then the page's ([the cases, against 1.2](upgrade-edge-cases.md#13-upgrading-8)). A `propsChanged` with a side effect (a fetch, an emit) runs for a value that is replaced at once. This applies to any component under `x-model`, not only `cl-*`.
+
 **Important notes:**
 
 - For custom components, the framework uses the `change` event (not `input`)

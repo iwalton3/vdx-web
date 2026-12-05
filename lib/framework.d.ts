@@ -795,9 +795,21 @@ export function flushSync<T>(fn: () => T): T;
  * Move a node keeping its components alive where the browser supports atomic
  * moves (Element.moveBefore: Chromium 133+, Firefox 144+); elsewhere
  * unmounted()/mounted() fire, as for parent.insertBefore(node, before).
- * Focus is kept; scroll is the browser's - bracket with keepScroll() (lib/utils.js).
+ * Focus is kept where the focused element survives the move (not inside a
+ * component's own template on the remount path); scroll is the browser's -
+ * bracket with keepScroll() (lib/utils.js).
  */
 export function moveNode(node: Node, parent: Node, before?: Node | null): void;
+
+/**
+ * Make keyed reorders and moveNode() take the remount path (unmounted()/mounted())
+ * in a browser that has moveBefore - for testing that path, or opting out. Read at
+ * each move; an app's own el.moveBefore() calls are not affected.
+ */
+export function setForceMoveFallback(force: boolean): void;
+
+/** Whether keyed reorders and moveNode() take the atomic moveBefore path. */
+export function usesMoveBefore(): boolean;
 
 /**
  * Flush any pending renders synchronously.

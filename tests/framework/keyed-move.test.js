@@ -8,6 +8,7 @@ import { describe, assert } from './test-runner.js';
 import { defineComponent, Component, html, each, flushSync, moveNode } from '../../lib/framework.js';
 import { setForceMoveFallback, usesMoveBefore } from '../../lib/core/dom-move.js';
 import { keepScroll } from '../../lib/utils.js';
+import * as fw from '../../lib/framework.js';
 import '../../ui/selection/dropdown.js';
 import '../../ui/panel/tabview.js';
 import '../../ui/data/datatable.js';
@@ -207,5 +208,19 @@ describe('keyed lists: onReorder returning nothing', function (it) {
         el.remove();
         assert.equal(order, 'dcba');
         assert.equal(calls, 1, 'one call for one reconcile, not one per moved row');
+    });
+});
+
+describe('move fallback flag is public', it => {
+    it('lib/framework.js exports setForceMoveFallback and usesMoveBefore', () => {
+        assert.equal(typeof fw.setForceMoveFallback, 'function', 'setForceMoveFallback exported');
+        assert.equal(typeof fw.usesMoveBefore, 'function', 'usesMoveBefore exported');
+        const has = typeof Element.prototype.moveBefore === 'function';
+        try {
+            fw.setForceMoveFallback(true);
+            assert.equal(fw.usesMoveBefore(), false, 'forced: fallback');
+            fw.setForceMoveFallback(false);
+            assert.equal(fw.usesMoveBefore(), has, 'unforced: browser');
+        } finally { fw.setForceMoveFallback && fw.setForceMoveFallback(false); }
     });
 });

@@ -292,7 +292,7 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
         it('a key add that really changes the followed result still ends the held value', () => {
             assert.equal(held({ o: {} }, (s) => Object.keys(s.o).length, () => 0, (s) => { s.o.y = 1; }), 1);
         });
-        // Pin, a known limit (CHANGELOG `live`; BACKLOG 1.4, the wider set-trap bracket): writing
+        // Pin, a known limit (docs/components.md, live; BACKLOG 1.4, the wider set-trap bracket): writing
         // another linked() field is several writes, and the compare after the first ends the held
         // value. The 1.4 bracket turns this row red; update it then.
         it('pin: writing a linked() field A that live field B follows through two computeds still ends B', () => {

@@ -182,7 +182,7 @@ commit called, the commit reports that handler's error on a timer too). A stop t
 the loop throws nothing. Nothing carries to a later frame. One loop this stop does not see: one
 whose every round creates a component. A flush that creates components commits at its own end,
 inside the effect flush, so the loop is cut by the effect flush's limit (`[Reactivity] Max flush
-iterations exceeded - possible infinite effect loop`), as in 1.2, and a component's DOM can be
+iterations exceeded - possible infinite effect loop`), and a component's DOM can be
 left behind its prop. A component shows the prop it holds, but a dropped
 write stays undelivered: after a parent-child echo is stopped, the parent's state is ahead of the
 child's prop, and writing that same value again delivers nothing - the next write must be a

@@ -310,7 +310,9 @@ const URL_ATTR_TAGS={formaction:new Set(['BUTTON','INPUT']),data:new Set(['OBJEC
 return value;}
 function writeLiteralAttr(el,name,value,isSvg){if (isRefusedAttr(name,false)){if (typeof console!=='undefined') console.warn(refusedAttrMessage(name));return;}
 value=sanitizeUrlAttr(el,name.toLowerCase(),value);if (name==='class'){el.setAttribute('class',value);}else if (name==='for'&&!isSvg){el.htmlFor=value;}else if (!isSvg&&isBooleanAttr(name,false)){el[name]=true;el.setAttribute(name,'');}else if (value!=null&&value!==false){el.setAttribute(name,String(value));}}
-const HAS_MOVE_BEFORE=typeof Element!=='undefined'&&typeof Element.prototype.moveBefore==='function';let forceMoveFallback=false;function moveNode(node,parent,before=null){if (!node.isConnected||!parent.isConnected||parent.ownerDocument!==node.ownerDocument){parent.insertBefore(node,before);return;}
+const HAS_MOVE_BEFORE=typeof Element!=='undefined'&&typeof Element.prototype.moveBefore==='function';let forceMoveFallback=false;function setForceMoveFallback(v){forceMoveFallback=!!v;}
+function usesMoveBefore(){return HAS_MOVE_BEFORE&&!forceMoveFallback;}
+function moveNode(node,parent,before=null){if (!node.isConnected||!parent.isConnected||parent.ownerDocument!==node.ownerDocument){parent.insertBefore(node,before);return;}
 if (HAS_MOVE_BEFORE&&!forceMoveFallback){try{parent.moveBefore(node,before);return;}catch (_){}}
 const doc=node.ownerDocument;const active=doc.activeElement;const hadFocus=active&&active!==doc.body&&node.contains(active);parent.insertBefore(node,before);if (hadFocus&&doc.activeElement!==active&&active.isConnected){active.focus({preventScroll:true});}}
 function moveNodeAfter(ref,node){moveNode(node,ref.parentNode,ref.nextSibling);}
@@ -688,5 +690,5 @@ const value=Reflect.get(arr,key,receiver);if (typeof value==='function'&&MUTATIN
 return value;},set(arr,key,value,receiver){const result=Reflect.set(arr,key,value,receiver);if (key==='length'||(typeof key==='string'&&/^\d+$/.test(key))){bump();}
 return result;},deleteProperty(arr,key){const result=Reflect.deleteProperty(arr,key);if (typeof key==='string'&&/^\d+$/.test(key)){bump();}
 return result;}});return proxy;}
-const VERSION='1.3.0';export{VERSION,defineComponent,flushRenders,flushSync,Component,moveNode,STATE_FIELD,reactive,createEffect,createRoot,setEffectErrorHandler,trackAllDependencies,trackMutations,isReactive,watch,computed,memo,untracked,isUntracked,withoutTracking,flushEffects,nextRender,reactiveSet,reactiveMap,isReactiveCollection,versionedList,createTask,html,raw,when,each,memoEach,createMemoCache,awaitThen,contain,boolProp,pruneTemplateCache,clearTemplateCache,isHtml,isRaw,isContain,isMemoEach,isWhen,createStore,Store,};
+const VERSION='1.3.0';export{VERSION,defineComponent,flushRenders,flushSync,Component,moveNode,setForceMoveFallback,usesMoveBefore,STATE_FIELD,reactive,createEffect,createRoot,setEffectErrorHandler,trackAllDependencies,trackMutations,isReactive,watch,computed,memo,untracked,isUntracked,withoutTracking,flushEffects,nextRender,reactiveSet,reactiveMap,isReactiveCollection,versionedList,createTask,html,raw,when,each,memoEach,createMemoCache,awaitThen,contain,boolProp,pruneTemplateCache,clearTemplateCache,isHtml,isRaw,isContain,isMemoEach,isWhen,createStore,Store,};
 //# sourceMappingURL=framework.js.map

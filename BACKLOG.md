@@ -173,6 +173,45 @@ other options".
 - [ ] **Until then, the recipe:** throttle by hand with a timeout and `propsChanged`. Document it
       with the 1.3 microtask change.
 
+## 1.4: deferred from the 1.3 break sweep (2026-12-05)
+
+- **`mounted()` before a prop change made later in the same commit** (owner: "If too costly,
+  definitely defer to 1.4 as this is a rare edge case"). A component that a handler creates
+  partway through a commit, whose prop then changes later in that commit, gets `propsChanged`
+  before `mounted()`; 1.2 ran `mounted()` first. A row on the fallback move path (Safari) that
+  remounts in such a commit does the same. Target, owner's rule: a change made before
+  `mounted()` is the starting value, never delivered to `propsChanged`, on a first mount and a
+  remount alike. The 1.3 spike (skip `propsChanged` while the mount hook is pending) got it, but
+  also dropped `propsChanged` for a prop script writes in the connect task (`append(el); el.v =
+  x`), which 1.2 delivers - 6 framework rows, and `cl-dialog`/`cl-sidebar` lost their scroll
+  lock. A narrower gate (renderer batches only) misses the case. Pin:
+  `tests/framework/review-f16.test.js`, q5z. Record and probes:
+  `docs/tasklists/2026-12-05-break-sweep-1-3/s1.md`.
+- **Types for `reset(name?)` / `state`, and props types for the six untyped `cl-*` tags**
+  (owner, 2026-12-05-f3-recheck D1: "Move all to 1.4"; it carries the earlier rulings "One shared
+  interface" and "20, plus 6 with full props", 2026-12-05-break-sweep-f3-sweep). Built for 1.3 as
+  `ca3fb09` and reverted by `aac314d`: `ClResettable` intersected into 26 tag-map entries;
+  `ClCodeEditorProps`, `ClInplaceProps`, `ClOtpProps`, `ClRatingProps`, `ClCodeRunnerProps`,
+  `ClSegmentedProps`; fixtures `tests/types/cl-reset.ts`, `cl-six.ts`. Until then a TS reader of
+  `el.state.value` (the 1.3 note, Upgrading 6) gets TS2339 and casts, as on 1.2. Known before it
+  ships again:
+  - Any change to an existing tag-map entry's type is TS2717 for an app that re-declares that tag
+    in its own `HTMLElementTagNameMap` - all 26 entries, not only the six new ones. The note's
+    `componentlib.d.ts` paragraph lists the other type changes that no longer compile; this one
+    belongs there with them.
+  - `cl-segmented` reads options as `{ value, label?, icon? }`, a string or a number
+    (`normalize()`, `ui/selection/segmented.js:8-14`; a missing label falls back to the value), not
+    as `SelectOption` (required `label`, a per-option `disabled` it drops).
+  - `SelectOption` requires `label` and types a per-option `disabled`; `cl-dropdown` and
+    `cl-multiselect` read the label through `optionlabel` and neither reads a per-option
+    `disabled`. Changing `SelectOption` is a type change for apps compiling against 1.2's.
+  - `ClRadioButtonProps` types `options`, `optionlabel` and `optionvalue`, but `cl-radio-button` is
+    one radio (`static props`: `value`, `modelvalue`, `name`, `disabled`, `label`); the entry has
+    been wrong since 1.2.
+  - `reset('unknown')`: `cl-checkbox` and `cl-input-number` ignore the name and resync
+    (`ui/form/checkbox.js:31`, `ui/form/input-number.js:198`), where `resetLinked` throws
+    (`lib/utils.js:1161`) - one `ClResettable` contract covers two behaviours.
+
 ## Post-v1: known small issues (LOW, from the 2026-07-12 review)
 
 - Parser edges: unquoted attr values containing `/` truncate (`href=/docs`);
