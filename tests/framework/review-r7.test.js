@@ -70,6 +70,7 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
 }
 
 // ---- D-NEXTRENDER: nextRender's commit is a drain root, capped; it resolves at a stop ----
+// 1.3 (F2): the microtask commit drops the loop before nextRender's own commit runs
 {
     // A probe that multiplies would hang the page; past STOP the handlers go quiet
     const STOP = 5000;
@@ -98,32 +99,25 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
         calls = 0; mode = m; let callsAtResolve = -1;
         p.state.n = 1;
         nextRender().then(() => { callsAtResolve = calls; });
-        const per = []; let last = 0, lastR = 0, lastE = 0;
-        for (let f = 0; f < 4; f++) {
-            await new Promise(r => orig.call(window, () => setTimeout(r, 0)));
-            per.push({ c: calls - last, r: rafs - lastR, e: lines.length - lastE }); last = calls; lastR = rafs; lastE = lines.length;
-            if (mode === 'off') break;
-        }
+        await new Promise(r => setTimeout(r, 0));
+        const first = calls, per = [];
+        for (let f = 0; f < 3; f++) { const c0 = calls; await new Promise(r => orig.call(window, () => setTimeout(r, 0))); per.push(calls - c0); }
         const stopped = mode === 'off'; mode = 'off'; window.requestAnimationFrame = orig; console.error = oe;
         await settle(); window.removeEventListener('error', h); p.remove();
-        return { per, stopped, werrs, lines, callsAtResolve };
+        return { first, per, stopped, werrs, lines, callsAtResolve };
     };
     describe('r7 D-NEXTRENDER: a loop under an awaited nextRender() is stopped, and nextRender resolves', function (it) {
         const LINE = {
-            'echo': '[VDX] nextRender: still not quiet after 50 passes - the rest continues at the next frame',
-            'parent-sync': '[VDX] flushSync: flushSync nested more than 10 deep - the rest continues at the next frame',
-            'child-sync': '[VDX] flushSync: flushSync nested more than 10 deep - the rest continues at the next frame'
+            'echo': '[VDX] commit: still not quiet after 50 passes - the loop is dropped (a loop that never settles?)',
+            'parent-sync': '[VDX] flushSync: still not quiet after 50 passes - the loop is dropped (a loop that never settles?)',
+            'child-sync': '[VDX] flushSync: still not quiet after 50 passes - the loop is dropped (a loop that never settles?)'
         };
         for (const m of ['echo', 'parent-sync', 'child-sync']) {
-            it(`${m}: resolves after <= 50 handler calls, then capped per frame as the frame is`, async () => {
-                const { per, stopped, werrs, lines, callsAtResolve } = await run(m);
-                assert.ok(!stopped, 'multiplied past the safety stop: ' + JSON.stringify(per));
-                assert.ok(callsAtResolve >= 0 && callsAtResolve <= 50, 'calls at resolve ' + callsAtResolve);
-                assert.equal(werrs.length, 0, 'window errors: ' + werrs[0]);
-                // the first frame also holds the calls before the stop, and nextRender's line
-                assert.ok(per[0].c <= 100 && per[0].r <= 4 && per[0].e <= 2, JSON.stringify(per[0]));
-                for (const f of per.slice(1)) { assert.ok(f.c <= 50, `calls ${f.c}`); assert.ok(f.r <= 3, `rafs ${f.r}`); assert.equal(f.e, 1, `console.error ${f.e}`); }
-                assert.equal(lines[0], LINE[m]);
+            it(`${m}: resolves in the task the loop is dropped in (<= 100 handler calls, none after, one error line)`, async () => {
+                const r = await run(m);
+                assert.ok(!r.stopped, 'multiplied past the safety stop: ' + JSON.stringify(r));
+                assert.ok(r.callsAtResolve >= 0 && r.callsAtResolve <= 100 && r.first <= 100, JSON.stringify(r));
+                assert.deepEqual([r.per, r.werrs, r.lines], [[0, 0, 0], [], [LINE[m]]], JSON.stringify(r));
             });
         }
     });
@@ -225,21 +219,20 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
         document.body.appendChild(el);
         return el;
     };
-    // an unrelated component's throwing propsChanged waits for the drain
-    const pendingError = async () => {
-        const p = mount('r7-w-bad-p'); await settle();
-        p.state.n = 1; await Promise.resolve(); await Promise.resolve();
-        return p;
-    };
+    // an unrelated component's throwing propsChanged waits for the drain. 1.3 (plan F8): the
+    // commit is a microtask, so the write is made in the same synchronous block as the call -
+    // awaiting anything first lets the commit run (and throw to a timer) before it
+    const mountBad = async () => { const p = mount('r7-w-bad-p'); await settle(); return p; };
     describe('r7 D-ERRSCOPE keep: windowing finishes its own work', function (it) {
         it('refresh(): onRange runs for the new range, in the call, though flushSync threw', async () => {
             const ranges = [];
             const el = list(ranges); await settle();
             ranges.length = 0;
             const w = watch();
-            const bad = await pendingError();
+            const bad = await mountBad();
             el.scrollTop = 1000;
             let threw = null;
+            bad.state.n = 1;
             try { el.win.refresh(); } catch (e) { threw = e.message; }
             const sync = ranges.slice();
             await settle(); w.off();
@@ -250,8 +243,9 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
         it('scrollToIndex(): scrolls though flushSync threw', async () => {
             const el = list([]); await settle();
             const w = watch();
-            const bad = await pendingError();
+            const bad = await mountBad();
             let threw = null;
+            bad.state.n = 1;
             try { el.win.scrollToIndex(20); } catch (e) { threw = e.message; }
             await settle(); w.off();
             const top = el.scrollTop;

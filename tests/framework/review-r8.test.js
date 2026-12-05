@@ -6,13 +6,16 @@ import { describe, assert } from './test-runner.js';
 import { reactive, STATE_FIELD } from '../../lib/core/reactivity.js';
 import { linked } from '../../lib/utils.js';
 import { defineComponent, html, Component, flushSync, nextRender, when, untracked } from '../../lib/framework.js';
+import { hasPendingDOMUpdates } from '../../lib/core/template-renderer.js';
+import { hasPendingEffects } from '../../lib/core/reactivity.js';
 import { createWindowing } from '../../lib/windowing.js';
 
 const settle = async () => { for (let i = 0; i < 4; i++) { await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); } };
 const mount = (tag) => { const el = document.createElement(tag); document.body.appendChild(el); return el; };
 const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.error.message : e.message.replace(/^(Uncaught )?Error: /, '')); e.preventDefault(); }; window.addEventListener('error', h); return { errs, off: () => window.removeEventListener('error', h) }; };
 
-// F10 (C9): a second await right after nextRender's stop waits for the frame
+// F10 (C9): a second await right after a stop. 1.3 (plan 2026-12-04-microtask-commit-1-3, F6):
+// the stop drops the rest, so there is nothing to wait for - no frame wait
 {
     const STOP = 5000; let mode = 'off', calls = 0;
     defineComponent('r8-l-c', class extends Component {
@@ -25,8 +28,8 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
         bump() { this.state.n = this.state.n === 1 ? 2 : 1; }
         template() { return html`<r8-l-c n="${this.state.n}" on-bump="bump"></r8-l-c>`; }
     });
-    describe('r8 C9: after a stop, a later await waits for the frame', function (it) {
-        it('F10: a second await gets no commits before the frame', async () => {
+    describe('r8 C9: after a stop, a later await has nothing to wait for', function (it) {
+        it('F10: a second await resolves with no further handler calls, before any frame', async () => {
             const p = mount('r8-l-p'); await settle();
             const oe = console.error; console.error = () => {};
             let frameRan = false; requestAnimationFrame(() => { frameRan = true; });
@@ -36,7 +39,20 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
                 await nextRender(); atStop = calls;
                 await nextRender(); after = calls; frameAt2 = frameRan;
             } finally { mode = 'off'; console.error = oe; await settle(); p.remove(); }
-            assert.ok(frameAt2 || after === atStop, `${atStop} -> ${after} before the frame`);
+            assert.ok(after === atStop && !frameAt2, `${atStop} -> ${after}, frame ran: ${frameAt2}`);
+        });
+        // The owner's Q-NO-YIELD answer ("Accept and document"): the loop does not yield to the
+        // browser under microtask commit; what holds is that each await is bounded and the
+        // stop leaves nothing pending
+        it('a loop of write + await nextRender() over a non-settling echo: each await bounded, nothing left pending', async () => {
+            const p = mount('r8-l-p'); await settle();
+            const oe = console.error; console.error = () => {};
+            calls = 0; mode = 'echo'; const per = []; let pend = null;
+            try {
+                for (let i = 0; i < 20; i++) { const c0 = calls; p.state.n = i % 2 + 1; await nextRender(); per.push(calls - c0); }
+                pend = [hasPendingDOMUpdates(), hasPendingEffects()];
+            } finally { mode = 'off'; console.error = oe; await settle(); p.remove(); }
+            assert.deepEqual([per.filter(c => c > 100), pend], [[], [false, false]], JSON.stringify({ per, pend }));
         });
     });
 }
@@ -94,8 +110,10 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
         it('F15: refresh() - the caller gets row bug, range bug goes to a timer', async () => {
             let armed = false; const el = list(() => { if (armed) throw new Error('range bug'); }); await settle();
             const w = watch();
-            const bad = mount('r8-w-bad-p'); await settle(); bad.state.n = 1; await Promise.resolve(); await Promise.resolve();
+            // 1.3 (plan F8): the failing write in the same synchronous block as the call
+            const bad = mount('r8-w-bad-p'); await settle();
             armed = true; el.scrollTop = 1000; let threw = null;
+            bad.state.n = 1;
             try { el.win.refresh(); } catch (e) { threw = e.message; }
             armed = false; await settle(); w.off(); el.remove(); bad.remove();
             assert.deepEqual([threw, w.errs.includes('range bug')], ['row bug', true], JSON.stringify(w.errs));
@@ -110,8 +128,9 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
             });
             const el = document.createElement(tag); el.style.cssText = 'display:block;height:200px;overflow-y:auto;position:relative;'; document.body.appendChild(el); await settle();
             const w = watch();
-            const bad = mount('r8-w-bad-p'); await settle(); bad.state.n = 1; await Promise.resolve(); await Promise.resolve();
+            const bad = mount('r8-w-bad-p'); await settle();
             armed = true; let threw = null;
+            bad.state.n = 1;
             try { el.win.scrollToIndex(20); } catch (e) { threw = e.message; }
             armed = false; await settle(); w.off(); el.remove(); bad.remove();
             assert.deepEqual([threw, w.errs.includes('height bug')], ['row bug', true], JSON.stringify(w.errs));
@@ -192,9 +211,9 @@ describe('r8 A1: the recipe on the text fields', function (it) {
     }
 });
 
-// C9 bound (owner, after step 4.4: "imperative code shouldn't block indefinitely"): an await
-// begun after a stop never waits on a frame that does not come. rAF is held in a queue (a
-// background tab, or a paused offscreen iframe) and released after the row.
+// C9 bound, 1.3 (F6): the frame wait and its escape hatches (hidden page, visibilitychange, the
+// backstop) are gone with awaitFrameAfterStop. Kept: with the page hidden at the stop, the second
+// await resolves - no separate red: the same claim as F10, under document.hidden.
 {
     const STOP = 5000; let mode = 'off', calls = 0;
     defineComponent('r8-bg-c', class extends Component {
@@ -207,40 +226,19 @@ describe('r8 A1: the recipe on the text fields', function (it) {
         bump() { this.state.n = this.state.n === 1 ? 2 : 1; }
         template() { return html`<r8-bg-c n="${this.state.n}" on-bump="bump"></r8-bg-c>`; }
     });
-    const holdFrames = () => {
-        const real = window.requestAnimationFrame, realCancel = window.cancelAnimationFrame, q = [];
-        window.requestAnimationFrame = (cb) => q.push(cb);
-        window.cancelAnimationFrame = (id) => { q[id - 1] = null; };
-        return () => { window.requestAnimationFrame = real; window.cancelAnimationFrame = realCancel; for (const cb of q) if (cb) real(cb); };
-    };
     const setHidden = (h) => { if (h) Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); else delete document.hidden; };
-    // [the await resolved, ms it took] for an await begun right after a stop, with no frames
-    async function afterStop(hiddenAtStop, hideLater) {
-        const p = mount('r8-bg-p'); await settle();
-        const oe = console.error; console.error = () => {};
-        const release = holdFrames(); setHidden(hiddenAtStop);
-        calls = 0; mode = 'echo'; let out;
-        try {
-            p.state.n = 1;
-            await nextRender();
-            mode = 'off';
-            const t0 = performance.now();
-            const second = nextRender().then(() => 'resolved');
-            if (hideLater) setTimeout(() => { setHidden(true); document.dispatchEvent(new Event('visibilitychange')); }, 10);
-            const got = await Promise.race([second, new Promise(r => setTimeout(() => r('pending'), 1500))]);
-            out = [got, got === 'resolved' && performance.now() - t0 < 1000];
-        } finally { mode = 'off'; console.error = oe; setHidden(false); release(); await settle(); p.remove(); }
-        return out;
-    }
-    describe('r8 C9 bound: an await after a stop does not wait forever for a frame', function (it) {
-        it('hidden at the stop: resolves on the next task', async () => {
-            const got = await afterStop(true, false); assert.deepEqual(got, ['resolved', true], JSON.stringify(got));
-        });
-        it('hidden while it waits (visibilitychange): resolves', async () => {
-            const got = await afterStop(false, true); assert.deepEqual(got, ['resolved', true], JSON.stringify(got));
-        });
-        it('visible, but no frame comes (a paused offscreen iframe): resolves on the backstop', async () => {
-            const got = await afterStop(false, false); assert.deepEqual(got, ['resolved', true], JSON.stringify(got));
+    describe('r8 C9: an await after a stop, page hidden', function (it) {
+        it('hidden at the stop: the second await resolves with no further handler calls', async () => {
+            const p = mount('r8-bg-p'); await settle();
+            const oe = console.error; console.error = () => {};
+            setHidden(true); calls = 0; mode = 'echo'; let got;
+            try {
+                p.state.n = 1;
+                await nextRender(); const atStop = calls;
+                const second = nextRender().then(() => 'resolved');
+                got = [await Promise.race([second, new Promise(r => setTimeout(() => r('pending'), 1500))]), calls - atStop];
+            } finally { mode = 'off'; console.error = oe; setHidden(false); await settle(); p.remove(); }
+            assert.deepEqual(got, ['resolved', 0], JSON.stringify(got));
         });
     });
 }

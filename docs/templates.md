@@ -572,8 +572,8 @@ template() {
 
 1. Framework binds `value` prop to `this.state.username`
 2. Framework listens for `change` events
-3. When `change` fires, framework reads `e.detail.value` and updates `this.state.username`
-4. Component re-renders with new value
+3. When `change` fires, framework reads `e.detail.value` and updates `this.state.username`; the commit then sets the component's `value`, so `propsChanged('value')` runs at the commit, after your `emitChange()` call has returned
+4. A page that rewrites the value in its own `change` listener (strips a character, refuses a value) is a change of `value` too: the commit first gives the component what it sent, lets it render, then gives it the page's value, and the component shows the page's value (since 1.3)
 
 **Important notes:**
 

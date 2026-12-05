@@ -61,8 +61,8 @@ export class ClTextarea extends Component {
         if (e && e.stopPropagation) e.stopPropagation();
     }
 
-    // change once more after typing, after the frame and only while the value is still the
-    // user's - as cl-input-text's handleBlur (review r8 Q-BLUR)
+    // change once more after typing, after the next render and only while the value is still
+    // the user's - as cl-input-text's handleBlur (review r8 Q-BLUR)
     handleBlur() {
         if (!this._typed) return;
         this._typed = false;

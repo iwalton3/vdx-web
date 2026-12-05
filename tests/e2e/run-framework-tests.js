@@ -16,7 +16,8 @@ const path = require('path');
 
 const TEST_URL = process.env.TEST_URL || 'http://localhost:9000/tests/framework/';
 const VIEWPORT = { width: 1400, height: 900 };
-const TIMEOUT_MS = 90000;
+// The whole page in one wait: it ran ~95 s on one machine (Dec 2026), past the old 90 s
+const TIMEOUT_MS = 180000;
 
 async function runFrameworkTests() {
     // dist/ first: the suite below runs lib/, and dist/ is what ships. A

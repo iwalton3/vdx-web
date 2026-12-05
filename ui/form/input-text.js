@@ -32,7 +32,7 @@ export class ClInputText extends Component {
     }
 
     // No focus guard: a write while focused is the page's (owner ECHO3). A page
-    // writes back synchronously; the prop then arrives at the next frame from the
+    // writes back synchronously; the prop then arrives at the commit from the
     // latest state, so it is never older than what was typed since.
 
     constructor(props) {
@@ -76,8 +76,8 @@ export class ClInputText extends Component {
         if (!this._typed) return;
         this._typed = false;
         // change once more after typing, so a listener that wrote the field corrects it on
-        // blur as 1.2's native-change re-send did. After the frame, and only while the value
-        // is still the user's: sent at once it wrote back the text a page had just cleared
+        // blur as 1.2's native-change re-send did. After the next render, and only while the
+        // value is still the user's: sent at once it wrote back the text a page had just cleared
         // in its Tab keydown (review r6 step 4.6b; review r8 Q-BLUR)
         this.nextRender().then(() => {
             if (!isWritten(this.state, 'value')) return;
@@ -91,7 +91,7 @@ export class ClInputText extends Component {
         // The native change only stops here: every keystroke already emitted
         // change with this value. Re-emitting it raced a page that cleared the
         // field in an Enter handler - the browser fires change right after that
-        // keydown, before the page's write reaches this component (next frame).
+        // keydown.
         if (e && e.stopPropagation) {
             e.stopPropagation();
         }

@@ -25,6 +25,16 @@ export class ClCheckbox extends Component {
         }
     }
 
+    // Show what the page holds again: for a change listener that refuses the tick
+    // without changing the value it passes (value= + on-change). `name` is accepted
+    // for the cl-* reset(name?) signature; the checkbox has one value.
+    reset(name) {
+        this.nextRender().then(() => {
+            const box = this.querySelector('input[type="checkbox"]');
+            if (box && box.checked !== this.checkedState) box.checked = this.checkedState;
+        });
+    }
+
     // Get the actual checked state (supports both 'checked' and 'value' props for x-model)
     get checkedState() {
         // x-model sets 'value' prop, manual usage sets 'checked' prop

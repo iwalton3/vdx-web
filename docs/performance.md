@@ -8,6 +8,7 @@ Patterns for large lists, virtual scrolling, and high-frequency updates. The fra
 - [Choosing a memoEach Invalidation Strategy](#choosing-a-memoeach-invalidation-strategy)
 - [Windowed (Virtual) Scrolling](#windowed-virtual-scrolling)
 - [High-Frequency State](#high-frequency-state)
+  - [Heavy readers: a lagging copy](#heavy-readers-a-lagging-copy)
 - [Keeping Large Data Out of the Proxy System](#keeping-large-data-out-of-the-proxy-system)
 - [Events at Scale](#events-at-scale)
 - [How Updates Are Scheduled](#how-updates-are-scheduled)
@@ -21,7 +22,7 @@ The framework provides a graded sequence of escape hatches. Start at the top; mo
 2. **Keyed `each()` / `memoEach()`** - when list rendering itself is the cost. Keys preserve DOM; memoization skips re-running item templates.
 3. **`versionedList()` / `untracked()`** - when proxying a large array costs more than it buys. `versionedList()` keeps structural edits (push/splice/index writes) reactive through a single version cell while items stay raw - it is the preferred packaging of the old untracked-array-plus-version-counter pattern. Plain `untracked()` makes the value fully inert; you update by replacing the whole array.
 4. **`contain()`** - when one high-frequency value (playback position, progress) would otherwise re-run an expensive template.
-5. **`flushSync()`** - when a batch of updates must hit the DOM in the current frame (virtual scroll window commits, measure-after-write).
+5. **`flushSync()`** - when a batch of updates must be in the DOM before your code continues (measure-after-write, virtual scroll window commits).
 6. **Non-reactive islands** - for 60fps+ render loops (WebGL, canvas, DSP visualization), skip reactivity entirely: read `store.state` directly without subscribing, and update the few DOM nodes you own with `querySelector`. The framework deliberately supports opting out - components are the boundary, and inside your own island you own the DOM.
 
 Each rung trades convenience for control. The rungs compose: a windowed list typically uses 2 + 3 + 5 together.
@@ -163,7 +164,7 @@ non-row content changes near the list can't anchor-shift it.
 **What the controller does for you** (and the rules to follow if you ever hand-roll):
 
 - **rAF-throttled scroll handling** - at most one range update per frame.
-- **`flushSync` range commits** - the scroll handler runs inside an animation frame. State writes flush on a microtask (before paint), but *attribute-only* DOM updates batch to the NEXT animation frame - so without `flushSync`, the `translateY` can land a frame behind the row contents, which reads as tearing/jitter during fast scroll. `flushSync` guarantees position and contents commit together in the current frame.
+- **`flushSync` range commits** - the window's position (`translateY`) and contents (the slice) are committed before the scroll handler returns, so code after it can measure the rows. (Commits run on a microtask, before paint, so position and contents land in the same frame either way.)
 - **Bottom-locking** - clamps the window start so the rendered range never extends past the list end (prevents blank space and scroll-height jumps at the bottom).
 - **Passive scroll listeners** and ResizeObserver-driven re-measurement.
 
@@ -217,6 +218,27 @@ Each `contain()` block re-renders independently; the queue above never re-render
 
 This is a supported mode, not a workaround. The component boundary is the contract: inside your island, you own the DOM.
 
+### Heavy readers: a lagging copy
+
+There is about one commit per microtask turn the writes span: each task that writes state gets its own commit, before that frame paints, and so do writes separated by an `await` in one task. A value written from many tasks a frame (a burst of messages, pointer or audio events), or in a loop with an `await` between writes, re-renders its readers once per commit - measured with 300 children: 20 writing tasks a frame, 36 fps; 1000 awaited writes in one task, 150,000 `propsChanged` calls and about 1 s (300 calls on 1.2). Throttle utilities are planned for 1.4. Give an expensive reader a lagging copy instead of the value. A small component keeps the copy, updated from `propsChanged` on a timer, and passes it to the heavy one:
+
+```javascript
+class SpectrumThrottle extends Component {
+    static props = { level: 0 };
+    constructor(props) { super(props); this.state = { shown: props.level }; }
+    propsChanged(name) {
+        if (name !== 'level' || this._timer) return;
+        // at most every 100 ms, with the latest value when it fires
+        this._timer = setTimeout(() => { this._timer = 0; this.state.shown = this.props.level; }, 100);
+    }
+    unmounted() { clearTimeout(this._timer); }
+    // This template re-runs on every prop change (cheap); the heavy child only when the copy does
+    template() { return html`<spectrum-bars level="${this.state.shown}"></spectrum-bars>`; }
+}
+```
+
+The copy has to cross a component boundary: a component's `template()` re-runs on any prop change, so reading the copy in the heavy component's own template (or in a `contain()` there) still renders it once per write. The same works on the page side: keep writing `state.level`, update a `state.levelShown` on a timer, and pass `levelShown` to the heavy child. (Measured: 100 writes over 250 ms, 4 renders of the heavy child, ending on the last value.)
+
 ## Keeping Large Data Out of the Proxy System
 
 - **`versionedList(bigArray)`** - the preferred wrapper when you mutate a large list in place: structural edits (mutating methods, index/length writes) bump one reactive version cell, reads of `length`/indices/iteration subscribe to it, and items are returned raw (no per-item proxying). `.touch()` covers in-place item-field edits, `.replace(arr)` swaps contents wholesale (safe at 100k+ items). This replaces the hand-rolled untracked-array-plus-version-counter pattern. See [reactivity.md](reactivity.md#versionedlist---reactive-structure-raw-items).
@@ -239,9 +261,9 @@ Understanding the pipeline explains when you need `flushSync`:
 
 1. **State write** → dependent effects are queued; computed invalidation runs immediately (computed reads are never stale).
 2. **Microtask** → all queued effects run once, batched (multiple writes in one handler = one flush). This uses a microtask, not rAF, so **effects keep running in background tabs** - which is why audio state keeps flowing when the tab is hidden.
-3. **DOM commit** → if the flush created new elements, attribute/text updates apply immediately (keeps new rows and their positions in sync). If it was attribute/text-only, updates batch to the **next animation frame**.
-4. **`flushSync(fn)`** → runs `fn`, then forces steps 2-3 synchronously. Use inside rAF-driven code (scroll handlers) and before reading layout (measure after write). It does NOT mount new conditional branches.
-5. **`await nextRender()`** → the async counterpart: resolves once steps 2-3 have settled, including newly mounted conditional branches. Prefer it outside frame-synchronous code.
+3. **DOM commit** → the attribute/prop writes the flush queued are committed on the next microtask (a flush that created components commits at its own end, so their `mounted()` sees it), drained until nothing is pending - before the browser paints, and in hidden tabs too. There is about one commit per microtask turn the writes span: a page that writes props from many tasks in one frame (5 or more), or between `await`s in one task, renders more than once a frame; see [Heavy readers](#heavy-readers-a-lagging-copy).
+4. **`flushSync(fn)`** → runs `fn`, then forces steps 2-3 synchronously. Use it before reading layout (measure after write). It does NOT mount a whole-template switch.
+5. **`await nextRender()`** → the async counterpart: resolves once steps 2-3 have settled, including newly mounted conditional branches. Prefer it whenever you do not need the result synchronously.
 
 ## Optimizer Interactions
 

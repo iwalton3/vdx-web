@@ -890,6 +890,87 @@ row('adopt7', 'm2-autoclear-nolistener', 'regress', 'Please complete the field',
     return (await h.asnap('m2')).internalError;
 }, 'auto-clear with no change listener: the half-typed value is still reported');
 
+
+// ---------------------------------------------------------------------------
+// fm: the six acceptance rows of the 1.3 microtask plan (2026-12-04-microtask-commit-1-3, F13),
+// from its probe-fm.mjs. Each row returns [box, state, frames where box != state after a paint]:
+// the last is the owner's "one frame reverts ... destroys confidence" (turn 4), counted.
+PAGES.fm = `
+import { defineComponent, html, Component } from '/lib/framework.js';
+import '/ui/form/input-text.js'; import '/ui/form/otp.js'; import '/ui/form/input-number.js'; import '/ui/form/checkbox.js';
+class T extends Component {
+  state = { itB: '', itH: '', itR: '', otp: '', num: 6, cb: true, tick: 0 };
+  key(e) { if (e.key === 'Enter') this.state.itB = ''; }
+  strip(e, v) { if (e.target === e.currentTarget && /\\d/.test(v)) this.state.itH = v.replace(/\\d/g, ''); }
+  num(e, v) { if (e.target === e.currentTarget && v === 7) this.state.num = 6; }
+  cb(e, v) { if (e.target === e.currentTarget && v === false) this.state.cb = true; }
+  template() { return html\`
+    <div on-keydown="key"><cl-input-text id="itB" x-model="itB"></cl-input-text></div>
+    <cl-input-text id="itH" x-model="itH" on-change="strip"></cl-input-text>
+    <cl-input-text id="itR" x-model="itR"></cl-input-text>
+    <cl-otp id="otp" length="\${4}" x-model="otp" on-complete="\${() => { this.state.otp = ''; }}"></cl-otp>
+    <cl-input-number id="num" x-model="num" on-change="num"></cl-input-number>
+    <cl-checkbox id="cb" x-model="cb" label="keep" on-change="cb"></cl-checkbox>
+    <span>\${this.state.tick}</span>\`; }
+}
+defineComponent('t-all', T);
+const root = document.createElement('t-all'); document.body.append(root); window.root = root;
+const read = { it: (id) => document.querySelector('#' + id + ' input').value,
+  otp: (id) => [...document.querySelectorAll('#' + id + ' .otp-box')].map(b => b.value).join(''),
+  num: (id) => document.querySelector('#' + id + ' input').value,
+  cb: (id) => document.querySelector('#' + id + ' input[type=checkbox]').checked };
+window.fmSnap = (kind, id) => { const s = window.samples[id] || []; return [read[kind](id), root.state[id], s.filter(x => !x).length]; };
+window.samples = {}; window.watch = null;
+function sample() { requestAnimationFrame(() => setTimeout(sample, 0)); const w = window.watch; if (!w) return;
+  (window.samples[w.id] ||= []).push(String(read[w.kind](w.id)) === String(root.state[w.id])); }
+requestAnimationFrame(() => setTimeout(sample, 0));
+window.ready = true;`;
+const fmKey = (k) => k === 'Enter' ? [{ type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }, { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }] : [{ type: 'keyDown', key: k, text: k }, { type: 'keyUp', key: k }];
+const fmSlow = async (h, s, gap = 50) => { const cdp = await h.p.target().createCDPSession(); for (const c of s) { for (const e of fmKey(c)) await cdp.send('Input.dispatchKeyEvent', e); await wait(gap); } };
+const fmWatch = (h, kind, id) => h.p.evaluate((kind, id) => { window.watch = { kind, id }; }, kind, id);
+const fmSnap = (h, kind, id) => h.p.evaluate((kind, id) => window.fmSnap(kind, id), kind, id);
+row('fm', 'K2', 'fix:F1', ['', '', 0], async h => {
+    await h.click('#itB input'); await wait(60); await fmWatch(h, 'it', 'itB');
+    await h.p.evaluate(() => { setTimeout(() => { const t = performance.now(); while (performance.now() - t < 150); }, 0); }); await wait(10);
+    const cdp = await h.p.target().createCDPSession();
+    await Promise.all([...'abc', 'Enter'].flatMap(fmKey).map(e => cdp.send('Input.dispatchKeyEvent', e))); await wait(300);
+    return fmSnap(h, 'it', 'itB');
+}, '"abc" + Enter in one frame (a scanner, a busy page), Enter clears: the box clears');
+row('fm', 'K3', 'fix:D1', ['a', 'a', 0], async h => {
+    await h.click('#itH input'); await fmWatch(h, 'it', 'itH'); await fmSlow(h, 'a1'); await wait(200);
+    return fmSnap(h, 'it', 'itH');
+}, 'x-model + on-change strips the digit in the same handler: the box shows the page\'s value');
+row('fm', 'R', 'regress', ['hello', 'hello', 0], async h => {
+    await h.p.evaluate(() => { window._tk = setInterval(() => window.root.state.tick++, 15); });
+    await h.click('#itR input'); await fmWatch(h, 'it', 'itR'); await fmSlow(h, 'hello', 30); await wait(200);
+    await h.p.evaluate(() => clearInterval(window._tk));
+    return fmSnap(h, 'it', 'itR');
+}, 'typing under a re-render every 15 ms: no keystroke lost, no frame reverted');
+row('fm', 'O4', 'regress', ['', '', 0], async h => {
+    await h.click('#otp .otp-box'); await fmWatch(h, 'otp', 'otp'); await fmSlow(h, '1234', 60); await wait(250);
+    return fmSnap(h, 'otp', 'otp');
+}, 'cl-otp: the page clears in on-complete: the boxes clear');
+row('fm', 'N8', 'fix:D1', ['6', 6, 0], async h => {
+    await h.click('#num input', { clickCount: 3 }); await fmWatch(h, 'num', 'num'); await fmSlow(h, '7'); await wait(250);
+    return fmSnap(h, 'num', 'num');
+}, 'cl-input-number: the page rejects 7 by writing 6 in on-change: the box shows 6');
+row('fm', 'D2', 'fix:D1', [true, true, 0], async h => {
+    await fmWatch(h, 'cb', 'cb'); await h.click('#cb label'); await wait(250);
+    return fmSnap(h, 'cb', 'cb');
+}, 'cl-checkbox: the page refuses the untick in on-change: the box stays ticked');
+// F19: a hidden page commits. On the frame clock a hidden tab had no frames, so a child's prop
+// and its box waited for the tab to come back (58b40b2 gave skipping hidden tabs as a reason).
+row('fm', 'F19-hidden', 'fix:F1', ['hidden', 'hidden-write', 'hidden-write'], async h => {
+    const p2 = await h.p.browser().newPage(); await p2.bringToFront(); await wait(100);
+    try {
+        const vis = await h.p.evaluate(() => document.visibilityState);
+        await h.p.evaluate(() => { window.root.state.itR = 'hidden-write'; });
+        await wait(300);
+        const [prop, box] = await h.p.evaluate(() => { const f = document.querySelector('#itR'); return [f.value, f.querySelector('input').value]; });
+        return [vis, prop, box];
+    } finally { await p2.close(); await h.p.bringToFront(); await wait(100); }
+}, 'a write while the page is hidden reaches the child\'s prop and box within 300 ms');
+
 // ---------------------------------------------------------------------------
 
 const browser = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox'], executablePath });

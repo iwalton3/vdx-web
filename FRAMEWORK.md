@@ -65,14 +65,13 @@ export default defineComponent('todo-list', TodoList);   // import the class to 
   latest state, so a synchronous write-back is never stale). See
   docs/components.md#values-the-user-and-the-page-share-linked.
 - **Timing**: after a state or prop write, `await this.nextRender()` - `propsChanged` has run and
-  the DOM is current, every component level deep (unless a loop that never settles hit the cap:
-  see reactivity.md, **Errors**). `flushSync()` is current too, except across a
-  whole-template switch (`return a ? html\`...\` : html\`...\``), which mounts on a microtask,
-  and - called from `propsChanged` during a frame commit - for waiting components it did not
-  write, which follow when the handler returns (inside a render that created elements it returns
-  without flushing).
-  Never wait for a render with a bare `requestAnimationFrame`: the frame can run before the
-  commit. See docs/reactivity.md#what-flushsync-guarantees.
+  the DOM is current, every component level deep (unless a loop that never settles was dropped
+  at the cap: see reactivity.md, **The cap**). Commits run on a microtask, before paint.
+  `flushSync()` is current too, except across a whole-template switch
+  (`return a ? html\`...\` : html\`...\``), which mounts on a microtask, and - called from
+  `propsChanged` during a commit - for waiting components it did not write, which follow when
+  the handler returns. Wait for a render with `await nextRender()`, not a bare
+  `requestAnimationFrame`. See docs/reactivity.md#what-flushsync-guarantees.
 - **Derived values and drafts**: a value computed from props and state is a getter; what the user
   is in the middle of (typed text) is a *draft*: another `linked()` field following the derived
   text, with `deps` (its inputs) and `keep` (typed text that still stands for the value). The
@@ -416,7 +415,7 @@ this.state.showInput = true;
 await nextRender();            // effects flushed, DOM committed, new branches mounted
 this.querySelector('input').focus();
 ```
-`flushSync(() => { ... })` still exists for genuinely synchronous needs (tests, same-frame
+`flushSync(() => { ... })` still exists for genuinely synchronous needs (tests, synchronous
 scroll handoff), but it does NOT mount new conditional branches - `await nextRender()` does.
 
 **Large lists (versionedList):** for arrays too big to deep-proxy, `versionedList([])` wraps a

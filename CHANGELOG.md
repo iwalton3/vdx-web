@@ -149,9 +149,25 @@ Ordered by how likely your app is to hit it.
    - **`cl-input-text` no longer ignores a page write while it is focused** (an Enter or Escape
      handler that clears the field now clears it). Write the value back synchronously in the event
      handler; a debounced write-back can arrive after the user typed on.
-   - **To filter or reject typed text, a page writes its own state in the field's `change`
-     listener, then calls `e.currentTarget.reset('value')`**: the field shows the page's value at
-     the next render (docs/componentlib.md). The fields' events are 1.2's: `input`, validation,
+   - **To filter or reject a value, a page writes its own state in the field's `change`
+     listener.** Under `x-model` that is enough: the commit first gives the field's `value` what
+     the field sent and then, after the field has rendered, the page's value, so the page's write -
+     even back to the value before the event - is a change, and the field shows it (stripping a
+     digit, writing 6 over a typed 7, refusing a checkbox untick; 1.2 kept what the user typed).
+     Both steps are in one commit, before paint; the field's `propsChanged` for its own value runs
+     at the commit, as on 1.2. With `value=` + `on-change`,
+     also call `e.currentTarget.reset('value')` after the write: the field shows the page's value
+     at the next render. `cl-checkbox` and `cl-input-number` gain `reset(name?)` for this
+     (docs/componentlib.md). **What this breaks:**
+     - **A `change` listener that normalizes on every keystroke now rewrites the text as it is
+       typed** under `x-model` (a text field's `change` fires per key): `Number(v)` turns a typed
+       `1.5` into `15` (`1.` becomes `1`), a trim removes the space in `a b`, "at least 10, else
+       6" turns `12` into `62`. 1.2 kept the typed text. Normalize on blur, Enter or submit
+       instead.
+     - **A child that clamps a value the page insists on** (child emits 10, the page writes 50
+       back) was a silent disagreement on 1.2; now each side's write is delivered, they loop, and
+       the cap drops the loop with its `console.error`.
+     The fields' events are 1.2's: `input`, validation,
      `search` and `complete` describe the text as typed. `cl-otp` is accepted or cleared as a
      whole code (check it on `complete`; clear it by setting the state to `''`, plus
      `reset('value')` with `value=`), not rejected key by key.
@@ -168,11 +184,12 @@ Ordered by how likely your app is to hit it.
      handler that cleared the field - Enter on the inputs, Tab-away on `cl-textarea`: it arrived
      before the cleared value reached the component and x-model wrote the typed text back (1.2
      too). Instead, after typing, `cl-input-text`, `cl-input-password` and `cl-textarea` send
-     `change` once more one frame after blur, only while the page has not changed its value
+     `change` once more after blur, once the render that follows it has committed, only while
+     the page has not changed its value
      since: a `change` listener that wrote the inner field (a digits-only filter writing `1`
      over `1a`) is still corrected on blur, as on 1.2, and a field the page cleared stays clear.
      Under x-model the blur adds no `change`. With `pattern` the correction now holds (1.2 kept
-     the typed text), and "Invalid format" can show for that one frame. `cl-textarea` and
+     the typed text), and "Invalid format" can show until that re-send. `cl-textarea` and
      `cl-code-editor` show such a write while typing, as on 1.2: their field follows the page's
      value, never the typed text.
    - **Known: `cl-input-mask` under `x-model` reports its value on blur**, so an Enter handler
@@ -232,35 +249,86 @@ Ordered by how likely your app is to hit it.
    `unmounted()` across removed keyed items; they are now one path. Only code that depends on the
    relative order of sibling items' `unmounted()` can tell.
 
-10. **A parent's render reaches its children as one batch, and the whole tree in one frame.**
+10. **Prop and attribute writes are committed on a microtask, before paint, and a parent's render
+    reaches its children as one batch, the whole tree in one commit.**
+   - **The commit runs on the microtask after the render, not at the next animation frame.** A
+     value written in an event handler is in every component's props and DOM before that frame
+     paints, and before a `setTimeout(0)` the handler schedules. Fixed by it: a field cleared by
+     an Enter handler right after a burst of keys in one frame (a barcode scanner, paste + Enter, a
+     busy page) now clears - on 1.2 and earlier 1.3 builds the box kept the typed text. 1.2's two
+     exceptions to the frame clock are gone with it - native `value`/`checked` applied at once
+     (`<select>` keeps it: queued, a re-applied `''` blanks a select whose options arrive late),
+     and a render that created elements committing at once - and so is `nextRender()`'s wait for
+     a frame after a stop (below). A native `value` is written by the commit too: code that reads
+     the box right after the write sees the old text; read it after `await nextRender()`.
+   - **Hidden tabs commit.** On the frame clock a hidden tab had no frames, so child props, their
+     `propsChanged` and attribute writes waited until the tab was visible again (effects already
+     ran). Now they run while hidden - work a background tab did not do before, and what
+     background playback that drives components through props needs.
+   - **There is about one commit per microtask turn the writes span.** On the frame clock writes
+     from several tasks in one frame shared one commit. Now each task that writes props gets its
+     own, and so do writes separated by an `await` in one task: K writes, each followed by an
+     `await`, get about K/2 commits (1.2: one). One write a frame costs the same or less; from about
+     5 prop-writing tasks a frame it costs more - measured with 300 children reading one value: 20
+     writing tasks a frame dropped to 36 fps (60 on 1.2), and a layout read in `propsChanged`
+     becomes one forced layout per commit instead of one per frame (`cl-code-editor` reads scroll
+     metrics there). Awaited writes cost the same way: 1000 writes in one task, each followed by an
+     `await`, beside 300 children reading the value, run `propsChanged` 150,000 times in about 1 s
+     (1.2: 300 times, about 0.65 s). A reader that is expensive to render should follow a lagging
+     copy ([performance.md, Heavy readers](docs/performance.md#heavy-readers-a-lagging-copy));
+     throttle utilities are planned for 1.4.
    - **`propsChanged` runs after every prop of a render is stored**, as `setProps` always did:
      a parent template that changes two props of a child stores both, then calls `propsChanged`
      once per change. 1.2 called it after each, so a handler reading a sibling prop saw the old
      one. The `linked()` settle runs once per render too, so a draft that stands for the new pair
      (`2 km` for value 2, unit km) is kept. A survey of the `cl-*` handlers, mrepo-web and codemap
      found none that wanted the old sibling.
-   - **A value reaches every level in the frame it is committed in.** 1.2 committed one component
-     level per frame (a value five components deep showed on the fifth frame); the frame now
-     commits, runs the renders that queued and commits again until nothing is pending - the loop
-     `flushSync()` uses. That loop runs at most 50 passes per `flushSync()`, frame or awaited
-     `nextRender()` (there a pass is one microtask round whose commit had writes). A pass is one
-     round of running the pending renders and committing the prop and attribute writes they
-     queued: a value handed down costs one pass per component level whose props are delivered at
-     the commit (a level that also mounts new elements in that render does not count), and a child
-     that reports back to a parent that writes back costs one pass per round. Past 50 it logs one
-     `console.error` (`[VDX] frame commit: still not quiet after 50 passes - the rest continues at
-     the next frame`, or `flushSync:`, `nextRender:`) and the rest continues at the next frame;
-     `flushSync()` returns with it not yet done, and a pending `await nextRender()` resolves with
-     the DOM not yet current; an `await nextRender()` begun after the stop resolves after that
-     frame (in a hidden page, on the next task; at most about 100 ms otherwise). On 1.2 a loop under `nextRender()` spun without a frame (a prop
-     echo) or ended in a `RangeError` (nested `flushSync()`). The longest chain found in `ui/`, mrepo-web and codemap forwards
-     a value 2 levels.
+   - **A value reaches every level in the commit it is delivered in.** 1.2 committed one
+     component level per frame (a value five components deep showed on the fifth frame); the
+     commit now runs the renders that queued and commits again until nothing is pending - the loop
+     `flushSync()` uses. A pass is one round of running the pending renders and committing the
+     prop and attribute writes they queued: a value handed down costs one pass per component level
+     whose props are delivered at the commit, and a child that reports back to a parent that
+     writes back costs one pass per round. The longest chain found in `ui/`, mrepo-web and codemap
+     forwards a value 2 levels.
+   - **A loop that never settles is stopped, at most twice per chain of work.** The outermost flush (the
+     commit, a `flushSync()`, an awaited `nextRender()`'s commit) has 50 passes, carried across the
+     microtask commits of one chain of work until it goes quiet; a `flushSync()` nested in a
+     commit, or called from an effect (the windowing controller does), counts its own. Stops are
+     counted once for the chain, nested `flushSync()` calls included; a later top-level
+     `flushSync()` that finds the loop again starts a new chain. At 50 passes every component
+     first renders what it holds. Then, if the same components were written in each of the last 3
+     passes - the loop - their undelivered writes are dropped with one `console.error` (`[VDX]
+     commit: still not quiet after 50 passes - the loop is dropped (a loop that never settles?)`,
+     or `flushSync:`, `nextRender:`) and the flush goes on. A loop not kept to one component (two
+     parents echoing each other), or a second stop in the chain, drops every undelivered write to
+     a component (`... still not quiet after 50 passes - everything pending is dropped`) and ends
+     the flush, and the `flushSync()` that met the cap throws an `Error` with that text; inside a
+     handler a commit called, the commit also reports that handler's error on a timer, so it shows
+     twice. A stop that drops only the loop throws nothing. A loop whose every round creates a
+     component is not seen by this stop: it is cut by the effect flush's own limit (`[Reactivity]
+     Max flush iterations exceeded`) as in 1.2, and can leave a component's DOM behind its prop;
+     planned for 1.4. Nothing carries to a later frame, and a pending `await
+     nextRender()` resolves. A component shows the prop it holds, but a dropped write is
+     undelivered: after a parent-child echo is stopped the parent's state is ahead of the child's
+     prop, and writing that same value again delivers nothing - the next write must be a
+     different value. On 1.2 a loop under `nextRender()` spun without a
+     frame (a prop echo) or ended in a `RangeError` (nested `flushSync()`); earlier 1.3 builds ran
+     it 50 passes a frame and made later `nextRender()` awaits wait for a frame.
+   - **A loop that goes quiet between rounds is not stopped**: a handler that re-emits after a
+     microtask or an `await`, in a loop that never settles, starts a fresh budget every round and,
+     with no frame between commits, holds the tab. VDX warns once a page past 10000 commits in one
+     second (`[VDX] more than 10000 commits in one second - ...`). That catches a loop of cheap
+     commits, not one beside components that read the value: measured, a loop beside 30 readers
+     ran about 7,500 rounds a second and beside 300 about 740, frozen, with no warning; and finite
+     work can spend the warning (30000 awaited writes to one reader trip it). For the same reason
+     a loop of `write; await nextRender()` does not yield to the browser.
    - **An error in `propsChanged` or in a commit no longer stops the rest of the work**: every
      handler of the batch runs and every component and attribute of the commit is written. Then
      `flushSync()`, `flushRenders()`, `setProps()` and a direct `el.x = v` throw the first error to
      their caller (a `flushSync()` inside a handler throws into that handler). A `flushSync()`
      throws the first `propsChanged` or commit error of everything it drained, from any component,
-     as on 1.2. Errors after the first, a frame commit's errors and those of a commit nobody waited
+     as on 1.2. Errors after the first, the commit's errors and those of a commit nobody waited
      for synchronously - including `await nextRender()` - are reported on a timer
      (`window.onerror`); so are the later errors of a `setProps()` or direct set made inside a
      running `flushSync()`, which never join that `flushSync()`'s. A render error (the component's
@@ -275,27 +343,33 @@ Ordered by how likely your app is to hit it.
      A component that writes its own prop `b` in `propsChanged('a')` is told about its own write,
      not the parent's earlier value for `b`; the prop keeps the component's value until the
      parent's changes again.
-   - **A `propsChanged` that calls `flushSync()` during a frame commit** gets its own writes
+   - **A `propsChanged` that calls `flushSync()` during a commit** gets its own writes
      committed (its DOM is current after the call), and a waiting component it wrote again is
      committed inside the call, all of that component's props as one batch, as on 1.2. Other
-     components still waiting in that commit are written after it returns, in the same frame - on
+     components still waiting in that commit are written after it returns, in the same commit - on
      1.2 they were written inside the call - so a handler that flushSyncs and then reads such a
      sibling's DOM sees it stale. No such handler in `ui/`, mrepo-web or codemap (the only nested
-     `flushSync()` there, `cl-virtual-list`'s, is 1 deep). When the commit runs inside the render's
-     own flush (a render that created elements), `flushSync()` there returns without flushing, as
-     on 1.2.
-   - **A `flushSync()` nested more than 10 deep, counting the outermost flush (the frame's, a
-     `flushSync()` or an awaited `nextRender()`), returns without flushing**, with one
-     `console.error` (`[VDX] flushSync: flushSync nested more than 10 deep - the rest continues at
-     the next frame`), and the frame finishes the work; so does every `flushSync()` in a drain that
-     already hit the 50-pass cap. Handlers that each `flushSync()` a change the others receive,
-     more than 10 deep, therefore finish in a second frame with one `console.error`; 1.2 finished
-     small ones in the frame, overflowed the stack from about 200 and left about 3,000 stale. A
-     loop that never settles through nested `flushSync()` calls is stopped, about 10 calls a frame,
-     under a frame, a `flushSync()` or an awaited `nextRender()`; on 1.2 it ended in a `RangeError`.
+     `flushSync()` there, `cl-virtual-list`'s, is 1 deep).
+   - **A `flushSync()` nested more than 10 deep, counting the outermost flush (the commit's, a
+     `flushSync()` or an awaited `nextRender()`), does not nest further**: it returns without
+     flushing and the enclosing flush finishes its work, with one `console.error` when the
+     outermost flush ends (`[VDX] flushSync: flushSync nested more than 10 deep - finished without
+     nesting further`). Handlers that each `flushSync()` a change the others receive, more than 10
+     deep, therefore finish in the same commit, before paint; 1.2 finished small ones in the frame,
+     overflowed the stack from about 200 and left about 3,000 stale. A loop that never settles
+     through nested `flushSync()` calls is stopped as above - the nested calls share the stop
+     count, so it is stopped at most twice in that chain; on 1.2 it ended in a `RangeError`.
    - **Known: a host-applied name (`hidden`, `spellcheck`, `class`) that a component also
      declares as a prop can end with the older value after a nested `flushSync()`**: the prop and
      the attribute disagree. Unchanged from 1.2; fixed in 1.4.
+   - **Known: a component a handler opens partway through a commit can get that commit's later
+     prop changes in `propsChanged()` before `mounted()`** (1.2 committed a level a frame, so
+     `mounted()` ran in between). A component opened by the render that begins the commit gets
+     `mounted()` first. Check in `propsChanged()` for what `mounted()` sets up.
+   - **Known: the loop a stop drops is every component written in each of the last 3 passes**,
+     so a component whose parent re-renders with the loop is dropped with it, and finite work in
+     flight beside a loop is cut short (a 30-link chain under an echoing parent ended at link 25).
+     Narrowing it to writes whose value changed is planned for 1.4.
 
 11. **Fixes you may have worked around** - check for a workaround that now double-applies:
    `flushSync()` runs until nothing is pending (a wrapper's inner control is written once; it
@@ -469,14 +543,20 @@ Ordered by how likely your app is to hit it.
 ### Size
 
 - `dist/framework.js` gzip (stdin, GNU gzip default level, one machine): 31,766 B (1.2.0) ->
-  34,422 B (1.3.0), **+2,656 B (+8.4%)**. Review round 4 took out `controllable`, `propmap` and its
+  35,097 B (1.3.0), **+3,331 B (+10.5%)**. Review round 4 took out `controllable`, `propmap` and its
   refused-write error state, `model-filter` and default scroll preservation (35,566 B before it)
   and added the `linked()` seam (installing state fields, a settle after a prop commit, `delete` as
   reset), the `onReorder` hook and readable detached getters; round 5 added `live`, the one-batch
   commit and the drain to quiet (+249 B); round 6 the ordered nested commit, the drain's single
   stop and the error rule (+622 B); round 7 nextRender's cap and the per-mutation `live` compare
   (+236 B); round 8 the bounded frame wait after a stop, the post-commit branch check and the
-  single `live` compare (+256 B). `dist/utils.js`: 3,028 -> 4,256 B (`linked()`, `keepScroll`). Per commit in each commit message.
+  single `live` compare (+256 B); the x-model `${}` refusal +98 B; the microtask commit (plan
+  2026-12-04-microtask-commit-1-3) +368 B - the loop stop, the rate warning, the mount hold and
+  x-model's write-through, less the frame wait, the native-input bypass and the instantiation
+  fast path; review round 2026-12-04-fable-f16-microtask +222 B - one stop count and the stop that
+  renders first (-59 B), `mounted()` after its commit by 1.2's fast path for creations (+11 B),
+  x-model's mark (+270 B).
+  `dist/utils.js`: 3,028 -> 4,256 B (`linked()`, `keepScroll`). Per commit in each commit message.
 - Speed against 1.2.0 (headless Chromium and Chrome, median of five runs; the review's benches,
   [docs/tasklists/2026-12-03-v1x-review-r6/bench-r6-summary.md](docs/tasklists/2026-12-03-v1x-review-r6/bench-r6-summary.md)):
   `setProps`, a re-render of 1000 children, mounting 1000 component rows and the commit loop per
@@ -485,8 +565,9 @@ Ordered by how likely your app is to hit it.
   remount path (no `moveBefore`) 1.11-1.17x, a bound select's first render 1.11-1.22x and adding
   an option 1.07-1.32x, a million plain state writes 1.03-1.05x. Faster: a keyed reorder of
   component rows where `moveBefore` exists 0.43x (no remount), a `cl-datatable` re-sort
-  0.63-0.65x. Layout: a value five components deep is current in the first frame (one level per
-  frame in 1.2; 20 layouts for 20 updates against 100), and a parent updating sparse children
+  0.63-0.65x. These were measured on the frame clock, before the microtask commit; its cost is
+  in Upgrading 10 (from about 5 prop-writing tasks a frame, or awaited writes in one task). Layout: a value five components deep
+  is current in the first frame (one level per frame in 1.2; 20 layouts for 20 updates against 100), and a parent updating sparse children
   lays out once per update, not twice.
 
 ### Deprecated (still working in all of 1.x)

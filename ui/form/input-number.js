@@ -192,6 +192,16 @@ export class ClInputNumber extends Component {
         if (value !== last) this.emitChange(e, value);
     }
 
+    // Show what the page holds again: for a change listener that rejects the value
+    // without changing the one it passes (value= + on-change). `name` is accepted for
+    // the cl-* reset(name?) signature; the field has one value.
+    reset(name) {
+        this.nextRender().then(() => {
+            const field = this.querySelector('input');
+            if (field && field.value !== this.valueString()) field.value = this.valueString();
+        });
+    }
+
     increment() {
         this.stepBy(1);
     }

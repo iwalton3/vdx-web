@@ -66,9 +66,13 @@ user has not changed it; the prop (`el.activeindex`) stays what the page wrote.
   (a "reset" button), at the next render; `el.reset()` resets every linked
   field - for `cl-calendar` and `cl-autocomplete` that includes the half-typed
   text.
-- A page that filters or rejects typed text in a text field's `change`
-  listener writes its own state, then calls `e.currentTarget.reset('value')`:
-  the field shows the page's value at the next render. `input`, validation,
+- A page that filters or rejects the value in a field's `change` listener
+  writes its own state there. Under `x-model` that is enough: the field shows
+  the page's value (since 1.3 - the commit gives the field what it sent and
+  then the page's value, so the page's write is a change). With `value=` + `on-change`, also call
+  `e.currentTarget.reset('value')` after the write: the field shows the page's
+  value at the next render. The text fields, `cl-checkbox` and
+  `cl-input-number` (since 1.3) have `reset()`. `input`, validation,
   `search` and `complete` describe the text as typed, as in 1.2. Until the next
   input or blur, `cl-textarea`'s autoresize height and `cl-input-mask`'s
   "required" message stay as they were.
@@ -76,9 +80,16 @@ user has not changed it; the prop (`el.activeindex`) stays what the page wrote.
   in 1.2. `cl-textarea` and `cl-code-editor` show the write at once: their field
   follows the page's value, not the typed text. `cl-input-text` and
   `cl-input-password` show it on blur: after typing, they (and `cl-textarea`)
-  send `change` once more one frame after blur, unless the page has changed its
-  value since. `cl-code-editor` re-sends the native `change` and
+  send `change` once more after blur, once the render that follows it has
+  committed, unless the page has changed its value since. `cl-code-editor` re-sends the native `change` and
   `cl-input-mask` reports on blur, as in 1.2.
+- Normalize and validate when the user is done - on blur, Enter or submit - not
+  in a text field's `change` listener, which fires on every keystroke. Under
+  `x-model` the page's write there is shown at once (above), so a listener that
+  trims, parses (`Number(v)`) or clamps on every change rewrites the text while
+  it is typed: `1.` becomes `1` and `1.5` cannot be typed; `a ` loses its space.
+  A check that rewrites or clears the field on each key is not supported (it
+  would be like checking and clearing a password while it is being typed).
 - `cl-otp` is accepted or cleared as a whole code, not rejected key by key:
   check the code on `complete`. To clear it, set the page's state to `''`: under
   `x-model` that is enough; with `value=` call `e.currentTarget.reset('value')`

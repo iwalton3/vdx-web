@@ -14,7 +14,7 @@ const mount = (tag) => { const el = document.createElement(tag); document.body.a
 // Window errors (reported on a timer) collected until off(); Firefox prefixes "Error: ", Chromium "Uncaught Error: "
 const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.error.message : e.message.replace(/^(Uncaught )?Error: /, '')); e.preventDefault(); }; window.addEventListener('error', h); return { errs, off: () => window.removeEventListener('error', h) }; };
 
-// ---- Loop immunity: a non-settling update is stopped by the cap, per frame, nested or not ----
+// ---- Loop immunity: a non-settling update is dropped at the cap, in its task, nested or not ----
 {
     // A probe that multiplies would hang the page; past STOP the handlers go quiet
     const STOP = 20000;
@@ -43,34 +43,33 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
         window.requestAnimationFrame = (cb) => { rafs++; return orig.call(window, cb); };
         calls = 0; mode = m;
         try { p.state.n = 1; } catch (e) { werrs.push('sync:' + e.message); }
-        const per = []; let last = 0, lastR = 0, lastE = 0;
-        for (let f = 0; f < 4; f++) {
-            await new Promise(r => orig.call(window, () => setTimeout(r, 0)));
-            per.push({ c: calls - last, r: rafs - lastR, e: lines.length - lastE }); last = calls; lastR = rafs; lastE = lines.length;
-            if (mode === 'off') break;
-        }
-        const stopped = mode === 'off'; mode = 'off'; window.requestAnimationFrame = orig; console.error = oe;
+        await new Promise(r => setTimeout(r, 0));
+        const first = calls, per = [];
+        for (let f = 0; f < 3; f++) { const c0 = calls; await new Promise(r => orig.call(window, () => setTimeout(r, 0))); per.push(calls - c0); }
+        const stopped = mode === 'off'; mode = 'off';
+        // the next write still delivers: the loop's work was dropped, not disposed
+        p.state.n = 7; await new Promise(r => setTimeout(r, 0));
+        const c = p.querySelector('r6-l-c'), next = `${c.n}/${c.querySelector('s').textContent}`;
+        window.requestAnimationFrame = orig; console.error = oe;
         await settle(); window.removeEventListener('error', h); p.remove();
-        return { per, stopped, werrs, lines };
+        return { first, per, stopped, werrs, lines, next };
     };
 
     describe('review r6: loop immunity', function (it) {
-        // C1 (step 1.2): the frame owns its scheduled flag, so a capped drain does not
-        // request a frame per pass and multiply
-        // D-SWAP part 2 (step 1.5): a loop through a nested flushSync stops at the
-        // nesting limit, once per frame, instead of overflowing the stack
+        // 1.3 (plan 2026-12-04-microtask-commit-1-3, F2): the commit is a microtask, so a loop is
+        // dropped in its task - nothing carries to a frame. A loop through a nested flushSync
+        // is finished flat at the nesting limit and meets the inner drain's cap.
         const LINE = {
-            'echo': '[VDX] frame commit: still not quiet after 50 passes - the rest continues at the next frame',
-            'parent-sync': '[VDX] flushSync: flushSync nested more than 10 deep - the rest continues at the next frame',
-            'child-sync': '[VDX] flushSync: flushSync nested more than 10 deep - the rest continues at the next frame'
+            'echo': '[VDX] commit: still not quiet after 50 passes - the loop is dropped (a loop that never settles?)',
+            'parent-sync': '[VDX] flushSync: still not quiet after 50 passes - the loop is dropped (a loop that never settles?)',
+            'child-sync': '[VDX] flushSync: still not quiet after 50 passes - the loop is dropped (a loop that never settles?)'
         };
         for (const m of ['echo', 'parent-sync', 'child-sync']) {
-            it(`${m}: a non-settling prop echo is capped per frame (<= 50 handler calls, <= 3 frame requests, one error a frame)`, async () => {
-                const { per, stopped, werrs, lines } = await run(m);
-                assert.ok(!stopped, 'multiplied past the safety stop');
-                assert.equal(werrs.length, 0, 'window errors: ' + werrs[0]);
-                for (const f of per) { assert.ok(f.c <= 50, `calls ${f.c}`); assert.ok(f.r <= 3, `rafs ${f.r}`); assert.equal(f.e, 1, `console.error ${f.e}`); }
-                assert.equal(lines[0], LINE[m]);
+            it(`${m}: a non-settling prop echo is dropped in its task (<= 100 handler calls, none in the next 3 frames, one error line, the next write delivers)`, async () => {
+                const r = await run(m);
+                assert.ok(!r.stopped, 'multiplied past the safety stop');
+                assert.ok(r.first <= 100, 'calls in the first task ' + r.first);
+                assert.deepEqual([r.per, r.werrs, r.lines, r.next], [[0, 0, 0], [], [LINE[m]], '7/7'], JSON.stringify(r));
             });
         }
     });
@@ -232,7 +231,7 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
             const oe = console.error; const msgs = []; console.error = (...a) => msgs.push(String(a[0]));
             c17On = true; p.state.n = 1; flushRenders(new Event('click')); c17On = false; console.error = oe;
             await settle(); p.remove();
-            assert.equal(msgs[0], '[VDX] flushSync: still not quiet after 50 passes - the rest continues at the next frame');
+            assert.equal(msgs[0], '[VDX] flushSync: still not quiet after 50 passes - the loop is dropped (a loop that never settles?)');
         });
     });
 }
@@ -347,23 +346,25 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
         const p = document.createElement('r6-cs-p'); p.n = n; document.body.appendChild(p); await settle();
         const errs = []; const h = (e) => { errs.push(String(e.message)); e.preventDefault(); }; window.addEventListener('error', h);
         const oe = console.error; const lines = []; console.error = (...a) => lines.push(String(a[0]));
-        P = p; p.state.v = 1;
         const done = () => [...p.querySelectorAll('r6-cs-c')].every(c => c.v === 1 && c.w === n - 1 && c.querySelector('b').textContent === String(n - 1));
-        let frames = 0;
-        while (!done() && frames < 20) { await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); frames++; }
+        // current at the first frame callback after the write, before it paints (1.3: the
+        // commit is a microtask, and the nesting limit finishes the work flat)
+        let atFrame = null; requestAnimationFrame(() => { atFrame = done(); });
+        P = p; p.state.v = 1;
+        await new Promise(r => setTimeout(r, 0)); const atTask = done();
+        while (atFrame === null) await new Promise(r => setTimeout(r, 0));
         console.error = oe; window.removeEventListener('error', h); P = null;
-        const ok = done(); p.remove(); await settle();
-        return { ok, frames, errs, lines };
+        p.remove(); await settle();
+        return { atTask, atFrame, errs, lines };
     };
     describe('review r6: a converging cascade of nested flushSyncs', function (it) {
-        it('8 siblings: current in one frame, no error', async () => {
+        it('8 siblings: current after one task and at the first frame, no error', async () => {
             const r = await cascade(8);
-            assert.deepEqual([r.ok, r.frames, r.errs, r.lines], [true, 1, [], []], JSON.stringify(r));
+            assert.deepEqual([r.atTask, r.atFrame, r.errs, r.lines], [true, true, [], []], JSON.stringify(r));
         });
-        it('200 siblings, past the nesting limit: current within two frames, exactly one error line', async () => {
+        it('200 siblings, past the nesting limit: current after one task and at the first frame, exactly one error line', async () => {
             const r = await cascade(200);
-            assert.ok(r.ok && r.frames <= 2, JSON.stringify(r));
-            assert.deepEqual([r.errs, r.lines], [[], ['[VDX] flushSync: flushSync nested more than 10 deep - the rest continues at the next frame']], JSON.stringify(r));
+            assert.deepEqual([r.atTask, r.atFrame, r.errs, r.lines], [true, true, [], ['[VDX] flushSync: flushSync nested more than 10 deep - finished without nesting further']], JSON.stringify(r));
         });
     });
 }

@@ -21,7 +21,7 @@ function runAsEffect(effect,fn){const savedEffect=activeEffect;activeEffect=effe
 function track(target,key){if (activeEffect&&activeEffect.deps){let depsMap=targetMap.get(target);if (!depsMap){targetMap.set(target,(depsMap=new Map()));}
 let deps=depsMap.get(key);if (!deps){depsMap.set(key,(deps=new Set()));}
 deps.add(activeEffect);activeEffect.deps.add(deps);}}
-const targetMap=new WeakMap();const runningEffects=new Set();const pendingEffects=new Set();let flushScheduled=false;let isFlushing=false;const MAX_FLUSH_ITERATIONS=100;let nextRenderResolvers=[];let nextRenderFlushHook=null;let nextRenderPasses=0;let nextRenderAwaitFrame=false;function registerNextRenderFlush(fn){nextRenderFlushHook=fn;}
+const targetMap=new WeakMap();const runningEffects=new Set();const pendingEffects=new Set();let flushScheduled=false;let isFlushing=false;const MAX_FLUSH_ITERATIONS=100;let nextRenderResolvers=[];let nextRenderFlushHook=null;function registerNextRenderFlush(fn){nextRenderFlushHook=fn;}
 let frameFlushHook=null;let updateErrors=null;const throwLater=(e)=>{setTimeout(()=>{throw e;});};function reportUpdateError(e){if (updateErrors) updateErrors.push(e);else throwLater(e);}
 function collectUpdateErrors(fn,ask){const outer=updateErrors,mine=updateErrors=[];try{fn();}finally{updateErrors=outer;}
 const first=ask&&mine.length?{error:mine.shift()}:null;mine.forEach(throwLater);return first;}
@@ -29,10 +29,10 @@ function registerFrameFlush(fn){frameFlushHook=fn;}
 function getFrameFlush(){return frameFlushHook;}
 let pendingLifecycleHolds=0;function holdNextRender(){pendingLifecycleHolds++;}
 function releaseNextRender(){if (pendingLifecycleHolds>0) pendingLifecycleHolds--;if (pendingLifecycleHolds===0&&nextRenderResolvers.length>0){queueMicrotask(drainNextRender);}}
-function drainNextRender(){if (nextRenderResolvers.length===0||nextRenderAwaitFrame) return;if (isFlushing||flushScheduled||pendingEffects.size>0){if (pendingEffects.size>0) scheduleFlush();return;}
-if (pendingLifecycleHolds>0) return;const r=nextRenderFlushHook?nextRenderFlushHook(nextRenderPasses):'idle';if (r==='worked') nextRenderPasses++;if (r==='stopped'){if (pendingEffects.size>0) scheduleFlush();awaitFrameAfterStop();}else if (flushScheduled||pendingEffects.size>0){scheduleFlush();return;}else if (pendingLifecycleHolds>0) return;nextRenderPasses=0;const resolvers=nextRenderResolvers;nextRenderResolvers=[];for (const resolve of resolvers) resolve();}
-function awaitFrameAfterStop(){nextRenderAwaitFrame=true;let done=false,raf=0,timer=0;const go=()=>{if (done) return;done=true;nextRenderAwaitFrame=false;if (raf) cancelAnimationFrame(raf);clearTimeout(timer);if (typeof document!=='undefined') document.removeEventListener('visibilitychange',go);drainNextRender();};if (typeof document==='undefined'||document.hidden){const ch=new MessageChannel();ch.port1.onmessage=go;ch.port2.postMessage(0);return;}
-raf=requestAnimationFrame(go);timer=setTimeout(go,100);document.addEventListener('visibilitychange',go);}
+function drainNextRender(){if (nextRenderResolvers.length===0) return;if (isFlushing||flushScheduled||pendingEffects.size>0){if (pendingEffects.size>0) scheduleFlush();return;}
+if (pendingLifecycleHolds>0) return;const r=nextRenderFlushHook?nextRenderFlushHook():'idle';if (r!=='stopped'){if (flushScheduled||pendingEffects.size>0){scheduleFlush();return;}
+if (pendingLifecycleHolds>0) return;}
+const resolvers=nextRenderResolvers;nextRenderResolvers=[];for (const resolve of resolvers) resolve();}
 function nextRender(){return new Promise(resolve=>{nextRenderResolvers.push(resolve);scheduleFlush();});}
 const MAX_EFFECT_RUNS=50;function addPendingEffect(effect){pendingEffects.add(effect);}
 function removePendingEffect(effect){pendingEffects.delete(effect);}
@@ -323,17 +323,21 @@ b.value=value;if (nullish(value)){el.removeAttribute('value');if (appliedFormVal
 return;}
 if (el.value!==String(value)) el.value=value;appliedFormValues.set(el,true);}
 function textBindingChanged(el,value){if (boundTextValues.has(el)&&Object.is(boundTextValues.get(el),value)) return false;boundTextValues.set(el,value);return true;}
-let isDeferringUpdates=false;let domCommitScheduled=false;let hadInstantiations=false;function applyPendingDOMUpdates(){while (pendingAttrUpdates.size>0){const pass=new Map(pendingAttrUpdates);pendingAttrUpdates.clear();commitPasses.push(pass);try{for (const[el,attrs]of pass){const batch=attrs.size>1&&typeof el._beginPropBatch==='function'&&el._beginPropBatch();for (const[name,{value,isCustomTag,owner}]of attrs){attrs.delete(name);if (owner&&owner._disposed) continue;try{applyAttributeDirect(el,name,value,isCustomTag);}catch (e){reportUpdateError(e);}}
-if (batch) try{el._endPropBatch();}catch (e){reportUpdateError(e);}}}finally{commitPasses.pop();}}}
-function commitFrame(){try{getFrameFlush()();}finally{domCommitScheduled=false;if (pendingAttrUpdates.size>0){domCommitScheduled=true;requestAnimationFrame(commitFrame);}}}
-function beginDeferredUpdates(){isDeferringUpdates=true;hadInstantiations=false;}
-function markInstantiation(){if (isDeferringUpdates){hadInstantiations=true;}}
-function commitDeferredUpdates(){isDeferringUpdates=false;const hasPendingUpdates=pendingAttrUpdates.size>0;if (hasPendingUpdates){if (hadInstantiations){applyPendingDOMUpdates();}else{requestFrameCommit();}}
-hadInstantiations=false;}
-function requestFrameCommit(){if (pendingAttrUpdates.size>0&&!domCommitScheduled){domCommitScheduled=true;requestAnimationFrame(commitFrame);}}
+let isDeferringUpdates=false;let domCommitScheduled=false;const sentUp=new WeakMap();const nextPass=new Map();function applyPendingDOMUpdates(){while (pendingAttrUpdates.size>0){const pass=new Map(pendingAttrUpdates);pendingAttrUpdates.clear();commitPasses.push(pass);try{for (const[el,attrs]of pass){const batch=attrs.size>1&&typeof el._beginPropBatch==='function'&&el._beginPropBatch();for (const[name,{value,isCustomTag,owner}]of attrs){attrs.delete(name);if (owner&&owner._disposed) continue;if (name==='value'&&sentUp.has(el)){const sent=sentUp.get(el);sentUp.delete(el);if (!Object.is(sent,value)){nextPass.set(el,{value,isCustomTag,owner});try{applyAttributeDirect(el,name,sent,isCustomTag);}catch (e){reportUpdateError(e);}
+continue;}}
+if (name==='value') nextPass.delete(el);try{applyAttributeDirect(el,name,value,isCustomTag);}catch (e){reportUpdateError(e);}}
+if (batch) try{el._endPropBatch();}catch (e){reportUpdateError(e);}}}finally{commitPasses.pop();}}
+if (commitPasses.length>0) return;for (const[el,w]of nextPass){let attrs=pendingAttrUpdates.get(el);if (!attrs) pendingAttrUpdates.set(el,attrs=new Map());if (!attrs.has('value')) attrs.set('value',w);}
+nextPass.clear();}
+function commitFrame(){try{getFrameFlush()();}finally{domCommitScheduled=false;}}
+let hadCreations=false;function afterCommit(fn){if (isDeferringUpdates) hadCreations=true;queueMicrotask(fn);}
+function beginDeferredUpdates(){isDeferringUpdates=true;hadCreations=false;}
+function commitDeferredUpdates(){isDeferringUpdates=false;if (hadCreations&&pendingAttrUpdates.size>0) applyPendingDOMUpdates();hadCreations=false;requestFrameCommit();}
+function requestFrameCommit(){if (pendingAttrUpdates.size>0&&!domCommitScheduled){domCommitScheduled=true;queueMicrotask(commitFrame);}}
 function hasPendingDOMUpdates(){return pendingAttrUpdates.size>0;}
-function flushDOMUpdates(){if (pendingAttrUpdates.size>0){applyPendingDOMUpdates();}}
-function applyAttribute(el,name,value,isCustomTag){const isInputValue=name==='value'&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA'||el.tagName==='SELECT');const isChecked=name==='checked'&&el.tagName==='INPUT';if (isDeferringUpdates&&!isInputValue&&!isChecked){let attrs=pendingAttrUpdates.get(el);if (!attrs){attrs=new Map();for (let i=commitPasses.length-1;i>=0;i--){const waiting=commitPasses[i].get(el);if (waiting){for (const[n,w]of waiting) attrs.set(n,w);waiting.clear();break;}}
+const toComponent=(attrs)=>{for (const w of attrs.values()) return w.isCustomTag;return false;};function dropPendingDOMUpdates(drop){for (const[el,attrs]of pendingAttrUpdates){if (!toComponent(attrs)||(drop&&!drop(el))) continue;pendingAttrUpdates.delete(el);sentUp.delete(el);}}
+const pendingWriteTargets=()=>{const s=new Set();for (const[el,attrs]of pendingAttrUpdates) if (toComponent(attrs)) s.add(el);return s;};function flushDOMUpdates(){if (pendingAttrUpdates.size>0){applyPendingDOMUpdates();}}
+function applyAttribute(el,name,value,isCustomTag){const isSelectValue=name==='value'&&el.tagName==='SELECT';if (isDeferringUpdates&&!isSelectValue){let attrs=pendingAttrUpdates.get(el);if (!attrs){attrs=new Map();for (let i=commitPasses.length-1;i>=0;i--){const waiting=commitPasses[i].get(el);if (waiting){for (const[n,w]of waiting) attrs.set(n,w);waiting.clear();break;}}
 pendingAttrUpdates.set(el,attrs);}
 attrs.set(name,{value,isCustomTag,owner:getActiveEffect()});}else{applyAttributeDirect(el,name,value,isCustomTag);}}
 const DEFERRED_CHILDREN=Symbol('vdx:deferred-children');const VALUE_GETTER=Symbol('vdx:value-getter');function parseRawHTML(rawValue,inSvg=false){const tpl=document.createElement('template');tpl.innerHTML=rawValue.toString();if (inSvg){return fixSvgNamespace(tpl.content);}
@@ -342,7 +346,7 @@ function insertWithoutParentTracking(referenceNode,content){withoutTracking(()=>
 function createDeferredChild(compiled,values,parentComponent){return{[DEFERRED_CHILDREN]:true,compiled,values,parentComponent,slotName:null};}
 function isDeferredChild(value){return value&&typeof value==='object'&&value[DEFERRED_CHILDREN]===true;}
 function wrapReactiveValues(rawValues,valuesRef){return rawValues.map((_,index)=>{const getter=()=>valuesRef.current[index];getter[VALUE_GETTER]=true;return getter;});}
-function instantiateTemplate(compiled,values,component,inSvg=false){markInstantiation();const effects=[];const fragment=document.createDocumentFragment();instantiateNode(compiled,values,component,fragment,effects,inSvg);return{fragment,effects,cleanup(){for (const effect of effects){if (effect.dispose) effect.dispose();}
+function instantiateTemplate(compiled,values,component,inSvg=false){const effects=[];const fragment=document.createDocumentFragment();instantiateNode(compiled,values,component,fragment,effects,inSvg);return{fragment,effects,cleanup(){for (const effect of effects){if (effect.dispose) effect.dispose();}
 effects.length=0;}};}
 function hasVariableRoot(compiled){if (!compiled) return false;if (compiled.op===OP.SLOT) return true;if (compiled.op===OP.FRAGMENT){for (const child of compiled.children||[]){if (hasVariableRoot(child)) return true;}}
 return false;}
@@ -494,7 +498,7 @@ function resolveEventValue(e,isCustomElement){if (isCustomElement){return (e.det
 const t=e.target;if (!t) return undefined;if (t.type==='checkbox') return t.checked;if (t.type==='radio') return t.checked?t.value:undefined;if (t.type==='number'||t.type==='range'){const n=t.valueAsNumber;return Number.isNaN(n)?t.value:n;}
 if (t.type==='file') return t.files;return t.value;}
 function resolveEventHandler(eventName,def,values,component){let handler=null;if (def.xModel!==undefined){const propName=def.xModel;handler=(e)=>{if (component&&component.state){let value;if (def.customElement){if (e.target!==e.currentTarget) return;value=(e.detail&&e.detail.value!==undefined)?e.detail.value:e.detail;}else{if (e.target&&e.target.type==='radio'&&!e.target.checked) return;value=resolveEventValue(e,false);}
-setNestedValue(component.state,propName,value);}};}else if (def.slot!==undefined){handler=values[def.slot];if (typeof handler==='function'&&handler[VALUE_GETTER]){const getter=handler;handler=(e,...rest)=>{const actualHandler=getter();if (typeof actualHandler==='function'){return actualHandler(e,...rest);}};}
+const before=def.customElement&&getNestedValue(component.state,propName);setNestedValue(component.state,propName,value);if (def.customElement){const sent=getNestedValue(component.state,propName);if (!Object.is(before,sent)) sentUp.set(e.currentTarget,sent);}}};}else if (def.slot!==undefined){handler=values[def.slot];if (typeof handler==='function'&&handler[VALUE_GETTER]){const getter=handler;handler=(e,...rest)=>{const actualHandler=getter();if (typeof actualHandler==='function'){return actualHandler(e,...rest);}};}
 if (typeof handler==='string'&&component&&component[handler]){handler=component[handler].bind(component);}}else if (def.handler&&typeof def.handler==='function'){handler=def.handler;}else if (def.method&&component&&component[def.method]){handler=component[def.method].bind(component);}
 if (handler&&typeof handler==='function'){const modifiers=def.modifiers||(def.modifier?[def.modifier]:[]);if (modifiers.includes('prevent')){const orig=handler;handler=(e,...rest)=>{e.preventDefault();return orig(e,...rest);};}
 if (modifiers.includes('stop')){const orig=handler;handler=(e,...rest)=>{e.stopPropagation();return orig(e,...rest);};}
@@ -518,7 +522,7 @@ currentCompiled=templateResult._compiled;const values=templateResult._values||[]
 currentCompiled=templateResult._compiled;const cache={values:templateResult._values||[]};const cacheVersion=reactive({v:0});let versionCounter=0;let computeEffectRef=null;const computeEffect=createEffect(()=>{if (component._propsVersion){const _=component._propsVersion.v;}
 try{const result=options.template.call(component);if (!isSameCompiled(result._compiled,currentCompiled)){const eff=computeEffectRef;if (eff&&eff.children){for (const child of eff.children){if (child.dispose) child.dispose();}
 eff.children.clear();}
-queueMicrotask(()=>{if (!component._isDestroyed&&component._isMounted&&gen===component._connectGen){instantiate(result);}});return;}
+holdNextRender();queueMicrotask(()=>{try{if (!component._isDestroyed&&component._isMounted&&gen===component._connectGen){instantiate(result);}}finally{releaseNextRender();}});return;}
 cache.values=result._values||[];cacheVersion.v=++versionCounter;}catch (error){if (!component._hasRenderError){component._hasRenderError=true;console.error(`[${component.tagName}] Render error:`,error);if (options.renderError){queueMicrotask(()=>{if (component._isDestroyed||!component._isMounted||gen!==component._connectGen) return;runRenderError(error);});}}}},{label:`compute:${name}`});computeEffectRef=computeEffect.effect;component._computeEffect=computeEffectRef;const values=templateResult._values||[];const valueGetters=values.map((initialValue,index)=>{let fnWrapper=null;const getter=()=>{const _=cacheVersion.v;const current=cache.values[index];if (typeof current!=='function') return current;const src=Function.prototype.toString.call(current);if (/^\s*class[\s{]/.test(src)||/\{\s*\[native code\]\s*\}\s*$/.test(src)){return current;}
 if (!fnWrapper){fnWrapper=function (...args){const fn=cache.values[index];if (typeof fn==='function') return fn.apply(this,args);};}
 return fnWrapper;};getter[VALUE_GETTER]=true;return getter;});const{fragment,cleanup:templateCleanup}=runAsEffect(computeEffectRef,()=>instantiateTemplate(templateResult._compiled,valueGetters,component));component.appendChild(fragment);currentCleanup=()=>{templateCleanup();computeEffect.dispose();};if (options.afterRender&&!afterRenderCalled){afterRenderCalled=true;Promise.resolve().then(()=>{if (!component._isDestroyed&&component._isMounted&&gen===component._connectGen){options.afterRender.call(component);}}).catch(error=>{console.error(`[${component.tagName}] afterRender() error:`,error);});}};component._fgReinstantiate=()=>{if (component._isDestroyed||!component._isMounted||gen!==component._connectGen) return;try{const result=options.template.call(component);if (result&&result._compiled){instantiate(result);}
@@ -542,13 +546,20 @@ const jsonAttrsToRemove=[];for (const attr of el.attributes){if (attr.name.start
 if (spec.isDeclared(propName)){const change=spec.commitProp(el,propName,parsed,true);if (change) spec.deliver(el,[change]);}else{spec.writeProp(el,propName,parsed);}};if (scriptEl&&scriptEl.type==='application/json'){hydrate(scriptEl.textContent,e=>warn(`invalid JSON in #${scriptId} (${e.message})`,`fix the JSON in <script id="${scriptId}">`));}else if (!scriptEl){hydrate(scriptId,e=>warn(`no element #${scriptId}, and not inline JSON (${e.message})`,`add <script type="application/json" id="${scriptId}">, or give inline JSON`));}else{warn(`#${scriptId} has type "${scriptEl.type||'(none)'}"`,'add type="application/json" to the script tag');}
 jsonAttrsToRemove.push(attr.name);}}
 for (const attrName of jsonAttrsToRemove){el.removeAttribute(attrName);}}
-const componentDefinitions=new Map();let drainDepth=0,drainStopped=false;function flushAll(source='flushSync',ask=true){if (drainStopped) return;if (drainDepth>=MAX_FLUSH_NESTING){drainStopped=true;console.error('[VDX] '+source+': flushSync nested more than '+MAX_FLUSH_NESTING+' deep - the rest continues at the next frame');return;}
-drainDepth++;let first;try{first=collectUpdateErrors(()=>{for (let pass=0;pass<MAX_FLUSH_PASSES;pass++){flushEffects();flushDOMUpdates();if (drainStopped) return;if (isFlushingEffects()||(!hasPendingEffects()&&!hasPendingDOMUpdates())) return;}
-drainStopped=true;notQuiet(source);},ask);}finally{if (--drainDepth===0) drainStopped=false;}
+const componentDefinitions=new Map();let drainDepth=0,drainStopped=false;const root={passes:0,recent:[]};let stops=0,nestedFrom=null,stopLogged=false;const quiet=()=>!hasPendingEffects()&&!hasPendingDOMUpdates();function flushAll(source='flushSync',ask=true){if (drainStopped) return;if (drainDepth>=MAX_FLUSH_NESTING){nestedFrom=nestedFrom||source;return;}
+const b=drainDepth++===0&&!isFlushingEffects()?root:{passes:0,recent:[]};let first;try{first=collectUpdateErrors(()=>{for (;;){if (b.passes>=MAX_FLUSH_PASSES&&capReached(b,source,ask)) return;const watch=b.passes++>=MAX_FLUSH_PASSES-LOOP_PASSES;flushEffects();if (watch) b.recent.push(pendingWriteTargets());flushDOMUpdates();if (drainStopped) return;if (isFlushingEffects()||quiet()) return;}},ask);}finally{if (--drainDepth===0) endDrain();}
 if (first) throw first.error;}
-const MAX_FLUSH_PASSES=50;const MAX_FLUSH_NESTING=10;registerFrameFlush(()=>flushAll('frame commit',false));const notQuiet=(source)=>console.error('[VDX] '+source+': still not quiet after '+MAX_FLUSH_PASSES+' passes - the rest continues at the next frame');registerNextRenderFlush((passes)=>{if (!hasPendingDOMUpdates()) return'idle';if (passes>=MAX_FLUSH_PASSES){notQuiet('nextRender');requestFrameCommit();return'stopped';}
-drainDepth++;let stopped;try{collectUpdateErrors(flushDOMUpdates,false);}finally{stopped=drainStopped;if (--drainDepth===0) drainStopped=false;}
-if (stopped) requestFrameCommit();return stopped?'stopped':'worked';});const flushRenders=()=>flushAll();function flushSync(fn){const result=fn();flushAll();return result;}
+function endDrain(){if (drainStopped){flushEffects();dropPendingDOMUpdates();flushDOMUpdates();}
+if (nestedFrom&&!stopLogged) console.error('[VDX] '+nestedFrom+': flushSync nested more than '+MAX_FLUSH_NESTING+' deep - finished without nesting further');if (drainStopped||quiet()){root.passes=0;root.recent=[];stops=0;stopLogged=false;}
+drainStopped=false;nestedFrom=null;}
+let rateStart=0,rateCount=0,rateWarned=false;function countCommit(){if (rateWarned) return;const now=performance.now();if (now-rateStart>1000){rateStart=now;rateCount=0;}
+else if (++rateCount>MAX_COMMITS_PER_SECOND){rateWarned=true;console.warn('[VDX] more than '+MAX_COMMITS_PER_SECOND+' commits in one second - a loop that re-emits after a microtask or an await? (warned once)');}}
+const MAX_COMMITS_PER_SECOND=10000;function capReached(b,source,ask){let all=stops++>0,loop=null;flushEffects();if (!all){loop=b.recent[0]||new Set();for (const e of b.recent.slice(1)) loop=new Set([...loop].filter(x=>e.has(x)));all=loop.size===0;}
+dropPendingDOMUpdates(all?null:(el)=>loop.has(el));const msg='[VDX] '+source+': still not quiet after '+MAX_FLUSH_PASSES+' passes - '+(all?'everything pending is dropped':'the loop is dropped (a loop that never settles?)');console.error(msg);stopLogged=true;b.recent=[];if (all){flushDOMUpdates();drainStopped=true;if (ask) reportUpdateError(new Error(msg));return true;}
+b.passes=0;return false;}
+const MAX_FLUSH_PASSES=50;const LOOP_PASSES=3;const MAX_FLUSH_NESTING=10;registerFrameFlush(()=>{countCommit();flushAll('commit',false);});registerNextRenderFlush(()=>{if (!hasPendingDOMUpdates()) return'idle';if (root.passes>=MAX_FLUSH_PASSES&&capReached(root,'nextRender',false)){if (drainDepth===0) endDrain();return'stopped';}
+root.passes++;drainDepth++;let stopped;try{collectUpdateErrors(flushDOMUpdates,false);}finally{stopped=drainStopped;if (--drainDepth===0) endDrain();}
+return stopped?'stopped':'worked';});const flushRenders=()=>flushAll();function flushSync(fn){const result=fn();flushAll();return result;}
 let debugPropSetHook=null;const processedStylesCache=new Map();function stripCSSComments(css){let result='';let i=0;const len=css.length;while (i<len){if (css[i]==='/'&&i+1<len&&css[i+1]==='*'){i+=2;while (i<len-1&&!(css[i]==='*'&&css[i+1]==='/')){i++;}
 i+=2;result+=' ';}else{result+=css[i];i++;}}
 return result;}
@@ -620,7 +631,7 @@ const gen=++this._connectGen;const isReconnect=this._childrenCaptured;this._pars
 if (!isReconnect){captureLightDom(this);this._childrenCaptured=true;}else if (options.template){this.textContent='';}
 if (options._class&&!this._classConstructed){this._classConstructed=true;runClassConstructor(this,options,name);}
 if (computedNames.length>0&&!this._computeds){createComputeds(this,options,computedNames);}
-if (options.template) mountTemplate(this,options,name,gen);holdNextRender();queueMicrotask(()=>{try{if (this._isMounted&&!this._isDestroyed&&gen===this._connectGen){this._mountedHookRan=true;if (options.mounted){options.mounted.call(this);}
+if (options.template) mountTemplate(this,options,name,gen);holdNextRender();afterCommit(()=>{try{if (this._isMounted&&!this._isDestroyed&&gen===this._connectGen){this._mountedHookRan=true;if (options.mounted){options.mounted.call(this);}
 if (this._resolveReady){this._resolveReady(this);this._resolveReady=null;}}}finally{releaseNextRender();}});}
 connectedMoveCallback(){}
 disconnectedCallback(){this._isDestroyed=true;this._isMounted=false;if (this._onConnect) for (const fn of this._onConnect) fn(false);if (this._unmountResolvers&&this._unmountResolvers.length>0){const resolvers=this._unmountResolvers;this._unmountResolvers=[];for (const resolve of resolvers) resolve();}

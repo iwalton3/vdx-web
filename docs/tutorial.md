@@ -271,7 +271,7 @@ updateMultiple() {
 }
 ```
 
-This batching is automatic and happens via `queueMicrotask`; the DOM writes are committed in the next frame. You don't need to do anything special - to touch the result, `await this.nextRender()`.
+This batching is automatic and happens via `queueMicrotask`; the DOM writes are committed on the microtask after, before the browser paints. You don't need to do anything special - to touch the result, `await this.nextRender()`.
 
 ### nextRender() - Waiting for the DOM
 

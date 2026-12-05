@@ -796,7 +796,7 @@ async startEdit() {
 - If no flush is pending, one is scheduled - `mutate; await this.nextRender()` always works
 - Waits through `mounted()` hooks of newly mounted children: state they write during `mounted()` is rendered by the time the promise resolves
 - Delegates to the global `nextRender()` export (rendering is globally batched - there is no per-component variant)
-- `flushSync()` still exists for genuinely synchronous needs (tests, same-frame scroll handoff), but it does **not** mount new conditional branches - `await nextRender()` does. See [reactivity.md](reactivity.md#nextrender---waiting-for-the-dom)
+- `flushSync()` still exists for genuinely synchronous needs (tests, synchronous scroll handoff), but it does **not** mount new conditional branches - `await nextRender()` does. See [reactivity.md](reactivity.md#nextrender---waiting-for-the-dom)
 
 ### this.whenMounted(selectorOrElement)
 
@@ -976,7 +976,13 @@ In `framework.d.ts` the hooks are optional, as in 1.2, so under TypeScript's `--
 
 ### mounted()
 
-Called after component is added to DOM. Perfect for:
+Called after component is added to DOM, after the commit of the render that added it: what that
+render wrote to elements around it (a container's size, a wrapper's class) is applied, so
+measuring and focusing work. It is never synchronous - `flushSync()` does not run it - and
+`await nextRender()` waits for it. When the render that begins a commit creates the component, a
+prop that commit's handlers go on to change reaches `propsChanged()` after `mounted()`. When a
+handler partway through a commit creates it, or one `flushSync()` both creates it and changes the
+prop, `propsChanged()` runs first - check for what `mounted()` sets up there. Perfect for:
 - Loading initial data
 - Setting up subscriptions
 - Starting timers/intervals
