@@ -9,13 +9,14 @@ import { defineComponent, html, Component, flushSync, nextRender, when, untracke
 import { hasPendingDOMUpdates } from '../../lib/core/template-renderer.js';
 import { hasPendingEffects } from '../../lib/core/reactivity.js';
 import { createWindowing } from '../../lib/windowing.js';
+import { primeStop } from './loop-helpers.js';
 
 const settle = async () => { for (let i = 0; i < 4; i++) { await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); } };
 const mount = (tag) => { const el = document.createElement(tag); document.body.appendChild(el); return el; };
 const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.error.message : e.message.replace(/^(Uncaught )?Error: /, '')); e.preventDefault(); }; window.addEventListener('error', h); return { errs, off: () => window.removeEventListener('error', h) }; };
 
-// F10 (C9): a second await right after a stop. 1.3 (plan 2026-12-04-microtask-commit-1-3, F6):
-// the stop drops the rest, so there is nothing to wait for - no frame wait
+// F10 (C9): a second await right after a stop: the stop drops the rest, so there is nothing to
+// wait for - no frame wait
 {
     const STOP = 2e6; let mode = 'off', calls = 0;
     defineComponent('r8-l-c', class extends Component {
@@ -32,27 +33,29 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
         it('F10: a second await resolves with no further handler calls, before any frame', async () => {
             const p = mount('r8-l-p'); await settle();
             const oe = console.error; console.error = () => {};
-            let frameRan = false; requestAnimationFrame(() => { frameRan = true; });
+            const w = watch();
             calls = 0; mode = 'echo'; let atStop = -1, after = -1, frameAt2 = null;
             try {
+                primeStop(100);   // the echo runs a few dozen rounds, then is stopped
+                let frameRan = false; requestAnimationFrame(() => { frameRan = true; });
                 p.state.n = 1;
                 await nextRender(); atStop = calls;
                 await nextRender(); after = calls; frameAt2 = frameRan;
-            } finally { mode = 'off'; console.error = oe; await settle(); p.remove(); }
-            assert.ok(after === atStop && !frameAt2, `${atStop} -> ${after}, frame ran: ${frameAt2}`);
+            } finally { mode = 'off'; console.error = oe; await settle(); w.off(); p.remove(); }
+            assert.ok(atStop > 0 && after === atStop && !frameAt2 && w.errs.length === 1, `${atStop} -> ${after}, frame ran: ${frameAt2}, errors ${w.errs.length}`);
         });
-        // The owner's Q-NO-YIELD answer ("Accept and document"): the loop does not yield to the
-        // browser under microtask commit; what holds is that each await is bounded and the
-        // stop leaves nothing pending
-        it('a loop of write + await nextRender() over a non-settling echo: the stop ends the first await, the rest run nothing, nothing left pending', async () => {
+        // Each await is bounded and the stop leaves nothing pending. A write after a stop restarts
+        // the echo, and the restart costs a fresh count (nothing disposed, every count starts over)
+        it('a loop of write + await nextRender() over a non-settling echo: each await is stopped, nothing left pending', async () => {
             const p = mount('r8-l-p'); await settle();
-            const oe = console.error; console.error = () => {};
+            const oe = console.error; let stops = 0; console.error = (...a) => { if (String(a[0]).includes('loop stopped')) stops++; };
+            const w = watch();
             calls = 0; mode = 'echo'; const per = []; let pend = null;
             try {
-                for (let i = 0; i < 20; i++) { const c0 = calls; p.state.n = i % 2 + 1; await nextRender(); per.push(calls - c0); }
+                for (let i = 0; i < 3; i++) { const t = performance.now(); p.state.n = 10 + i; await nextRender(); per.push(Math.round(performance.now() - t)); }
                 pend = [hasPendingDOMUpdates(), hasPendingEffects()];
-            } finally { mode = 'off'; console.error = oe; await settle(); p.remove(); }
-            assert.deepEqual([per[0] < STOP, per.slice(1).filter(c => c > 0), pend], [true, [], [false, false]], JSON.stringify({ per, pend }));
+            } finally { mode = 'off'; console.error = oe; await settle(); w.off(); p.remove(); }
+            assert.deepEqual([per.every(ms => ms < 3000), stops, calls < STOP, pend], [true, 3, true, [false, false]], JSON.stringify({ per, stops, calls, pend }));
         });
     });
 }

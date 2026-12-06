@@ -143,6 +143,17 @@ section; "Upgrading N" is item N of its Upgrading list.
 - Measured on: not measured.
 - Evidence: read: `ui/overlay/dialog.js`, `ui/overlay/sidebar.js` (`propsChanged`).
 
+#### A write from an ancestor's `disconnectedCallback`
+- The child is already detached there, but its own `unmounted()` has not run yet. 1.2: the write
+  reached `propsChanged` on the detached child (`[[5,false]]`: value, `isConnected`), its
+  `mounted()` done or pending. 1.3: it is stored and not delivered, as any detached write; a
+  re-append's `mounted()` reads it, and a call queued for that prop before it (mount pending) is
+  skipped.
+- Measured on: a parent custom element whose `disconnectedCallback` sets `child.v = 5`, Chrome 121.
+- Evidence: 1.2, [`zz-a3.test.js`](tasklists/2026-12-07-circuit-breaker-r4-pair/review/zz-a3.test.js)
+  on `v1.2.0` ([output](tasklists/2026-12-07-circuit-breaker-r4-pair/review/impl-r1/zz-a3-v1.2.0.txt));
+  1.3, `tests/framework/live-element.test.js` (the "ancestor inside" cells).
+
 #### The `cl-*` props read once, set by script right after `appendChild`
 - 1.3: ignored. `cl-splitter` `panelsizes` stays `[50,50]`; `cl-colorpicker` and `cl-calendar`
   `inline` stay off; `cl-code-runner` `persistKey` loads the original files. 1.2: used at a later
@@ -283,7 +294,7 @@ section; "Upgrading N" is item N of its Upgrading list.
 
 #### A child that clamps a value the page insists on
 - 1.3: child emits 10, the page writes 50 back; each side's write is delivered, they loop, and the
-  cap drops the loop with its `console.error`. 1.2: a silent disagreement.
+  loop stop stops it with its `console.error` (see below). 1.2: a silent disagreement.
 - Measured on: not measured.
 - Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
 
@@ -562,63 +573,45 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
 - Measured on: not measured.
 - Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
 
-#### How a loop within a chain of work is stopped
-- The outermost flush (the commit, a `flushSync()`, an awaited `nextRender()`'s commit) has 50
-  passes, carried across the microtask commits of one chain of work until it goes quiet; a
-  `flushSync()` nested in a commit, or called from an effect (the windowing controller does),
-  counts its own. Stops are counted once for the chain, nested `flushSync()` calls included, so a
-  chain is stopped at most twice; a later top-level `flushSync()` that finds the loop again starts
-  a new chain. At 50 passes every component first renders what it holds. Then, if the same
-  components were written in each of the last 3 passes - the loop - their undelivered writes are
-  dropped with one `console.error` (`[VDX] commit: still not quiet after 50 passes - the loop is
-  dropped (a loop that never settles?)`, or `flushSync:`, `nextRender:`) and the flush goes on.
-- A loop not kept to one component (two parents echoing each other), or a second stop in the
-  chain, drops every undelivered write to a component
-  (`... still not quiet after 50 passes - everything pending is dropped`) and ends the flush, and the `flushSync()` that met the cap
-  throws an `Error` with that text; inside a handler a commit called, the commit also reports that
-  handler's error on a timer, so it shows twice. A stop that drops only the loop throws nothing.
-- Nothing carries to a later frame, and a pending `await nextRender()` resolves. A component shows
-  the prop it holds, but a dropped write is undelivered: after a parent-child echo is stopped the
-  parent's state is ahead of the child's prop, and writing that same value again delivers nothing -
-  the next write must be a different value.
+#### How a loop is stopped
+- A circuit breaker counts the effect flush, the commit and the settle queue once per pass. Past
+  1,000 passes of one loop, or a second from its 20th, in one task, the rest yields to the next
+  task with one `console.warn`. A loop is stopped at 50,000 passes of the three together without
+  the framework once ending a task quiet, or at a chain of `mounted()` hooks 1,500 links deep,
+  with one `console.error` (`[VDX] loop stopped: ...`) and an `Error` thrown on a timer, never to a
+  caller. A microtask hop or an `await nextRender()` is not a turn, so a loop that goes quiet
+  between rounds is counted too.
+- Every pending effect, render, prop write and `mounted()` hook is dropped, from any component,
+  including finite work in flight beside the loop, and every queued `propsChanged` call, detached
+  or not; nothing is repaired: a component can be left with a prop its DOM does not show. Native
+  DOM writes still apply. A pending `await nextRender()` resolves.
+- The stop names and disposes nothing: code that writes again after it starts the loop again,
+  which is stopped again on a fresh count ([reactivity.md](reactivity.md), **The loop stop**). It
+  calls no `renderError()`, and a `flushSync()` inside a `template()` that meets it does not put the
+  component in its error state. A built-in
+  message (`[data-vdx-loop-stop]`) is shown at the top until reload - or `onLoopStop(fn)`'s
+  handler is called instead, with the error, for every stop; the message shows when it throws or
+  its promise rejects.
 - 1.2: a loop under `nextRender()` spun without a frame (a prop echo) or ended in a `RangeError`
-  (nested `flushSync()`); earlier 1.3 builds ran it 50 passes a frame and made later
-  `nextRender()` awaits wait for a frame.
-- Measured on: not measured here.
-- Evidence: pinned on 1.3 by `tests/framework/review-f16.test.js` and `review-r6.test.js`; 1.2 not measured.
-- Rule: [reactivity.md](reactivity.md#what-flushsync-guarantees)
-
-#### Known: which components a stop drops
-- The loop a stop drops is every component written in each of the last 3 passes, so a component
-  whose parent re-renders with the loop is dropped with it, and finite work in flight beside a loop
-  is cut short (a 30-link chain under an echoing parent ended at link 25). Narrowing it to writes
-  whose value changed is planned for 1.4.
-- Measured on: a 30-link chain under an echoing parent.
-- Evidence: not measured against 1.2 (new in 1.3).
-
-#### A loop that goes quiet between rounds
-- It starts a fresh budget every round. VDX warns once a page past 10000 commits in one second
-  (`[VDX] more than 10000 commits in one second - ...`). That catches a loop of cheap commits, not
-  one beside components that read the value: a loop beside 30 readers ran about 7,500 rounds a
-  second and beside 300 about 740, frozen, with no warning; and finite work can spend the warning
-  (30000 awaited writes to one reader trip it). For the same reason a loop of
-  `write; await nextRender()` does not yield to the browser. A loop that re-emits after a
-  microtask, while connecting a component every round, ran 3001 rounds (the probe's cap) in about
-  18 s with no line, on both trees.
-- Measured on: the rate figures: not re-run; the re-emit row: [`q8.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q8.mjs) `hop`.
-- Evidence: measured on both trees, [`q8.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q8.mjs) (`hop`); the rest: not measured
-  against 1.2 (CHANGELOG at `98c2c14`).
+  (nested `flushSync()`). Earlier 1.3 builds stopped a loop within one commit at 50 passes and did not stop one that went quiet
+  between rounds.
+- Measured on: the rows below.
+- Evidence: pinned on 1.3 by `tests/framework/loop-stop.test.js` and `loop-stop-banner.test.js`.
+- Rule: [reactivity.md](reactivity.md), **The loop stop**
 
 #### A loop that connects a component every round
-| variant | 1.2 | 1.3 |
+| variant | 1.2 | 1.3 before the loop stop |
 |---|---|---|
 | plain write | 34 rounds, no error line; prop 2, DOM 1 | 68 rounds, `[Reactivity] Max flush iterations exceeded`; prop 2, DOM 1 |
 | inside `flushSync()` | 67 rounds, `[Reactivity] Max flush iterations exceeded`; prop 1, DOM 2 | 68 rounds, the same line; prop 2, DOM 1 |
 | re-emit after a microtask | 3001 rounds (the probe's cap), no line | the same |
-- So both end with the component's DOM behind its prop; the plain write is cut silently on 1.2.
-- Measured on: a child that reports from `propsChanged` while its parent flips its prop and
-  appends a keyed row component each round, Chrome 121.
-- Evidence: measured on both trees, [`q8.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q8.mjs).
+- 1.3 now: each round is at least one effect pass and one commit, and a microtask hop is not a
+  turn, so the loop stop counts each of these and stops it with `[VDX] loop stopped: ...`; the
+  rounds and the prop/DOM split were not re-measured under it.
+- Measured on: the 1.2 and earlier-1.3 columns, a child that reports from `propsChanged` while its
+  parent flips its prop and appends a keyed row component each round, Chrome 121.
+- Evidence: measured on both trees, [`q8.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q8.mjs);
+  1.3 now: not re-measured.
 
 #### Errors and the batch
 - A handler that disconnects its own element ends that element's batch: the remaining props are
@@ -665,7 +658,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
 - Handlers that each `flushSync()` a change the others receive, more than 10 deep, finish in the
   same commit, before paint; 1.2 finished small ones in the frame, overflowed the stack from about
   200 and left about 3,000 stale. A loop that never settles through nested `flushSync()` calls is
-  stopped as above - the nested calls share the stop count; on 1.2 it ended in a `RangeError`.
+  stopped by the loop stop (above); on 1.2 it ended in a `RangeError`.
 - Measured on: not measured.
 - Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
 
@@ -751,7 +744,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   after the first can end the held value. Without `live`, a field settles on a prop change, or at
   its next read for other sources (an A -> B -> A between reads keeps the user's value). `deps`,
   `keep` and `value` must not write the field they guard. A user effect that loops through a live
-  field is disposed and logged, like any effect loop.
+  field is stopped by the loop stop, like any effect loop.
 - Measured on: not measured (new API).
 - Evidence: pinned on 1.3 by `tests/framework/linked.test.js` and `review-r7.test.js`; 1.2 has no `linked()`.
 - Rule: [components.md](components.md#values-the-user-and-the-page-share-linked)

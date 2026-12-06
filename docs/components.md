@@ -356,8 +356,9 @@ class MyTabs extends Component {
   the held value. It stops listening while the
   component is detached (a source changed meanwhile is still seen at the first read after it
   reconnects; one that went `A -> B -> A` meanwhile is not). A user effect that loops through a
-  live field (writes the state it follows from the field) is disposed and logged by the effect
-  loop guard, like any effect loop.
+  live field (writes the state it follows from the field) is stopped by the loop stop, like any
+  effect loop: nothing is disposed, and a later write starts it again
+  ([reactivity.md](reactivity.md), The loop stop).
 - **Reset:** `delete this.state.x` (or `resetLinked(this.state, 'x')`) drops the written value;
   `resetLinked(this.state)` drops every linked field's. Give your component a public `reset()`
   for pages that want to re-assert a value equal to the one they last passed (a "reset"
@@ -1033,7 +1034,7 @@ Moving an element in the DOM (drag-reorder, re-parenting, list re-keying) may di
 - When they fire, `mounted()`/`unmounted()` are **balanced pairs**; `unmounted()` is never delivered for a mount that didn't complete
 - The class constructor still runs **once per element** - re-initialize per-connect resources in `mounted()`, release them in `unmounted()`
 - `props.children`/`props.slots` keep the original light-DOM capture (the component's own rendered output is never re-captured)
-- `propsChanged` runs only while the element is connected: a prop or attribute changed while it is detached is stored, read by the next render, and never delivered to `propsChanged` (as on 1.2). Reads see it: getters, effects and [`linked()` fields](#values-the-user-and-the-page-share-linked) read the new value while detached, and a changed prop ends a linked field's written value then
+- `propsChanged` runs only while the element is connected: a prop or attribute changed while it is detached is stored, read by the next render, and never delivered to `propsChanged`; 1.2 differed only for a write made from an ancestor's `disconnectedCallback`, which it delivered to the detached element (see [the upgrade notes](upgrade-edge-cases.md#13-upgrading-5)). Reads see it: getters, effects and [`linked()` fields](#values-the-user-and-the-page-share-linked) read the new value while detached, and a changed prop ends a linked field's written value then
 - State, including what the component wrote to its linked fields, is kept across a move
 
 ### propsChanged(prop, newValue, oldValue)
@@ -1065,11 +1066,11 @@ propsChanged(prop, newValue, oldValue) {
 **Important notes:**
 - Called BEFORE the component re-renders with the new props
 - Not called on initial mount - use `mounted()` for initial setup
-- Called only while the element is connected - a change made while it is detached is not delivered (read it in a getter or a [`linked()` field](#values-the-user-and-the-page-share-linked), which see it)
+- Called only while the element is connected - a change made while it is detached is not delivered (read it in a getter or a [`linked()` field](#values-the-user-and-the-page-share-linked), which see it) - a write from an ancestor's `disconnectedCallback` (the element is already detached there) is not delivered either
 - Not called if the prop value is the same as before (strict equality)
 - Multiple prop changes in a single update will result in multiple calls, made after every prop of the update is stored (a sibling prop read in the callback is current)
 - A queued call whose prop no longer holds the queued value is skipped, so `newValue` always equals the prop: a component that writes its own prop `b` in `propsChanged('a')` is told about its own write, not the parent's earlier value for `b`. A prop that changes and changes back before the call runs (`A -> B -> A`, in the component's own handler) is delivered again, with the older `oldValue`
-- A handler that disconnects its own element ends that element's batch: the remaining props are stored, but their `propsChanged` is not called
+- A handler that disconnects its element (removing it or an ancestor) ends that element's batch: the remaining props are stored, but their `propsChanged` is not called
 - A throw does not stop the other calls; the first error goes to whoever made the change (`setProps()`, `flushSync()`), the rest to `window.onerror` (see [reactivity.md](reactivity.md#what-flushsync-guarantees))
 
 #### Writes before mounted()
@@ -1080,7 +1081,9 @@ render - made after it connects but before its `mounted()` runs:
 - is delivered after `mounted()`, one `propsChanged` per change, in write order, each with its own
   `oldValue` (`v = 1; v = 2; v = 1` gives `0->1`, `1->2`, `2->1`). A call whose prop has changed
   since by a write not in the queue (`mounted()`'s own, or an earlier handler's) is skipped;
-- is delivered even when `mounted()` throws, and is kept across a disconnect and reconnect;
+- is delivered even when `mounted()` throws, and is kept across a disconnect and reconnect when it
+  was made while connected; a later write to the same prop made while detached (an ancestor's
+  `disconnectedCallback` included) is not queued, and the earlier calls for that prop are skipped;
 - is not delivered inside the setter: the setter's caller sees the handler's effects at the next
   microtask or `flushSync()`, and a handler's error goes to a timer (`window.onerror`), not to the
   setter's caller;
@@ -1088,8 +1091,8 @@ render - made after it connects but before its `mounted()` runs:
   of the write (as on 1.2).
 
 Two cases differ:
-- the component's own prop writes during its constructor or first render still reach
-  `propsChanged` before `mounted()`, as on 1.2;
+- a write to the component's prop during its constructor or first render - its own, or a
+  child's its render creates - still reaches `propsChanged` before `mounted()`, as on 1.2;
 - a component that subscribes in `mounted()` and re-subscribes in `propsChanged` subscribes twice
   when the value changed before its hook (a script write before mount, the creating flush also
   writing the prop, another hook's `flushSync()` writing it) - the same end state as 1.2. Make
@@ -1174,6 +1177,10 @@ class DataWidget extends Component {
 
 defineComponent('data-widget', DataWidget);
 ```
+
+The retry above works for a render error. A loop stop does not call `renderError()`, and its
+error is never thrown into a `template()`: it goes on a timer. See **The loop stop** in
+[reactivity.md](reactivity.md).
 
 **Behavior without renderError:**
 - Error is logged to console with component tag name

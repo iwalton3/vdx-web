@@ -63,7 +63,7 @@ class ProductionChapter extends TutChapter {
             <p>
                 If you'd rather ship a single self-contained file than a folder, the
                 <code>dist/</code> bundles are tree-shaken and minified. <code>dist/framework.js</code>
-                (about <span data-measure="framework-gz">32</span>&nbsp;KB gzipped) has no imports of its
+                (about <span data-measure="framework-gz">37</span>&nbsp;KB gzipped) has no imports of its
                 own, so one file is all you vendor:
             </p>
             <cl-code-block code="${this.state.bundleImportEx}" language="js" copyable="${false}"></cl-code-block>

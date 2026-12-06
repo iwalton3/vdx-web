@@ -897,7 +897,7 @@ defineComponent('my-form', MyForm);
 
 **When to use:** Genuinely synchronous needs - measure-after-write (a scroll handler measuring the rows it just rendered), tests.
 
-**Note:** Use sparingly - bypasses automatic batching and can hurt performance if overused. `flushSync()` renders until nothing is pending, child components and their `when()` branches included; a component whose `template()` switches to a different whole template mounts it on a microtask - use `await nextRender()` for that (see below). Called from `propsChanged` during a commit, it commits its own writes and the components it wrote again; other waiting components follow when the handler returns. Nested more than 10 deep, counting the outermost flush (the commit's, a `flushSync()` or an awaited `nextRender()`), it returns without flushing and the enclosing flush finishes the work, with one `console.error`. A loop that never settles is dropped at 50 passes, with one `console.error` (see [reactivity.md](reactivity.md#what-flushsync-guarantees), **The cap**). An error in the work is thrown to the caller after the rest is done: the first `propsChanged` or commit error of everything it drained, from any component; later ones go to `window.onerror`. Render and effect errors never reach a caller. See [reactivity.md](reactivity.md#what-flushsync-guarantees).
+**Note:** Use sparingly - bypasses automatic batching and can hurt performance if overused. `flushSync()` renders until nothing is pending, child components and their `when()` branches included, except in a task that has already yielded (past 1,000 flushes or a second of rendering), where the rest is held for the next task and the DOM is not current when it returns - `await nextRender()` waits for it; a component whose `template()` switches to a different whole template mounts it on a microtask - use `await nextRender()` for that (see below). Called from `propsChanged` during a commit, it commits its own writes and the components it wrote again; other waiting components follow when the handler returns. Nested more than 10 deep, counting the outermost flush (the commit's, a `flushSync()` or an awaited `nextRender()`), it returns without flushing and the enclosing flush finishes the work, with one `console.error`. A loop that never settles is stopped, with one `console.error`, and the error is thrown on a timer, never to the caller (see **The loop stop** in [reactivity.md](reactivity.md)). An error in the work is thrown to the caller after the rest is done: the first `propsChanged` or commit error of everything it drained, from any component; later ones go to `window.onerror`. Render and effect errors never reach a caller. See [reactivity.md](reactivity.md#what-flushsync-guarantees).
 
 ### moveNode(node, parent, before?)
 
@@ -933,7 +933,7 @@ usesMoveBefore();                        // false
 
 ### nextRender()
 
-Returns a promise that resolves after the next effect flush AND DOM commit complete - **including newly mounted conditional branches**. If no flush is pending, one is scheduled, so `mutate; await nextRender()` always works. This is the recommended default for "update state, then touch the resulting DOM"; `flushSync()` covers the genuinely synchronous cases. A loop that never settles stops it at the same cap, and it then resolves with the DOM not yet current (see [reactivity.md](reactivity.md#what-flushsync-guarantees), **Errors**). Never wait for a render with a bare `requestAnimationFrame` - the frame can run before the commit (see [reactivity.md](reactivity.md#what-flushsync-guarantees)).
+Returns a promise that resolves after the next effect flush AND DOM commit complete - **including newly mounted conditional branches**. If no flush is pending, one is scheduled, so `mutate; await nextRender()` always works. This is the recommended default for "update state, then touch the resulting DOM"; `flushSync()` covers the genuinely synchronous cases. After a yield it waits for the held work. A loop that never settles is stopped, and it then resolves with the DOM not yet current (see [reactivity.md](reactivity.md#what-flushsync-guarantees), **Errors**). Never wait for a render with a bare `requestAnimationFrame` - the frame can run before the commit (see [reactivity.md](reactivity.md#what-flushsync-guarantees)).
 
 **Parameters:** None
 
@@ -979,6 +979,33 @@ expect(component.textContent).toBe('5');
 ```
 
 **Note:** In normal application code, use `await nextRender()` (or `flushSync()` for synchronous needs) instead.
+
+### onLoopStop(fn)
+
+The app's handler for a loop stop, in place of the built-in message. See **The loop stop** in
+[reactivity.md](reactivity.md).
+
+**Parameters:**
+- `fn` (function | null) - called as `fn(error)` with the stop's error. A stop names no component.
+  `null` removes the handler.
+
+It is called for every stop, on a timer, alongside the console line and the error thrown on a
+timer, which happen as without a handler; a stop it handles shows no message. If it throws, or the promise it
+returns rejects, the built-in message is shown and the error is reported to `window.onerror`. It
+stays registered until `onLoopStop()` is called again; `null` removes it. A handler whose error
+page itself loops is called again for each stop (see [reactivity.md](reactivity.md), The loop
+stop): keep the error page plain.
+
+Without a handler, every stop shows the built-in message: one element, `[data-vdx-loop-stop]`, at
+the top of the page, until reload. Your app may remove it.
+
+```javascript
+import { onLoopStop } from './lib/framework.js';
+
+onLoopStop((error) => {
+    document.body.textContent = 'Something went wrong. Reload the page to continue.';
+});
+```
 
 ### createMemoCache()
 

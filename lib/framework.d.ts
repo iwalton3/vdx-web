@@ -770,7 +770,10 @@ export function memo<T extends (...args: any[]) => any>(
  * Use when you need synchronous DOM updates after state changes,
  * such as when measuring elements or interacting with focus.
  *
- * Similar to React's flushSync() - use sparingly as it bypasses batching.
+ * Similar to React's flushSync() - use sparingly as it bypasses batching. Not once per item in a
+ * large render (each of thousands of components' mounted()): each call is up to two passes (a
+ * commit and an effect flush) toward the loop stop (50,000 without the page going quiet), so
+ * ~25,000 such components are stopped as a loop. Write the state and let the render batch it.
  *
  * @param fn - Function to execute (typically contains state updates)
  * @returns Return value of the function
@@ -810,6 +813,16 @@ export function setForceMoveFallback(force: boolean): void;
 
 /** Whether keyed reorders and moveNode() take the atomic moveBefore path. */
 export function usesMoveBefore(): boolean;
+
+/**
+ * The app's handler for a loop stop, in place of the built-in message. Called for every stop, on
+ * a timer, with the stop's error, alongside the console line. The error itself is thrown on a
+ * timer (window.onerror sees it), never to a flushSync() caller. A stop names
+ * no component. If it throws or its returned promise rejects, the built-in message
+ * (`[data-vdx-loop-stop]`) is shown and the error reaches window.onerror. It stays registered;
+ * `null` removes it.
+ */
+export function onLoopStop(fn: ((error: Error) => void | Promise<unknown>) | null): void;
 
 /**
  * Flush any pending renders synchronously.

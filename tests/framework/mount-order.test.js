@@ -10,6 +10,7 @@
 import { describe, assert } from './test-runner.js';
 import { defineComponent, html, Component, each, when, flushSync, nextRender, reactive, createEffect } from '../../lib/framework.js';
 import '../../ui/misc/code-block.js';
+import { stopNow } from './loop-helpers.js';
 import '../../ui/data/virtual-list.js';
 
 const settle = async () => { for (let i = 0; i < 4; i++) await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); };
@@ -236,6 +237,11 @@ defineComponent('mo-a-reconnect', class extends Component {
     mounted() { log.push('mounted ' + this.props.x); }
     propsChanged(k, v) { log.push('changed ' + v); }
 });
+defineComponent('mo-a-detach', class extends Component {
+    static props = { v: 0 };
+    mounted() { log.push('mounted ' + this.props.v); }
+    propsChanged(k, v, old) { log.push(old + '>' + v); }
+});
 describe('mount order: early writes are replayed after mounted(), each with its own old value (variant A)', function (it) {
     for (const sync of [false, true]) it(`the parent's later write wins over a replayed handler's write (span, ${sync ? 'flushSync' : 'microtasks'})`, async () => {
         const h = mount('mo-a-spanhost'), c = h.querySelector('mo-a-span');
@@ -276,10 +282,113 @@ describe('mount order: early writes are replayed after mounted(), each with its 
         const got = [el.code, el.querySelector('code').textContent.trim()]; el.remove(); await settle();
         assert.deepEqual(got, ['second', 'second']);
     });
-    it('the queue is carried across a reconnect inside the first render (reconnect)', async () => {
+    // r3's reconnect probe (the stale mount-job pointer): the write comes after the reconnect, so
+    // no queue exists at the move - the row below is the one that carries a queue (F18)
+    it('a reconnect inside the first render: mounted() once, then the later change (reconnect)', async () => {
         log.length = 0; moReRenders = 0; const c = mount('mo-a-reconnect');
         c.x = 1; await settle(); c.remove(); await settle();
         assert.deepEqual(log.slice(), ['mounted 1', 'changed 1']);
+    });
+    // F18: written after connect, moved before the mount job runs - the queue goes with it (guard;
+    // break: `this._early = null;` at the top of disconnectedCallback)
+    it('the queue is carried across a reconnect before mounted(): mounted() then 0>1 (F18)', async () => {
+        log.length = 0; const c = mount('mo-a-detach');
+        c.v = 1; c.remove(); document.body.appendChild(c);
+        await settle(); c.remove(); await settle();
+        assert.deepEqual(log.slice(), ['mounted 1', '0>1']);
+    });
+    // I8 (F3; components.md, Writes before mounted()): a write made while detached is not in the
+    // queue, so the prop's earlier queued calls are stale - dropped at that write
+    it('a write while detached drops the prop\'s earlier queued calls (F3)', async () => {
+        log.length = 0; const c = mount('mo-a-detach');
+        c.v = 1; c.remove(); c.v = 2; document.body.appendChild(c); c.v = 3;
+        await settle(); c.remove(); await settle();
+        assert.deepEqual(log.slice(), ['mounted 3', '2>3']);
+    });
+    // D3 (owner, "Fix the second place"): the same rule inside the replay. A replayed handler that
+    // detaches, writes, reconnects and writes again leaves the rest of the queue in el._early,
+    // where the detached write drops the stale entry (red when the replay held the rest locally)
+    const d3log = [];
+    for (const [tag, detachedWrite] of [['mo-d3-w', true], ['mo-d3-g', false]]) defineComponent(tag, class extends Component {
+        static props = { kick: 0, v: 0 };
+        propsChanged(k, v, old) {
+            if (k !== 'kick') { d3log.push(k + ' ' + old + '>' + v); return; }
+            const p = this.parentNode; this.remove(); if (detachedWrite) this.v = 2; p.appendChild(this); this.v = 3;
+        }
+        template() { return html`<i></i>`; }
+    });
+    it('a replayed handler\'s write while detached drops the replay\'s stale queued call (D3)', async () => {
+        d3log.length = 0; const c = mount('mo-d3-w');
+        c.kick = 1; c.v = 1;
+        await settle(); c.remove(); await settle();
+        assert.deepEqual(d3log.slice(), ['v 2>3']);
+    });
+    // guard (break: the naive fix, re-queueing only calls whose prop still holds the queue's last value)
+    it('a replayed handler that reconnects with no detached write: both changes are delivered (D3 guard)', async () => {
+        d3log.length = 0; const c = mount('mo-d3-g');
+        c.kick = 1; c.v = 1;
+        await settle(); c.remove(); await settle();
+        assert.deepEqual(d3log.slice(), ['v 0>1', 'v 1>3']);
+    });
+    // A stop drops every queued write and replay, detached or not (owner, round r4-pair Q1)
+    const d2log = [];
+    const d2stop = stopNow;
+    for (const [tag, reattach] of [['mo-d2-late', false], ['mo-d2-same', true]]) defineComponent(tag, class extends Component {
+        static props = { kick: 0, v: 0 };
+        propsChanged(k, v, old) {
+            if (k !== 'kick') { d2log.push(k + ' ' + old + '>' + v); return; }
+            const p = this.parentNode; this.remove(); d2stop();
+            if (reattach) { p.appendChild(this); this.v = 3; }
+        }
+        template() { return html`<i></i>`; }
+    });
+    const stopped = (lines) => lines.filter(l => l.startsWith('[VDX] loop stopped')).length;
+    it('D2 late: a replayed handler detaches and a stop comes; reconnected in a later task, only the write after the stop is delivered', async () => {
+        d2log.length = 0; const k = capture(); const c = mount('mo-d2-late');
+        c.kick = 1; c.v = 1;
+        await settle(); const detached = d2log.slice(); document.body.appendChild(c); c.v = 3;
+        await settle(); const lines = k.stop(); c.remove(); await settle();
+        assert.deepEqual({ detached, log: d2log.slice(), stops: stopped(lines) }, { detached: [], log: ['v 1>3'], stops: 1 });
+    });
+    it('D2 same task: a replayed handler detaches, a stop comes, it reconnects and writes; only the write after the stop is delivered', async () => {
+        d2log.length = 0; const k = capture(); const c = mount('mo-d2-same');
+        c.kick = 1; c.v = 1;
+        await settle(); const lines = k.stop(); c.remove(); await settle();
+        assert.deepEqual({ log: d2log.slice(), stops: stopped(lines) }, { log: ['v 1>3'], stops: 1 });
+    });
+    // I9 (F4): a stop retires the pending mount job of an element already detached, and drops its
+    // queue (round r4-pair Q1): re-appended, it mounts with the value stored and no propsChanged.
+    // The stop is stopNow(), not a flushSync(): flushSync()'s entry would run the mount job first
+    it('a stop while detached with a write pending drops the queue: re-appended, mounted() sees the value, no propsChanged (F4)', async () => {
+        log.length = 0; const k = capture(); const c = mount('mo-a-detach');
+        c.v = 1; c.remove();
+        stopNow();
+        await new Promise(r => setTimeout(r, 0));
+        document.body.appendChild(c); await settle(); const lines = k.stop(); c.remove(); await settle();
+        assert.deepEqual({ log: log.slice(), stops: lines.filter(l => l.startsWith('[VDX] loop stopped')).length }, { log: ['mounted 1'], stops: 1 });
+    });
+    // I3 (round r4-pair): `_isMounted` lags a detach still running its disconnect callbacks; the
+    // replay and the mount job test the real connection (probes/tri/a2.test.js)
+    for (const mode of ['retire', 'replay']) it(`an ancestor's disconnect callback that ${mode === 'retire' ? 'stops a loop drops' : 'flushes keeps'} the queued writes for the next connection (${mode})`, async () => {
+        const seen = [], k = capture();
+        customElements.define('mo-i3-parent-' + mode, class extends HTMLElement {
+            disconnectedCallback() {
+                if (mode === 'retire') stopNow();
+                else flushSync(() => {});
+            }
+        });
+        defineComponent('mo-i3-child-' + mode, class extends Component {
+            static props = { v: 0 };
+            propsChanged(k, v) { seen.push([v, this.isConnected]); }
+        });
+        const parent = document.createElement('mo-i3-parent-' + mode), child = document.createElement('mo-i3-child-' + mode);
+        document.body.append(parent); parent.append(child);
+        child.v = 1; child.v = 2; parent.remove();
+        await new Promise(r => setTimeout(r, 0));
+        document.body.append(child); flushSync(() => {}); child.remove();
+        await settle(); const lines = k.stop();
+        assert.deepEqual({ seen, stops: lines.filter(l => l.startsWith('[VDX] loop stopped')).length },
+            mode === 'retire' ? { seen: [], stops: 1 } : { seen: [[1, true], [2, true]], stops: 0 });
     });
 });
 

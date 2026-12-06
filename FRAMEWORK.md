@@ -65,9 +65,10 @@ export default defineComponent('todo-list', TodoList);   // import the class to 
   latest state, so a synchronous write-back is never stale). See
   docs/components.md#values-the-user-and-the-page-share-linked.
 - **Timing**: after a state or prop write, `await this.nextRender()` - `propsChanged` has run and
-  the DOM is current, every component level deep (unless a loop that never settles was dropped
-  at the cap: see reactivity.md, **The cap**). Commits run on a microtask, before paint.
-  `flushSync()` is current too, except across a whole-template switch
+  the DOM is current, every component level deep (unless a loop was stopped first: see
+  reactivity.md, **The loop stop**). Commits run on a microtask, before paint - unless the task
+  has yielded (past 1,000 flushes or a second of rendering): then on the next task.
+  `flushSync()` is current too, except in such a task, across a whole-template switch
   (`return a ? html\`...\` : html\`...\``), which mounts on a microtask, and - called from
   `propsChanged` during a commit - for waiting components it did not write, which follow when
   the handler returns. Wait for a render with `await nextRender()`, not a bare

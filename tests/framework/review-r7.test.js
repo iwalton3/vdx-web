@@ -21,7 +21,7 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
     describe('r7 I2: a delivery\'s later errors go to a timer, not to an enclosing flushSync', function (it) {
         it('notifyProps inside a collector: the caller gets the first, the second goes to a timer', async () => {
             const spec = createPropSpec({ props: { a: 0, b: 0 } });
-            const el = { _isMounted: true, props: { a: 1, b: 1 }, propsChanged(k) { throw new Error('r7i2 ' + k); } };
+            const el = { _isMounted: true, isConnected: true, props: { a: 1, b: 1 }, propsChanged(k) { throw new Error('r7i2 ' + k); } };
             const w = watch(); let caught = 'none';
             const outer = collectUpdateErrors(() => {
                 try { spec.notifyProps(el, [['a', 1, 0], ['b', 1, 0]]); } catch (e) { caught = e.message; }
@@ -70,7 +70,8 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
 }
 
 // ---- D-NEXTRENDER: nextRender's commit is a drain root, capped; it resolves at a stop ----
-// 1.3 (F2): the microtask commit drops the loop before nextRender's own commit runs
+// The loop yields every 1,000 passes and is stopped at 50,000, across tasks: nextRender waits for
+// the held work and resolves after the stop, with nothing left pending
 {
     // A probe that multiplies would hang the page; past STOP the handlers go quiet
     const STOP = 2e6;
@@ -99,7 +100,9 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
         calls = 0; mode = m; let callsAtResolve = -1;
         p.state.n = 1;
         nextRender().then(() => { callsAtResolve = calls; });
-        await new Promise(r => setTimeout(r, 0));
+        const t0 = performance.now();
+        while (callsAtResolve < 0 && performance.now() - t0 < 3000) await new Promise(r => setTimeout(r, 10));
+        await new Promise(r => setTimeout(r, 0));   // the stop's timer throw
         const first = calls, per = [];
         for (let f = 0; f < 3; f++) { const c0 = calls; await new Promise(r => orig.call(window, () => setTimeout(r, 0))); per.push(calls - c0); }
         const stopped = mode === 'off'; mode = 'off'; window.requestAnimationFrame = orig; console.error = oe;
@@ -108,12 +111,13 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
     };
     describe('r7 D-NEXTRENDER: a loop under an awaited nextRender() is stopped, and nextRender resolves', function (it) {
         for (const m of ['echo', 'parent-sync', 'child-sync']) {
-            it(`${m}: resolves in the task the loop is stopped in (none after, one error line and one Error)`, async () => {
+            it(`${m}: resolves after the stop, nothing pending (none after, one stop line and one Error)`, async () => {
                 const r = await run(m);
-                assert.ok(!r.stopped, 'multiplied past the safety stop: ' + JSON.stringify(r));
-                assert.ok(r.callsAtResolve >= 0 && r.callsAtResolve <= r.first, JSON.stringify(r));
-                assert.deepEqual([r.per, r.werrs.length, r.lines.length], [[0, 0, 0], 1, 1], JSON.stringify(r));
-                assert.ok(r.lines[0].includes('loop stopped'), JSON.stringify(r));
+                const stopLines = r.lines.filter(l => l.includes('loop stopped')).length;
+                const msg = JSON.stringify({ ...r, lines: r.lines.filter(l => !l.includes('nested more than')) });
+                assert.ok(!r.stopped, 'multiplied past the safety stop: ' + msg);
+                assert.ok(r.callsAtResolve >= 0 && r.callsAtResolve === r.first, msg);
+                assert.deepEqual([r.per, r.werrs.length, stopLines], [[0, 0, 0], 1, 1], msg);
             });
         }
     });

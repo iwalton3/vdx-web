@@ -4,13 +4,16 @@
  * had is red only by a break; the round's spike record names it.
  */
 import { describe, assert } from './test-runner.js';
-import { defineComponent, html, Component, each, when, flushSync, createEffect, reactive } from '../../lib/framework.js';
+import { defineComponent, html, Component, each, when, flushSync, createEffect, reactive, flushEffects } from '../../lib/framework.js';
 import { createWindowing } from '../../lib/windowing.js';
+import { stopNow } from './loop-helpers.js';
 
 const task = () => new Promise(r => setTimeout(r, 0));
 const frames = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(r => requestAnimationFrame(r)); };
 const settle = async () => { for (let i = 0; i < 4; i++) await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); };
 const mount = (tag) => { const el = document.createElement(tag); document.body.appendChild(el); return el; };
+const until = async (pred, ms = 3000) => { const t0 = performance.now(); while (!pred() && performance.now() - t0 < ms) await new Promise(r => setTimeout(r, 10)); };
+const stopLines = (lines) => lines.filter(l => l.startsWith('[VDX] loop stopped')).length;
 // console.error lines and uncaught errors while fn runs (and until the returned stop() is called)
 function capture() {
     const lines = [], oe = console.error, on = (e) => { lines.push('onerror: ' + e.message); e.preventDefault(); };
@@ -66,10 +69,17 @@ function capture() {
     });
 }
 
-// I3 / I5: a loop is stopped in its task, in about a second, at most twice however its handlers
-// nest flushSync() (overnight round 4: the loop's keys keep their counts after a stop).
+// I3 / I5: a loop is stopped however its handlers nest flushSync(); after the stop nothing runs.
 {
     let calls = 0, D = 0, depth = 0, after = false, on = false;
+    // a restart row's record (restartRow); null otherwise
+    let rs = null;
+    const restartGate = () => {
+        if (!rs) return true;
+        if (rs.stopAt.length >= 3) return false;
+        if (rs.stopAt.length > rs.restarts.length) rs.restarts.push(calls);
+        return true;
+    };
     defineComponent('f16-kid', class extends Component {
         static props = { n: 0 };
         propsChanged(name) { if (name === 'n' && on) this.dispatchEvent(new CustomEvent('bump', { bubbles: true })); }
@@ -80,26 +90,58 @@ function capture() {
         constructor(p) { super(p); this.state = { n: 0, t: 't0' }; }
         bump() {
             if (++calls > 2e6) return;                      // safety stop: the row is red long before
+            if (!restartGate()) return;
             if (depth < D) {
                 depth++;
                 try { flushSync(() => { this.state.n++; }); } finally { depth--; }
-                if (after) this.state.n++;                   // "then writes again"
+                if (after && restartGate()) this.state.n++;  // "then writes again"
             } else this.state.n++;
         }
         template() { return html`<f16-kid n="${this.state.n}" on-bump="bump"></f16-kid><f16-by t="${this.state.t}"></f16-by>`; }
     });
+    // zz-n1a (Fable r3): flushSync() nested in a handler that writes again, its child echoing every change
+    let n1on = false;
+    defineComponent('f16-n1k', class extends Component {
+        static props = { n: 0 };
+        propsChanged() { if (n1on) this.dispatchEvent(new CustomEvent('bump', { bubbles: true })); }
+        template() { return html`<s>${this.props.n}</s>`; }
+    });
+    defineComponent('f16-n1a', class extends Component {
+        constructor(p) { super(p); this.state = { n: 0 }; }
+        bump() { if (++calls > 2e6 || !restartGate()) return; flushSync(() => { this.state.n++; }); if (restartGate()) this.state.n++; }
+        template() { return html`<f16-n1k n="${this.state.n}" on-bump="bump"></f16-n1k>`; }
+    });
+    // A stop disposes nothing and every count starts over, so a handler that writes again after
+    // each stop is stopped again on a fresh count. The app here stops writing after its third stop:
+    // each of the first two stops is followed by a restart (the first handler call after it), and
+    // each restart is stopped
+    const restartRow = async (tag, start) => {
+        const p = mount(tag); await settle();
+        calls = 0;
+        const c = capture(), inner = console.error;
+        rs = { stopAt: [], restarts: [] };
+        console.error = (...a) => { if (String(a[0]).includes('loop stopped')) rs.stopAt.push(calls); inner(...a); };
+        try { start(p); await until(() => rs.stopAt.length >= 3, 10000); await frames(3); }
+        finally { console.error = inner; }
+        const got = { stopAt: rs.stopAt, restarts: rs.restarts, calls }; rs = null;
+        on = false; n1on = false; c.stop(); p.remove(); await settle();
+        assert.deepEqual({ stops: got.stopAt.length, guard: got.calls < 2e6, restarts: got.restarts.length >= 2 },
+            { stops: 3, guard: true, restarts: true }, JSON.stringify(got));
+    };
     describe('f16 I3: a loop through nested flushSync() calls', function (it) {
-        for (const d of [1, 2, 3]) it(`a handler that nests flushSync ${d} deep and writes again: at most 2 stops, in about a second, in one task`, async () => {
-            const p = mount('f16-pg'); await settle();
-            D = d; after = true; depth = 0; calls = 0; on = true;
-            const c = capture(), t0 = performance.now();
-            p.state.n++; p.state.t = 'x' + d; await task();
-            const inTask = calls, ms = Math.round(performance.now() - t0); await frames(3); on = false;
-            const lines = c.stop(), got = { inTask, later: calls - inTask, stops: lines.filter(l => l.startsWith('[VDX]')).length, by: p.querySelector('.by').textContent };
-            p.remove(); await settle();
-            assert.ok(inTask < 2e6 && ms < 2000, `calls in the first task: ${got.inTask}, ${ms}ms (stops ${got.stops})`);
-            assert.equal(got.later, 0);
-            assert.ok(got.stops >= 1 && got.stops <= 2, `stop lines: ${got.stops}`);
+        // Nesting 1 restarts too: the stop is not thrown into the handler's flushSync(), so its
+        // write after it runs
+        for (const d of [1, 2, 3]) it(`a handler that nests flushSync ${d} deep and writes again: each restart is stopped again; three stops`, async () => {
+            D = d; after = true; depth = 0;
+            await restartRow('f16-pg', (p) => { on = true; p.state.n++; });
+        });
+        it('zz-n1a: a handler that nests flushSync once and writes again: each restart is stopped again; three stops', async () => {
+            await restartRow('f16-n1a', (p) => { n1on = true; p.state.n++; });
+        });
+        // E12 (decision log I12): no bound on the nesting; MAX_FLUSH_NESTING flattens it past 10
+        it('a handler that nests flushSync without a bound and writes again: each restart is stopped again; three stops', async () => {
+            D = Infinity; after = true; depth = 0;
+            await restartRow('f16-pg', (p) => { on = true; p.state.n++; });
         });
     });
 
@@ -122,24 +164,28 @@ function capture() {
     });
     const view = (p, M) => [...p.querySelectorAll('.kid')].slice(0, M).map((k, i) => `${R['v' + i]}/${k.props.v}/${k.querySelector('.k').textContent}`);
     describe('f16 I5: a ring across parents', function (it) {
-        for (const M of [2, 4]) it(`a ring of ${M} across parents: stopped in about a second, one line`, async () => {
+        for (const M of [2, 4]) it(`a ring of ${M} across parents: stopped once, then quiet`, async () => {
             const p = mount('f16-ring'); R.m = M; await settle();
             const c = capture(); ring = true; rcalls = 0; const t0 = performance.now();
-            R.v0++; p.state.t = 'ring' + M; await task();
-            const inTask = rcalls, ms = Math.round(performance.now() - t0); await frames(3); ring = false;
-            const lines = c.stop().filter(l => l.startsWith('[VDX]'));
-            const got = { inTask, later: rcalls - inTask, lines: lines.length, named: lines.every(l => l.includes('loop stopped')), txt: p.querySelector('.txt').textContent };
+            R.v0++; p.state.t = 'ring' + M;
+            await until(() => stopLines(c.lines) > 0); await task();
+            const atStop = rcalls, ms = Math.round(performance.now() - t0); await frames(3); ring = false;
+            const lines = c.stop();
+            const got = { atStop, later: rcalls - atStop, stops: stopLines(lines), errors: lines.filter(l => l.startsWith('onerror') && l.includes('loop stopped')).length };
             p.remove(); await settle();
-            assert.ok(inTask < 2e6 && ms < 2000, `calls in the first task: ${got.inTask}, ${ms}ms`);
-            assert.deepEqual({ later: got.later, lines: got.lines, named: got.named }, { later: 0, lines: 1, named: true });
+            assert.ok(atStop < 2e6 && ms < 3000, `calls to the stop: ${got.atStop}, ${ms}ms`);
+            assert.deepEqual({ later: got.later, stops: got.stops, errors: got.errors }, { later: 0, stops: 1, errors: 1 });
         });
-        it('the same ring started inside flushSync(): the caller gets the stop as an Error', async () => {
+        // a stop is never thrown to a flushSync() caller: it goes on a timer
+        it('the same ring started inside flushSync(): the caller gets no Error; one stop on a timer', async () => {
             const p = mount('f16-ring'); R.m = 2; await settle();
             const c = capture(); ring = true; rcalls = 0;
             let threw = null;
             try { flushSync(() => { R.v0++; }); } catch (e) { threw = e; }
-            ring = false; c.stop(); p.remove(); await settle();
-            assert.ok(threw instanceof Error, 'flushSync returned as if the page were current');
+            await until(() => stopLines(c.lines) > 0); await task();
+            ring = false; const lines = c.stop(); p.remove(); await settle();
+            assert.equal(threw, null, 'thrown to the caller: ' + (threw && threw.message));
+            assert.deepEqual([stopLines(lines), lines.filter(l => l.startsWith('onerror') && l.includes('loop stopped')).length], [1, 1], lines.join(' | '));
         });
         // I9's ring-of-1 row (the child not torn by the stop) was removed in round 4: no consistency promise
     });
@@ -228,15 +274,15 @@ function capture() {
         template() { return html`<f16-ek n="${this.state.n}" on-bump="bump"></f16-ek>${each(this.state.ids, () => html`<f16-col2 style="display:block;height:100px;overflow:auto"></f16-col2>`, i => i)}`; }
     });
     describe('f16: counts do not outlive their window', function (it) {
-        it('60 windowed lists fill, then an echo: the echo is stopped once, in about a second', async () => {
+        it('60 windowed lists fill, then an echo: the echo is stopped once', async () => {
             S2.items = []; const p = mount('f16-after'); p.state.ids = Array.from({ length: 60 }, (_, i) => i); await settle();
             S2.items = Array.from({ length: 500 }, (_, i) => ({ id: i, t: 'r' + i })); await settle();
             const c = capture(); echo = true; ecalls = 0; const t0 = performance.now();
-            p.state.n++; await task(); const ms = Math.round(performance.now() - t0); await frames(2); echo = false;
-            const lines = c.stop().filter(l => l.startsWith('[VDX]'));
-            const got = { stopped: ecalls < 2e6, fast: ms < 2000, lines: lines.length, named: lines.filter(l => l.includes('loop stopped')).length };
+            p.state.n++; await until(() => stopLines(c.lines) > 0); const ms = Math.round(performance.now() - t0); await frames(2); echo = false;
+            const lines = c.stop();
+            const got = { stopped: ecalls < 2e6, bounded: ms < 3000, named: stopLines(lines) };
             p.remove(); await settle();
-            assert.deepEqual(got, { stopped: true, fast: true, lines: 1, named: 1 }, `${ecalls} calls, ${ms}ms`);
+            assert.deepEqual(got, { stopped: true, bounded: true, named: 1 }, `${ecalls} calls, ${ms}ms`);
         });
     });
 }
@@ -301,7 +347,8 @@ function capture() {
         template() { const w = this.win; return html`<div style="height:${w.totalHeight}px;position:relative"><div style="transform:translateY(${w.offsetY}px)">${each(this.state.items.slice(w.visibleStart, w.visibleEnd), i => html`<div style="height:20px">${i}</div>`, i => i)}</div></div>`; }
     });
     describe('f16 S-STOP 6: a stop under the windowing controller', function (it) {
-        it('refresh(): onRange still runs for the new range, and the stop reaches the caller as an Error', async () => {
+        // a stop is never thrown to a flushSync() caller (refresh() drains with one): a timer
+        it('refresh(): onRange still runs for the new range; the stop is not thrown to the caller, one Error on a timer', async () => {
             const qp = mount('f16-qp');
             const el = document.createElement('f16-wl'); el.style.cssText = 'display:block;height:200px;overflow-y:auto'; document.body.append(el);
             await settle(); ranges.length = 0;
@@ -310,10 +357,12 @@ function capture() {
             let threw = null;
             Q.v0++;   // the ring starts in the drain refresh() runs
             try { el.win.refresh(); } catch (e) { threw = e.message; }
-            const sync = ranges.slice(); on = false;
-            await settle(); c.stop();
+            const sync = ranges.slice();
+            await until(() => stopLines(c.lines) > 0); await task(); on = false;
+            await settle(); const lines = c.stop();
             el.remove(); qp.remove(); await settle();
-            assert.ok(typeof threw === 'string' && threw.includes('[VDX]') && sync.length > 0 && sync[0][0] > 0, JSON.stringify({ threw, sync }));
+            const errors = lines.filter(l => l.startsWith('onerror') && l.includes('loop stopped')).length;
+            assert.ok(threw === null && sync.length > 0 && sync[0][0] > 0 && stopLines(lines) === 1 && errors === 1, JSON.stringify({ threw, sync, stops: stopLines(lines), errors }));
         });
     });
 }
@@ -492,13 +541,14 @@ function capture() {
 }
 
 // S-D1 8 x the stop: a mark whose write the stop dropped does not replay at a later page write.
-// Round 4: the stop is charged to the page (it ran most), which stays fired - its own write
-// reaches nothing - and the field gets no replay of the loop's last sent value.
+// The field and its writer stay healthy: the stop is an unrelated, uncharged effect loop in the
+// same task, so the field's own propsChanged is the observation (F12; break: the stop keeps
+// sentUp - the field sees the sent value replayed before 1000).
 {
-    let on = false, calls = 0, seen = [];
+    let seen = [];
     defineComponent('f16-sm', class extends Component {
         static props = { value: 0 };
-        propsChanged(name, v) { if (name !== 'value') return; seen.push(v); if (on && ++calls < 2e6) this.emitChange(null, v + 1); }
+        propsChanged(name, v) { if (name === 'value') seen.push(v); }
         template() { return html`<span class="v">${this.props.value}</span>`; }
     });
     defineComponent('f16-smp', class extends Component {
@@ -506,15 +556,17 @@ function capture() {
         template() { return html`<f16-sm x-model="n"></f16-sm>`; }
     });
     describe('f16 S-D1 8: a mark and the stop', function (it) {
-        it('after a stop, a page write replays nothing: the page stays fired, no stale mark reaches the field', async () => {
+        it('after a stop, a page write replays nothing: no stale mark reaches the field', async () => {
             const p = mount('f16-smp'); await settle();
-            const c = capture(); on = true; calls = 0;
-            p.state.n = 1; await task(); await frames(2); on = false; c.stop();
-            const f = p.querySelector('f16-sm'); seen = [];
-            p.state.n = 1000; await p.nextRender(); await settle();
-            const got = { seen: seen.slice(), fired: p._hasRenderError, prop: f.props.value, dom: f.querySelector('.v').textContent };
+            const f = p.querySelector('f16-sm'), c = capture();
+            seen = [];
+            f.emitChange(null, 5);                 // the mark is set, the page's write queued
+            stopNow();                             // same task: a stop
+            await task();
+            p.state.n = 1000; await p.nextRender(); await settle(); c.stop();
+            const got = { seen: seen.slice(), stops: c.lines.filter(l => l.startsWith('[VDX] loop stopped')).length, dom: f.querySelector('.v').textContent };
             p.remove(); await settle();
-            assert.deepEqual({ seen: got.seen, fired: got.fired }, { seen: [], fired: true }, JSON.stringify(got));
+            assert.deepEqual(got, { seen: [1000], stops: 1, dom: '1000' }, JSON.stringify(got) + JSON.stringify(c.lines));
         });
     });
 }

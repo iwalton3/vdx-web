@@ -16,8 +16,9 @@ const path = require('path');
 
 const TEST_URL = process.env.TEST_URL || 'http://localhost:9000/tests/framework/';
 const VIEWPORT = { width: 1400, height: 900 };
-// The whole page in one wait: it ran ~95 s on one machine (Dec 2026), past the old 90 s
-const TIMEOUT_MS = 180000;
+// The whole page in one wait: ~95 s on one machine (early Dec 2026); the loop-stop files then
+// added about 100 s (each loop must run over a second to be stopped)
+const TIMEOUT_MS = 480000;
 
 async function runFrameworkTests() {
     // dist/ first: the suite below runs lib/, and dist/ is what ships. A
@@ -48,6 +49,7 @@ async function runFrameworkTests() {
         // VDX_BROWSER=/path/to/chrome: a browser with Element.moveBefore (Chrome 133+);
         // the bundled Chrome 121 only exercises the move fallback.
         executablePath: process.env.VDX_BROWSER || undefined,
+        protocolTimeout: TIMEOUT_MS + 60000,   // puppeteer's own 180 s default would end the wait first
         args: ['--no-sandbox', '--disable-setuid-sandbox']
     });
 

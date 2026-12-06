@@ -71,7 +71,10 @@ Ordered by how likely your app is to hit it.
    non-reactive field.
 
 5. **`propsChanged` is not called for a change made while a component is detached**, as in 1.2: the
-   next render reads the new value. Reads do see it now: a getter read while detached returns the
+   next render reads the new value. One window differs from 1.2: a write from an ancestor's
+   `disconnectedCallback`, made after the component left the page, reached its `propsChanged` on
+   1.2 and is now stored only
+   ([upgrade-edge-cases.md](docs/upgrade-edge-cases.md#13-upgrading-5)). Reads do see it now: a getter read while detached returns the
    current value, and an effect or `linked()` field reading a prop sees the change. **The `cl-*`
    props read once** - `cl-splitter` `panelsizes`, `cl-calendar` and `cl-colorpicker` `inline`,
    `cl-code-runner` `persistKey` - keep their first-rendered value. Set them before the element is
@@ -157,20 +160,39 @@ Ordered by how likely your app is to hit it.
      handler reading a sibling prop sees the new one.
    - **A value reaches every level in the commit it is delivered in**, not one component level per
      frame.
-   - **Loops.** If your app has a loop of writes that never settles - a child that reports to a
-     parent whose write-back makes it report again - in many cases its state will end up poorly
-     defined and difficult to reason about. Break the loop (compare before you write back) rather
-     than relying on the framework to stop it. What 1.3 does
-     ([reactivity.md, The cap](docs/reactivity.md#what-flushsync-guarantees)):
-     - A loop within one commit is stopped at 50 passes with one `console.error` (`[VDX] commit:
-       still not quiet after 50 passes - ...`), and its undelivered writes are dropped. A dropped
-       write is not delivered later: writing that same value again delivers nothing.
-     - A loop that goes quiet between rounds (a handler that re-emits after a microtask or an
-       `await`) is not stopped: with no frame between commits it freezes the tab, with no warning
-       when components read the value.
-     - A loop that connects a component every round is not seen by that stop: it is cut by the
-       effect flush's own limit (`[Reactivity] Max flush iterations exceeded`), and can leave the
-       component's DOM behind its prop.
+   - **Loops are stopped.** If your app has a loop of writes that never settles - a child that
+     reports to a parent whose write-back makes it report again - break the loop (compare before
+     you write back) rather than relying on the framework to stop it. What 1.3 does
+     ([reactivity.md, The loop stop](docs/reactivity.md)):
+     - A circuit breaker counts the framework's three loops - the effect flush, the commit and
+       the settle queue (`mounted()` hooks and other continuations) - once per pass. Work past
+       1,000 passes of one loop, or a second from its 20th pass, in one task **yields**: the rest
+       runs in the next task, with one `console.warn`, and the browser paints and handles input in
+       between. A `flushSync()` in a task that has yielded returns with the DOM not yet current;
+       `await nextRender()` waits for the held work. Time only yields, so a breakpoint, an
+       `alert()` or a slow device never stops finite work.
+     - **The stop** is a count: 50,000 passes of the three loops together without the framework
+       once ending a task quiet (a loop with no work per pass is stopped in about 20-150 ms; at
+       11 ms a pass, in about nine minutes, after a "probably a loop" `console.error`), or a chain
+       of `mounted()` hooks 1,500 links deep. A microtask hop or an `await nextRender()` is not a
+       turn; input from the user is, even in a queued burst: a key, pointer, mouse or touch press
+       or release, a wheel scroll, or text input (`beforeinput`, `compositionend`), but not
+       `click` or `input`. One `console.error` (`[VDX] loop stopped: ...`, naming which loop ran
+       last and no component), and the `Error` is thrown on a timer, never to a caller.
+     - Every pending effect, render, prop write and `mounted()` hook is dropped, from every
+       component, and every queued `propsChanged` call, detached or not; nothing is repaired;
+       native DOM writes still apply.
+     - The stop names and disposes nothing, and calls no `renderError()`: code that writes again
+       after a stop restarts the loop, which is stopped again on a fresh count. What holds after a
+       stop, and when a restart is stopped, is in [reactivity.md](docs/reactivity.md), **The loop
+       stop**; nothing else is promised.
+     - A built-in message is shown at the top of the page until reload: "A critical error in the
+       application occurred. ..." (`[data-vdx-loop-stop]`).
+     - **New: `onLoopStop(fn)`** - replaces the built-in message: called for every stop, on a
+       timer, with the error. If it throws or its promise rejects, the message is shown.
+     - Rendering one component row by row with `flushSync()` for over a second yields, so the
+       later measurements read stale layout: yield to the browser every half second yourself
+       ([the recipe](docs/reactivity.md)).
    - **An error in `propsChanged` or in a commit no longer stops the rest of the work**: every
      handler of the batch runs and every component and attribute of the commit is written. Then
      `flushSync()`, `flushRenders()`, `setProps()` and a direct `el.x = v` throw the first error to
@@ -185,20 +207,20 @@ Ordered by how likely your app is to hit it.
      render alike: `mounted()` reads the latest value, then each change reaches `propsChanged()`
      in write order with its own `oldValue` (1.2 delivered some of these before `mounted()`, and
      `mounted()` read the older value). The setter's caller sees the handler's effects at the
-     next microtask or `flushSync()`, and a handler's error goes to a timer. A component's own
-     prop writes during its constructor or first render still reach `propsChanged()` before
-     `mounted()`, as on 1.2. A component that subscribes in `mounted()` and re-subscribes in
+     next microtask or `flushSync()`, and a handler's error goes to a timer. A write to a
+     component's prop during its constructor or first render - its own, or a child's its render
+     creates - still reaches `propsChanged()` before `mounted()`, as on 1.2. A component that subscribes in `mounted()` and re-subscribes in
      `propsChanged()` can subscribe twice when the value changed before its hook, as on 1.2
      ([components.md, writes before mounted()](docs/components.md#writes-before-mounted)).
    - **A component created and removed within one commit never runs `mounted()`**, nor
      `propsChanged()` or `unmounted()`, as `append(el); el.remove()` in one task.
-   - **`flushSync()` runs the `mounted()` hooks queued before it first**, then its effects: a
-     component connected before a `flushSync()` mounts before that flush's effects run (1.2 ran
-     them first) ([reactivity.md](docs/reactivity.md#what-flushsync-guarantees)).
+   - **`flushSync()` runs the `mounted()` hooks queued before it first**: the hooks queued before
+     the `flushSync()` run before the effects queued after them, so a component connected before
+     a `flushSync()` mounts before that flush's effects run (1.2 ran them first) ([reactivity.md](docs/reactivity.md#what-flushsync-guarantees)).
 
 11. **Fixes you may have worked around** - check for a workaround that now double-applies:
-   `flushSync()` runs until nothing is pending (a wrapper's inner control is written once; it
-   stops after 50 passes with a `console.error`, for effects that keep re-scheduling each other);
+   `flushSync()` runs until nothing is pending (a wrapper's inner control is written once; effects
+   that keep re-scheduling each other are stopped by the loop stop, with a `console.error`);
    `cl-input-number` emits only parsable, in-range values while typing; `optimize.js` exits non-zero
    when its output does not parse (a build script that ignored its output now fails); `cl-*` keep
    their state across a move instead of re-reading props; `pruneTemplateCache()` does nothing (the
@@ -349,7 +371,7 @@ Ordered by how likely your app is to hit it.
 ### Size
 
 - `dist/framework.js` gzip (stdin, GNU gzip default level, one machine): 31,766 B (1.2.0) ->
-  35,094 B (1.3.0), **+3,328 B (+10.5%)**. `dist/utils.js`: 3,028 -> 4,256 B (`linked()`,
+  37,475 B (1.3.0), **+5,709 B (+18.0%)**. `dist/utils.js`: 3,028 -> 4,256 B (`linked()`,
   `keepScroll`). Per commit in each commit message.
 - Slower than 1.2.0 (headless Chromium and Chrome, median of five runs;
   [docs/tasklists/2026-12-03-v1x-review-r6/bench-r6-summary.md](docs/tasklists/2026-12-03-v1x-review-r6/bench-r6-summary.md)):

@@ -46,6 +46,10 @@ node tools/scripts/test-bundler-scan.mjs
 # computed() flag machine - every cell, in node, no server (~0.1s)
 node tests/node/computed-cells.mjs
 
+# reactivity.js alone (not a supported entry; the node probes load it): a loop still ends in one
+# stop, on a timer - node, no server
+node tests/node/reactivity-alone.mjs
+
 # dist/ parses and is fresh - in node, no server. run-framework-tests.js runs
 # this first; the suite itself also renders through the real bundle
 node tests/node/dist-check.mjs

@@ -151,10 +151,17 @@ are all in the DOM when it returns. One boundary: a component whose `template()`
 microtask, so right after `flushSync` its nodes and refs are still missing. Use
 `await nextRender()` for that case, and whenever you don't need synchronous rendering.
 
+Another boundary: in a task that has already rendered a lot - past 1,000 flushes, or a second of
+rendering - the rest is held for the next task (a yield, see **The loop stop**). `flushSync()`
+still returns its callback's value, but the DOM is not current when it returns, and a measurement,
+`focus()` or `scrollTop` read after it sees the old DOM. `await nextRender()` waits for the held
+work.
+
 Order: `flushSync()` first runs the `mounted()` hooks (and other continuations) that were queued
-before it was called, then the pending effects and the commit, as the microtask path would. So a
-component connected before a `flushSync()` runs `mounted()` before that flush's effects (on 1.2,
-after them).
+before it was called, then the pending effects and the commit, as the microtask path would. So
+the hooks queued before the `flushSync()` run before the effects queued after them: a component
+connected before a `flushSync()` runs `mounted()` before that flush's effects (on 1.2, after
+them).
 
 A second boundary: a `flushSync()` called from a `propsChanged` while a commit is running. Its
 own writes are in the DOM when it returns, and so is any waiting component it wrote again (all
@@ -165,36 +172,127 @@ do not nest further: they return without flushing and the enclosing flush finish
 with one `console.error` when the outermost flush ends (`flushSync nested more than 10 deep -
 finished without nesting further`).
 
-**The loop stop.** A loop is one component, effect or chain of `mounted()` hooks and renders
-that runs more than 100 times, for over a second, without the browser getting a turn (a
-`setTimeout`, `requestAnimationFrame` or event callback between rounds). An `await` of a promise
-that is already resolved, or of `nextRender()`, is not a turn: a loop through those is counted
-like any other. Finite work is stopped only when it looks like that: a large list renders each
-component once, and a chain - each `mounted()` revealing the next component - is stopped only
-past 100 links and a second.
+**The loop stop.** The framework runs three loops: the effect flush (each pass runs the
+effects pending at its start, renders included), the commit (each pass writes the pending DOM
+updates and delivers props), and the settle queue (`mounted()` hooks and the other continuations
+that run after a commit). A circuit breaker counts each of them once per pass, never per
+component or effect. It has two kinds of limit:
+- **Yields, which are never fatal.** When one loop runs past 1,000 passes in one task, or for a
+  second from its 20th pass, the rest of the work continues in the next task, with one
+  `console.warn` (`[VDX] ... the rest continues in the next task`). The browser gets a turn in
+  between: it paints and runs input. Time only ever yields: a breakpoint, an `alert()` or a slow
+  device can make work yield sooner, never stop it. What this means for `flushSync()` is under
+  **What flushSync guarantees**; `await nextRender()` waits for the held work.
+- **The stop.** 50,000 passes of the three loops together, without the framework once ending a
+  task with nothing left to do, is a loop, and it is stopped. Finite work goes quiet when it is
+  done, however many tasks it yields across; a loop does not. A loop with no work per pass is
+  stopped in about 20 to 150 ms; one at 11 ms a pass takes about nine minutes, and after 10
+  yields and 10,000 passes logs one `console.error` that it is probably a loop
+  (`[VDX] the framework has not settled after ...`), which stops nothing. In the settle queue the
+  `mounted()` hooks one render queues count as one pass, and a chain, each job queued by the one
+  before (a `mounted()` that mounts the next component, say), counts each link.
+- **The depth cap.** A chain 1,500 links deep is stopped, with no count; so is a finite chain that
+  long, such as rows each added from the previous row's `mounted()`. The settle queue yields every
+  1,000 jobs, so such a chain is stopped in the task after its first yield.
+
+A turn is a `setTimeout`, `requestAnimationFrame` or event callback between rounds. Input from the
+user is always a turn, however many events are queued: a key, pointer, mouse or touch press or
+release, a wheel or trackpad scroll, or text input (`keydown`, `keyup`, `pointerdown`, `pointerup`,
+`mousedown`, `mouseup`, `touchstart`, `touchend`, `wheel`, `compositionend`, and `beforeinput` for
+text typed, dictated, pasted or committed by an IME). An event a script dispatches is not, nor is `click` or `input`: a script's
+`label.click()`, `checkbox.click()` or `execCommand()` fires those as trusted. An `await` of a
+promise that is already resolved, or of `nextRender()`, is not a turn either. A loop that runs none
+of the three - a synchronous recursion, or the app's own microtasks writing nothing that renders -
+is not counted. Three things hide a turn, so that several tasks of finite work count as one run:
+it then yields sooner, and can log the escalation line:
+- where `scheduler.postTask` is missing (Safari), tasks queued before the count began count as one
+  turn; where it exists, so do tasks the app queued at `'user-blocking'` priority before the count
+  began;
+- `await scheduler.yield()` inside a task the app runs at `'user-blocking'` priority is not a turn:
+  the continuation runs ahead of the framework's own check for one (Chrome 129+);
+- a capture listener on `window`, registered before the framework's first render, that calls
+  `stopImmediatePropagation()` on these input events hides the turn.
 
 When a loop is stopped:
-- the component in the loop stops rendering, and the nearest `renderError()` - its own, or its
-  nearest ancestor's - shows the error;
-- every pending render, prop write and `mounted()` hook is dropped, and nothing is repaired: a
-  component can be left with a prop its DOM does not show;
-- `[VDX] loop stopped: ...` is logged, and the `Error` is thrown to the `flushSync()` that ran
-  it, or on a timer, where `window.onerror` sees it.
+- `[VDX] loop stopped: ...` is logged, naming which of the three loops ran last and no component,
+  and the `Error` is thrown on a timer, where `window.onerror` sees it. It is never thrown to a
+  caller: a `flushSync()`, `flushRenders()` or the windowing controller's `refresh()` that ran the
+  loop returns, and the code after it runs in the same task. The stop calls no `renderError()`, and
+  a `flushSync()` inside a `template()` that meets it does not put the component in its error
+  state;
+- a handler given to `onLoopStop(fn)` is called with the error, on a timer (see the
+  [API reference](api-reference.md#onloopstopfn)); without one, or when it throws or its promise
+  rejects, the built-in message is shown at the top of the page, in the top layer where the
+  browser has the Popover API (a modal dialog opened later covers it): "A critical error in the
+  application occurred. If you are an end user, try reloading the page or contact the website
+  owner if this continues. (Details are in the console.)" It is one element,
+  `[data-vdx-loop-stop]`, and it stays until reload; the app may remove it;
+- every pending effect, render, prop write and `mounted()` hook is dropped, and so is every queued
+  `propsChanged` call, for an element detached or not: its value stays stored. The rest of a
+  running `propsChanged` batch is not delivered ("every handler runs", below, is the rule for
+  errors). Native DOM writes still apply, and a pending `await nextRender()` resolves.
 
-A component that showed the error stays that way until a prop write from outside - its parent
-passing a new value - renders it again. Its own state no longer renders it.
+A stop names and disposes nothing, so every count starts over after it and **a restart is stopped
+again by the same rule**: code that writes again after each stop - a handler that writes again
+after its `flushSync()`, a loop of writes and `await nextRender()` over an echo that never
+settles, a microtask the app queued before the stop - is stopped again each time, on a fresh
+count. Between stops it yields, so the page stays responsive, but it behaves badly until the app
+stops writing. Work begun after a stop runs: a component created after it mounts and renders, a
+write to a component that looped renders it again, and a router can navigate (from `onLoopStop`,
+for example). Anything else about the page is undefined: reload.
 
-**Doing a lot of rendering in one task.** More than 100 renders of one component for over a
-second without yielding is treated as a loop - for example, setting state and calling
-`flushSync()` once per row to measure 500 rows. Yield between batches:
+Known limits:
+- a loop in the page's first task, ahead of the component that calls `enableRouting()`: no router
+  starts. Enable the router on a plain outlet before any component mounts, or reload;
+- an error page whose own render loops: your handler is called for each of its stops (see the
+  restart above), and the built-in message does not show. Keep the error page plain;
+- an effect that reads a getter (`computed()`, a class getter) whose source the loop wrote in its
+  last round, and is still pending when the stop comes: it is dropped with the rest, and it stays
+  stale - later writes to that source do not run it again - until something reads the getter;
+- a loop through mount batches that each yield (each render mounting a fresh batch of
+  components whose `mounted()` renders again) is not counted, so it is never stopped. It yields
+  every 1,000 jobs, so the page is not hung;
+- after a yield, held work resumes in the framework's order, not the order it was asked for: an
+  effect can run before an earlier component's `mounted()`, and the app's own microtasks after a
+  child's `mounted()`. Every hook still runs once, and effects read the final state;
+- a pass already running when a yield is decided finishes first: its sibling effects run and its
+  commit applies its writes;
+- where `scheduler.postTask` is missing (Safari), a long stream of the app's own tasks can log the
+  "probably a loop" escalation line; it stops nothing;
+- the browser's own limit on deep trees: a recursion with little work per link - each `mounted()`
+  appending the next copy of its component, or writing state that reveals it - can build a tree
+  too deep to paint. The 1,500-link cap stops the append shape at 1,500 levels when each link
+  adds one element. A link that adds wrapper elements, or the state-write shape (stopped by the
+  count), can leave the tab frozen in the browser's paint after the stop. Chrome 158 freezes
+  painting nested block elements between 1700 and 1800 levels. That is the browser's limit, not a
+  loop the framework runs: reload.
+
+**Doing a lot of rendering in one task.** Setting state and calling `flushSync()` once per row to
+measure 500 rows is finite work, and it is never stopped. Past 1,000 flushes or a second, though,
+the task yields, and the `flushSync()` calls after that return with the DOM not yet current, so
+the measurements read stale layout. Yield by time yourself to keep every measurement current:
 
 ```javascript
+let last = performance.now();
 for (let i = 0; i < rows.length; i++) {
     flushSync(() => { this.state.probe = rows[i]; });
     heights.push(this.refs.probe.offsetHeight);
-    if (i % 50 === 49) await new Promise(r => setTimeout(r));   // the browser gets a turn
+    if (performance.now() - last > 500) {                // the browser gets a turn
+        await new Promise(r => setTimeout(r));
+        last = performance.now();
+    }
 }
 ```
+
+Not once per item in a large render, either: each `flushSync()` is up to two passes (a commit and
+an effect flush) toward the stop, so ~25,000 `mounted()` hooks that each call it are
+stopped as a loop. Write the state and let the render batch it.
+
+**Long synchronous work.** Keep a long stretch of your own synchronous code - parsing, building a
+search index - out of a task that also renders heavily: give it a task of its own
+(`await new Promise(r => setTimeout(r))` before it), or move it to a Web Worker. It is never
+stopped, but a second of rendering in the same task makes the rest of the task's rendering yield
+to the next.
 
 **Errors.** An error thrown in `propsChanged` or in a commit does not stop the rest: every
 handler of the batch runs and every write of the commit is made. Then `flushSync()`,
@@ -217,7 +315,8 @@ resolves once its own work is committed.
 component level - unless a loop was stopped first (see **The loop stop**). Without that,
 the write is committed on a microtask after the code that made it - before the next paint, every
 level in that commit, and a component's props as one batch: `propsChanged` runs after every prop
-of a render is stored. The commit runs in a hidden page too (1.2 waited until the page was
+of a render is stored. In a task that has yielded (see **The loop stop**), the commit runs in the
+next task instead, after the browser's turn. The commit runs in a hidden page too (1.2 waited until the page was
 visible). **Wait for a render with `await nextRender()`**, not a bare `requestAnimationFrame` or
 `setTimeout`: it also waits for newly mounted branches and their `mounted()` hooks.
 

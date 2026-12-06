@@ -3,6 +3,12 @@
  * Zero-dependency test framework for browser-based testing
  */
 
+import { onLoopStop } from '../../lib/framework.js';
+
+// The runner reports through the console.error it loaded with: a test that replaces it and
+// fails before putting it back would otherwise swallow every later failure line
+const report = console.error.bind(console);
+
 class TestRunner {
     constructor() {
         this.tests = [];
@@ -42,6 +48,7 @@ class TestRunner {
 
             for (const test of suite.tests) {
                 this.results.total++;
+                const consoleError = console.error;   // put back after the test, pass or fail
                 try {
                     // Check if test expects a 'done' callback (has parameters)
                     if (test.fn.length > 0) {
@@ -92,12 +99,18 @@ class TestRunner {
                         expected: error.expected === undefined ? undefined : safeShow(error.expected),
                         actual: error.expected === undefined ? undefined : safeShow(error.actual)
                     });
-                    console.error(`  ❌ ${test.name}`);
-                    console.error(`     ${error.message}`);
+                    report(`  ❌ ${test.name}`);
+                    report(`     ${error.message}`);
                     if (error.expected !== undefined) {
-                        console.error(`     Expected: ${JSON.stringify(error.expected)}`);
-                        console.error(`     Received: ${JSON.stringify(error.actual)}`);
+                        report(`     Expected: ${JSON.stringify(error.expected)}`);
+                        report(`     Received: ${JSON.stringify(error.actual)}`);
                     }
+                } finally {
+                    console.error = consoleError;
+                    // the loop stop's message stays until reload: one per test, not one per page
+                    for (const m of document.querySelectorAll('[data-vdx-loop-stop]')) m.remove();
+                    // a handler stays registered until removed: a leaked one would hide the message
+                    onLoopStop(null);
                 }
             }
         }
@@ -123,10 +136,10 @@ class TestRunner {
             console.log('\n💥 Some tests failed');
             // Repeated at the end so a failure is not buried under several
             // hundred passing lines above it.
-            console.error(`\nFailures (${this.results.failures.length}):`);
+            report(`\nFailures (${this.results.failures.length}):`);
             for (const f of this.results.failures) {
-                console.error(`  ❌ ${f.suite} > ${f.name}`);
-                console.error(`     ${f.message}`);
+                report(`  ❌ ${f.suite} > ${f.name}`);
+                report(`     ${f.message}`);
             }
         }
     }

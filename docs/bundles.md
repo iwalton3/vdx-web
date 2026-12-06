@@ -14,7 +14,7 @@ Complete guide to using the pre-bundled versions of the framework for embedding 
 
 Located in `dist/`:
 
-### framework.js (~<span data-measure="framework-raw">121</span> KB)
+### framework.js (~<span data-measure="framework-raw">135</span> KB)
 Complete framework bundle including:
 - **Component system:** `defineComponent`
 - **Reactivity:** `reactive`, `createEffect`, `computed`, `isReactive`, `watch`, `memo`, `trackAllDependencies`
@@ -336,8 +336,8 @@ Then open: http://localhost:9000/bundle-demo/
 ## Size Comparison
 
 **framework.js:**
-- Uncompressed: ~<span data-measure="framework-raw">121</span> KB
-- Gzipped: ~<span data-measure="framework-gz">32</span> KB
+- Uncompressed: ~<span data-measure="framework-raw">135</span> KB
+- Gzipped: ~<span data-measure="framework-gz">37</span> KB
 
 **Includes:**
 - Reactive system (reactive, createEffect, computed, watch, memo, isReactive)

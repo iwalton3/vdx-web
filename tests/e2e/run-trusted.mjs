@@ -895,6 +895,68 @@ row('adopt7', 'm2-autoclear-nolistener', 'regress', 'Please complete the field',
 // fm: the six acceptance rows of the 1.3 microtask plan (2026-12-04-microtask-commit-1-3, F13),
 // from its probe-fm.mjs. Each row returns [box, state, frames where box != state after a paint]:
 // the last is the owner's "one frame reverts ... destroys confidence" (turn 4), counted.
+// The loop breaker and queued input: a burst of real keys or clicks queued behind a busy page is
+// one task per event, but the browser runs queued input ahead of the window's user-blocking
+// closer, so 145 plain handlers read as one window. A trusted event closes the window; a script's
+// loop of synthetic clicks, of label or checkbox clicks (a forwarded click, and a toggle's input
+// event, are trusted), or of execCommand() (trusted input, no beforeinput), still does not: its
+// 300 rounds (8 ms each) are one task, so it yields once (a console.warn) and completes. `yielded`
+// is what shows the events were not turns.
+PAGES.burst = `
+import { defineComponent, html, Component, flushSync } from '/lib/framework.js';
+window.lines = [];
+const oe = console.error; console.error = (...a) => { window.lines.push(String(a[0])); oe(...a); };
+window.addEventListener('error', e => { e.preventDefault(); });
+window.warns = 0; const ow = console.warn; console.warn = (...a) => { window.warns++; ow(...a); };
+const busy = (ms) => { const end = performance.now() + ms; while (performance.now() < end); };
+window.stops = () => window.lines.filter(l => l.startsWith('[VDX] loop stopped')).length;
+class Tick extends Component {
+  constructor(p) { super(p); this.state = { n: 0 }; }
+  template() { return html\`<b>\${this.state.n}</b>\`; }
+}
+defineComponent('t-tick', Tick);
+const tick = document.body.appendChild(document.createElement('t-tick'));
+window.n = 0;
+document.addEventListener('keydown', () => { n++; tick.state.n++; busy(8); });
+document.addEventListener('mousedown', () => { n++; tick.state.n++; busy(8); });
+window.res = () => ({ n, shown: tick.textContent, stops: stops() });
+// text input with no key events (dictation, an IME, CDP insertText), and wheel events
+const ins = document.body.appendChild(document.createElement('input')); ins.id = 'ins';
+window.m = 0; ins.addEventListener('input', () => { m++; tick.state.n++; busy(8); });
+document.addEventListener('wheel', () => { m++; tick.state.n++; busy(8); }, { passive: true });
+window.res2 = () => ({ m, shown: tick.textContent, stops: stops() });
+// counted on click alone, on a tick of its own (the mousedown listener above keeps counting n)
+const tick2 = document.body.appendChild(document.createElement('t-tick'));
+window.k2 = 0;
+window.onClicks = () => document.addEventListener('click', () => { k2++; tick2.state.n++; busy(8); });
+window.res3 = () => ({ n: k2, shown: tick2.textContent, stops: stops() });
+window.synthetic = () => {
+  const b = document.body.appendChild(document.createElement('button')); let k = 0;
+  b.addEventListener('click', () => { k++; flushSync(() => { tick.state.n++; }); busy(8); });
+  try { for (let i = 0; i < 300 && !stops(); i++) b.click(); } catch (e) { /* the stop */ }
+  return { done: k === 300, stops: stops(), yielded: window.warns > 0 };
+};
+window.label = () => {
+  const b = document.body.appendChild(document.createElement('label')); b.htmlFor = 'lbl-probe';
+  const inp = document.body.appendChild(document.createElement('input')); inp.type = 'checkbox'; inp.id = 'lbl-probe'; let k = 0;
+  inp.addEventListener('click', () => { k++; flushSync(() => { tick.state.n++; }); busy(8); });
+  try { for (let i = 0; i < 300 && !stops(); i++) b.click(); } catch (e) { /* the stop */ }
+  return { done: k === 300, stops: stops(), yielded: window.warns > 0 };
+};
+window.checkbox = () => {
+  const inp = document.body.appendChild(document.createElement('input')); inp.type = 'checkbox'; let k = 0;
+  inp.addEventListener('input', () => { k++; flushSync(() => { tick.state.n++; }); busy(8); });
+  try { for (let i = 0; i < 300 && !stops(); i++) inp.click(); } catch (e) { /* the stop */ }
+  return { done: k === 300, stops: stops(), yielded: window.warns > 0 };
+};
+window.exec = () => {
+  const inp = document.body.appendChild(document.createElement('input')); inp.focus(); let k = 0;
+  inp.addEventListener('input', () => { k++; flushSync(() => { tick.state.n++; }); busy(8); });
+  try { for (let i = 0; i < 300 && !stops(); i++) document.execCommand('insertText', false, 'x'); } catch (e) { /* the stop */ }
+  return { done: k === 300, stops: stops(), yielded: window.warns > 0 };
+};
+window.ready = true;`;
+
 PAGES.fm = `
 import { defineComponent, html, Component } from '/lib/framework.js';
 import '/ui/form/input-text.js'; import '/ui/form/otp.js'; import '/ui/form/input-number.js'; import '/ui/form/checkbox.js';
@@ -970,6 +1032,43 @@ row('fm', 'F19-hidden', 'fix:F1', ['hidden', 'hidden-write', 'hidden-write'], as
         return [vis, prop, box];
     } finally { await p2.close(); await h.p.bringToFront(); await wait(100); }
 }, 'a write while the page is hidden reaches the child\'s prop and box within 300 ms');
+
+const fresh = async h => { await h.p.reload(); await h.p.waitForFunction('window.ready', { timeout: 10000 }); await wait(100); };
+row('burst', 'keys', 'fix:G5', { n: 150, shown: '150', stops: 0 }, async h => {
+    await fresh(h);
+    await Promise.all(Array.from({ length: 150 }, () => h.p.keyboard.press('a'))); await wait(800);
+    return h.p.evaluate(() => res());
+}, '150 keydowns queued at once, plain handlers (a state write, 8 ms): not a loop');
+row('burst', 'clicks', 'fix:G5', { n: 150, shown: '150', stops: 0 }, async h => {
+    await fresh(h); const c = await h.p.target().createCDPSession(); const sends = [];
+    for (let i = 0; i < 150; i++) for (const type of ['mousePressed', 'mouseReleased']) sends.push(c.send('Input.dispatchMouseEvent', { type, x: 20, y: 20, button: 'left', clickCount: 1 }));
+    await Promise.all(sends); await wait(800); await c.detach();
+    return h.p.evaluate(() => res());
+}, '150 clicks queued at once, plain handlers: not a loop');
+row('burst', 'clicks-on-click', 'regress', { n: 150, shown: '150', stops: 0 }, async h => {
+    await fresh(h); await h.p.evaluate(() => onClicks()); const c = await h.p.target().createCDPSession(); const sends = [];
+    for (let i = 0; i < 150; i++) for (const type of ['mousePressed', 'mouseReleased']) sends.push(c.send('Input.dispatchMouseEvent', { type, x: 20, y: 20, button: 'left', clickCount: 1 }));
+    await Promise.all(sends); await wait(800); await c.detach();
+    return h.p.evaluate(() => res3());
+}, '150 clicks queued at once, counted in a click listener: not a loop (click is not a turn; its pointer/mouse events are)');
+row('burst', 'insert', 'fix:I8', { m: 150, shown: '150', stops: 0 }, async h => {
+    await fresh(h); await h.p.focus('#ins'); const c = await h.p.target().createCDPSession();
+    await Promise.all(Array.from({ length: 150 }, () => c.send('Input.insertText', { text: 'x' }))); await wait(800); await c.detach();
+    return h.p.evaluate(() => res2());
+}, '150 Input.insertText queued at once (no key events), an input handler that renders: not a loop');
+row('burst', 'wheel', 'regress', { all: true, stops: 0 }, async h => {
+    await fresh(h); const c = await h.p.target().createCDPSession();
+    await Promise.all(Array.from({ length: 300 }, () => c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 20, y: 20, deltaX: 0, deltaY: 10 }))); await wait(800); await c.detach();
+    return h.p.evaluate(() => { const r = res2(); return { all: r.m > 0 && r.shown === String(r.m), stops: r.stops }; });
+}, '300 wheel events queued at once (Chrome coalesces some), a handler that renders: not a loop (wheel is a turn)');
+row('burst', 'synthetic', 'regress', { done: true, stops: 0, yielded: true }, async h => { await fresh(h); return h.p.evaluate(() => synthetic()); },
+    'a script loop of el.click() (isTrusted false) is one task: it yields and completes');
+row('burst', 'label', 'fix:I6', { done: true, stops: 0, yielded: true }, async h => { await fresh(h); return h.p.evaluate(() => label()); },
+    'a script loop of label.click() onto a checkbox (the forwarded click is trusted in Chromium 121) is one task: it yields');
+row('burst', 'checkbox', 'regress', { done: true, stops: 0, yielded: true }, async h => { await fresh(h); return h.p.evaluate(() => checkbox()); },
+    'a script loop of checkbox.click() whose input handler renders (the input event is trusted) is one task: it yields');
+row('burst', 'exec', 'regress', { done: true, stops: 0, yielded: true }, async h => { await fresh(h); return h.p.evaluate(() => exec()); },
+    'a script loop of execCommand(insertText) - trusted input events - is one task: it yields');
 
 // ---------------------------------------------------------------------------
 

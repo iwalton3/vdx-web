@@ -323,7 +323,9 @@ describe('plan D3b live', function (it) {
         let e;
         try {
             e = createEffect(() => { runs++; const v = el.state.x; el.state.x = 'mine'; if (v === 'mine') el.state.src = runs; });
-            flushEffects(); await new Promise(r => setTimeout(r, 50)); flushEffects();
+            flushEffects();
+            const t0 = performance.now();
+            while (!errs.some(m => /loop stopped/.test(m)) && performance.now() - t0 < 3000) await new Promise(r => setTimeout(r, 10));
         } catch (err) { threw = err.message; } finally { console.error = oe; }
         const logged = errs.some(m => /loop stopped/.test(m));
         if (e) e.dispose(); el.remove();

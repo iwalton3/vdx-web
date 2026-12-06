@@ -231,9 +231,8 @@ depends on propsChanged in practice."
       mount, re-runs when the props or state it read change, gets no old value, and its cleanup runs
       before each re-run and at unmount.
 - [ ] **To settle:** its name and where it is declared (a method or a constructor call), whether it
-      re-runs on reconnect, how it is ordered against `mounted()` and `propsChanged`, and how the
-      loop stop charges it (it is owned by the component, so a loop in it should fire that
-      component's boundary).
+      re-runs on reconnect, and how it is ordered against `mounted()` and `propsChanged` (a loop in
+      it is stopped like any effect loop: the stop names no component).
 - [ ] **Then:** move the `cl-*` components whose `mounted()` and `propsChanged` repeat one setup
       onto it, and document it as the default for "keep X in step with props".
 - [ ] **Supersedes the target** of the break-sweep entry above ("a change made before `mounted()`

@@ -3,7 +3,7 @@
  */
 
 import { describe, assert } from './test-runner.js';
-import { defineComponent, html } from '../../lib/framework.js';
+import { defineComponent, html, Component } from '../../lib/framework.js';
 
 describe('Error Boundary System', function(it) {
     it('catches template errors and logs them', (done) => {
@@ -175,5 +175,29 @@ describe('Error Boundary System', function(it) {
                 done();
             }, 100);
         }, 100);
+    });
+});
+
+// The render-error retry by a prop write (component-props.js settleProps -> scheduleRender): no
+// other row covers it
+describe('Error Boundary System: retry by a prop write', function(it) {
+    const settle = async () => { for (let i = 0; i < 4; i++) { await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); } };
+    it('a template that throws recovers when its parent writes a prop', async () => {
+        defineComponent('test-eb-propretry', class extends Component {
+            static props = { ok: false };
+            template() { if (!this.props.ok) throw new Error('not yet'); return html`<i class="ok">ok</i>`; }
+            renderError() { return html`<i class="fb">fb</i>`; }
+        });
+        defineComponent('test-eb-propretry-p', class extends Component {
+            constructor(p) { super(p); this.state = { ok: false }; }
+            template() { return html`<test-eb-propretry ok="${this.state.ok}"></test-eb-propretry>`; }
+        });
+        const oe = console.error; console.error = () => {};
+        const p = document.createElement('test-eb-propretry-p'); document.body.appendChild(p); await settle();
+        const c = p.querySelector('test-eb-propretry'), before = !!c.querySelector('.fb');
+        p.state.ok = true; await settle();
+        const after = { ok: !!c.querySelector('.ok'), fb: !!c.querySelector('.fb'), flag: c._hasRenderError };
+        console.error = oe; p.remove();
+        assert.deepEqual({ before, ...after }, { before: true, ok: true, fb: false, flag: false });
     });
 });
