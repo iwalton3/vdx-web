@@ -46,7 +46,8 @@ export class ClCodeBlock extends Component {
     }
 
     propsChanged(prop, newValue) {
-        if (prop === 'code' && this._pre) {
+        // Kept before mounted() too (append(el); el.code = x): mounted() paints it
+        if (prop === 'code') {
             this._code = newValue == null ? '' : String(newValue);
             this._paint();
         }

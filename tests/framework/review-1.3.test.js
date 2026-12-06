@@ -3,7 +3,7 @@
  * Record: /home/izzie/repos/vdx-web.git/plan/2026-12-04-microtask-commit-1-3/ (plan.md, evidence/).
  */
 import { describe, assert } from './test-runner.js';
-import { defineComponent, html, Component, each, flushSync } from '../../lib/framework.js';
+import { defineComponent, html, Component, each } from '../../lib/framework.js';
 import { linked } from '../../lib/utils.js';
 // static imports only: a top-level await here makes index.html's module graph async, and its
 // load listener is then added after load has fired - the suite never starts
@@ -34,63 +34,14 @@ const mount = (tag) => { const el = document.createElement(tag); document.body.a
     });
 }
 
-// F2: work in flight beside a loop is not torn by the stop. A finite chain, one link a pass
-// (each link's propsChanged writes the next link's input), runs in the drain a loop is capped
-// in: no link may end with its prop stored and its render dropped
-{
-    const STOP = 20000, DEPTH = 70;
-    let mode = 'off', calls = 0, chain = null;
-    defineComponent('r13-l-c', class extends Component {
-        static props = { n: 0 };
-        propsChanged() {
-            calls++; if (calls > STOP) mode = 'off';
-            if (mode === 'echo' || mode === 'parent-sync') this.dispatchEvent(new CustomEvent('bump', { bubbles: true }));
-            else if (mode === 'child-sync') this.parentElement.flipSync();
-        }
-        template() { return html`<s>${this.props.n}</s>`; }
-    });
-    defineComponent('r13-l-p', class extends Component {
-        constructor(p) { super(p); this.state = { n: 0 }; }
-        flip() { this.state.n = this.state.n === 1 ? 2 : 1; }
-        flipSync() { flushSync(() => this.flip()); }
-        bump() { if (mode === 'parent-sync') this.flipSync(); else this.flip(); }
-        template() { return html`<r13-l-c n="${this.state.n}" on-bump="bump"></r13-l-c>`; }
-    });
-    defineComponent('r13-link', class extends Component {
-        static props = { i: 0, v: 0 };
-        propsChanged(name) { if (name === 'v' && chain) { const i = Number(this.props.i); if (i + 1 < DEPTH) chain.state.vals[i + 1] = this.props.v; } }
-        template() { return html`<b>${this.props.v}</b>`; }
-    });
-    defineComponent('r13-chain', class extends Component {
-        constructor(p) { super(p); this.state = { vals: Array(DEPTH).fill(0), rows: Array.from({ length: DEPTH }, (_, i) => i) }; }
-        template() { return html`<div>${each(this.state.rows, (i) => html`<r13-link i="${i}" v="${this.state.vals[i]}"></r13-link>`)}</div>`; }
-    });
-    describe('1.3 F2: a stop does not tear work in flight beside the loop', function (it) {
-        for (const m of ['echo', 'parent-sync', 'child-sync']) {
-            it(`${m}: no link of a ${DEPTH}-link chain ends with its prop and DOM apart; the first 50 are current`, async () => {
-                const p = mount('r13-l-p'); const ch = mount('r13-chain'); await settle();
-                const oe = console.error; console.error = () => {};
-                calls = 0; mode = m; chain = ch;
-                p.state.n = 1; ch.state.vals[0] = 1;
-                await task();
-                const links = [...ch.querySelectorAll('r13-link')];
-                const torn = links.filter(l => String(l.v) !== l.querySelector('b').textContent).length;
-                const current = links.filter(l => l.v === 1 && l.querySelector('b').textContent === '1').length;
-                const stopped = calls > STOP; mode = 'off'; chain = null; console.error = oe;
-                await settle(); p.remove(); ch.remove();
-                assert.ok(!stopped && torn === 0 && current >= 50, JSON.stringify({ stopped, torn, current }));
-            });
-        }
-    });
-}
+// F2's chain-beside-a-loop rows (no link torn by the stop) were removed in overnight round 4: the
+// loop stop makes no consistency promise (owner ruling 2026-12-06; loop-stop.test.js).
 
-// F2 (owner: "may be wise to add a console warning"): a loop that goes quiet between rounds -
-// here the child re-emits after a microtask - is not seen by the cap; it is warned of, once
+// F2: a loop that goes quiet between rounds - here the child re-emits after a microtask - is
+// stopped like any other: no macrotask between rounds, so one window counts it (overnight round
+// 4; it was only warned of, by the commit-rate warning that round removed)
 {
-    // over twice the warning's 10000: its one-second window is fixed, and a burst a window
-    // boundary splits must still put 10000 commits on one side (12000 missed it when an earlier
-    // test's commit had started the window)
-    const STOP = 24000;
+    const STOP = 2e6;
     let hop = false, calls = 0;
     defineComponent('r13-hop-c', class extends Component {
         static props = { n: 0 };
@@ -102,13 +53,16 @@ const mount = (tag) => { const el = document.createElement(tag); document.body.a
         bump() { this.state.n = this.state.n === 1 ? 2 : 1; }
         template() { return html`<r13-hop-c n="${this.state.n}" on-bump="bump"></r13-hop-c>`; }
     });
-    describe('1.3 F2: a loop the cap cannot see is warned of', function (it) {
-        it('an echo through queueMicrotask: one console.warn naming it', async () => {
+    describe('1.3 F2: a loop that hops a microtask is stopped', function (it) {
+        it('an echo through queueMicrotask: stopped in about a second, one line', async () => {
             const p = mount('r13-hop-p'); await settle();
-            const ow = console.warn; const warns = []; console.warn = (...a) => warns.push(String(a[0]));
+            const oe = console.error; const lines = []; console.error = (...a) => lines.push(String(a[0]));
+            const h = (e) => e.preventDefault(); window.addEventListener('error', h);
             calls = 0; hop = true; const t0 = performance.now(); p.state.n = 1;
-            await task(); const ms = Math.round(performance.now() - t0); hop = false; console.warn = ow; await settle(); p.remove();
-            assert.deepEqual(warns, ['[VDX] more than 10000 commits in one second - a loop that re-emits after a microtask or an await? (warned once)'], `calls=${calls} ms=${ms}`);
+            await task(); const ms = Math.round(performance.now() - t0), stopped = calls <= STOP && hop;
+            hop = false; console.error = oe; await settle(); window.removeEventListener('error', h); p.remove();
+            assert.ok(stopped && ms < 2000, `calls=${calls} ms=${ms}`);
+            assert.equal(lines.filter(l => l.includes('loop stopped')).length, 1, lines.join(' | '));
         });
     });
 }

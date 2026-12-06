@@ -284,6 +284,7 @@ describe('Class components: guardrails', function(it) {
             let observed = null;
             el.propsChanged = (prop, val) => { observed = `${prop}=${val}`; };
             el.title = 'via-accessor';
+            flushSync(() => {});   // settle model: delivered after mounted(); flushSync() settles it at once
             assert.equal(observed, 'title=via-accessor', 'Prop setter should still notify propsChanged');
         } finally {
             document.body.removeChild(el);

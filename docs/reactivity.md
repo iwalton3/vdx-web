@@ -151,6 +151,11 @@ are all in the DOM when it returns. One boundary: a component whose `template()`
 microtask, so right after `flushSync` its nodes and refs are still missing. Use
 `await nextRender()` for that case, and whenever you don't need synchronous rendering.
 
+Order: `flushSync()` first runs the `mounted()` hooks (and other continuations) that were queued
+before it was called, then the pending effects and the commit, as the microtask path would. So a
+component connected before a `flushSync()` runs `mounted()` before that flush's effects (on 1.2,
+after them).
+
 A second boundary: a `flushSync()` called from a `propsChanged` while a commit is running. Its
 own writes are in the DOM when it returns, and so is any waiting component it wrote again (all
 of that component's props, as one batch); other components still waiting in the running commit
@@ -160,41 +165,36 @@ do not nest further: they return without flushing and the enclosing flush finish
 with one `console.error` when the outermost flush ends (`flushSync nested more than 10 deep -
 finished without nesting further`).
 
-**The cap.** A pass is one round of "run the pending renders, commit the prop and attribute
-writes they queued": a value handed down through components costs one pass per component level
-whose props are delivered at the commit, and a child that reports back to a parent that writes
-back costs one pass per round. The deepest chain found in real apps forwards a value 2 levels.
-The outermost flush - the commit, a `flushSync()`, or an awaited `nextRender()`'s commit - has
-50 passes, carried across the microtask commits of one chain of work until the work goes quiet;
-a `flushSync()` nested inside a commit, or called from an effect, counts its own. Stops are
-counted once for the chain, nested `flushSync()` calls included, so a loop that never settles is
-stopped at most twice in one chain; each later top-level `flushSync()` that finds it again starts
-a new chain, with its own 50 passes. At 50 passes every component first renders what it holds.
-Then, if the same components were written in each of the last 3 passes - the loop - their
-undelivered writes are dropped, with `[VDX] <source>: still not quiet after 50 passes - the loop
-is dropped (a loop that never settles?)`, and the flush goes on. A component that a parent in the
-loop re-renders is written every pass too, so it counts as the loop: finite work still in flight
-beside a loop is cut with it. A loop not kept to one component
-(two parents echoing each other), or a second stop in the chain, drops every undelivered write
-to a component (`still not quiet after 50 passes - everything pending is dropped`) and ends the
-flush; the `flushSync()` that met the cap throws an `Error` with that text (inside a handler a
-commit called, the commit reports that handler's error on a timer too). A stop that drops only
-the loop throws nothing. Nothing carries to a later frame. One loop this stop does not see: one
-whose every round creates a component. A flush that creates components commits at its own end,
-inside the effect flush, so the loop is cut by the effect flush's limit (`[Reactivity] Max flush
-iterations exceeded - possible infinite effect loop`), and a component's DOM can be
-left behind its prop. A component shows the prop it holds, but a dropped
-write stays undelivered: after a parent-child echo is stopped, the parent's state is ahead of the
-child's prop, and writing that same value again delivers nothing - the next write must be a
-different value.
+**The loop stop.** A loop is one component, effect or chain of `mounted()` hooks and renders
+that runs more than 100 times, for over a second, without the browser getting a turn (a
+`setTimeout`, `requestAnimationFrame` or event callback between rounds). An `await` of a promise
+that is already resolved, or of `nextRender()`, is not a turn: a loop through those is counted
+like any other. Finite work is stopped only when it looks like that: a large list renders each
+component once, and a chain - each `mounted()` revealing the next component - is stopped only
+past 100 links and a second.
 
-A loop that goes quiet between rounds - a handler that re-emits after a microtask or an `await` -
-starts a fresh budget every round, so the cap does not stop it, and with no frame between
-commits it holds the tab, as any promise chain that never ends does. Past 10000 commits in one
-second VDX warns once a page (`[VDX] more than 10000 commits in one second - ...`). That catches a
-loop of cheap commits, not one beside components that read the value (measured: 30 readers about
-7,500 rounds a second, 300 about 740, no warning), and finite work can spend it (30000 awaited
-writes to one reader).
+When a loop is stopped:
+- the component in the loop stops rendering, and the nearest `renderError()` - its own, or its
+  nearest ancestor's - shows the error;
+- every pending render, prop write and `mounted()` hook is dropped, and nothing is repaired: a
+  component can be left with a prop its DOM does not show;
+- `[VDX] loop stopped: ...` is logged, and the `Error` is thrown to the `flushSync()` that ran
+  it, or on a timer, where `window.onerror` sees it.
+
+A component that showed the error stays that way until a prop write from outside - its parent
+passing a new value - renders it again. Its own state no longer renders it.
+
+**Doing a lot of rendering in one task.** More than 100 renders of one component for over a
+second without yielding is treated as a loop - for example, setting state and calling
+`flushSync()` once per row to measure 500 rows. Yield between batches:
+
+```javascript
+for (let i = 0; i < rows.length; i++) {
+    flushSync(() => { this.state.probe = rows[i]; });
+    heights.push(this.refs.probe.offsetHeight);
+    if (i % 50 === 49) await new Promise(r => setTimeout(r));   // the browser gets a turn
+}
+```
 
 **Errors.** An error thrown in `propsChanged` or in a commit does not stop the rest: every
 handler of the batch runs and every write of the commit is made. Then `flushSync()`,
@@ -208,14 +208,13 @@ inside a running `flushSync()`, which never join that `flushSync()`'s. A render 
 component in its error state and an effect error is logged (`[Effect Error]`): neither ever
 reaches a caller, as before. The windowing controller's `refresh()` and `scrollToIndex()`
 finish their own work (`onRange`, the scroll) before such an error reaches their caller.
-A loop dropped at the cap while `await nextRender()` is pending makes it resolve after the
+A loop stopped while `await nextRender()` is pending makes it resolve after the
 `console.error`, with the loop's last values undelivered; an `await nextRender()` begun after
-resolves once its own work is committed. Nothing waits for a frame, so a loop of
-`write; await nextRender()` over a loop that never settles does not yield to the browser.
+resolves once its own work is committed.
 
 **The timing contract.** After a state or prop write, `await nextRender()` (or
 `this.nextRender()`) resolves when `propsChanged` has run and the DOM is current at every
-component level - unless a loop was dropped at the cap first (see **The cap**). Without that,
+component level - unless a loop was stopped first (see **The loop stop**). Without that,
 the write is committed on a microtask after the code that made it - before the next paint, every
 level in that commit, and a component's props as one batch: `propsChanged` runs after every prop
 of a render is stored. The commit runs in a hidden page too (1.2 waited until the page was

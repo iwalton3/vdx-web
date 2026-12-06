@@ -60,7 +60,8 @@ describe('D1: flushSync drains', function (it) {
         assert.deepEqual(r, [true, true], 'branch node and ref right after flushSync');
     });
 
-    it('a whole-template switch is mounted only after nextRender (documented boundary)', async () => {
+    // flushSync() settles the switch too (overnight settle model; cfb75e8 left it to a microtask)
+    it('a whole-template switch is mounted by flushSync', async () => {
         const el = await mount(class extends Component {
             state = { alt: false };
             template() { return this.state.alt ? html`<b class="alt">b</b>` : html`<i class="main">i</i>`; }
@@ -70,7 +71,7 @@ describe('D1: flushSync drains', function (it) {
         await nextRender();
         const later = !!el.querySelector('.alt');
         el.remove();
-        assert.deepEqual([sync, later], [false, true], 'absent right after flushSync, present after nextRender');
+        assert.deepEqual([sync, later], [true, true], 'present right after flushSync, and after nextRender');
     });
 
     it('flushSync inside an effect (a re-entrant flush) returns without spinning or logging', async () => {

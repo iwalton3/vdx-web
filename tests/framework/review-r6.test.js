@@ -17,7 +17,7 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
 // ---- Loop immunity: a non-settling update is dropped at the cap, in its task, nested or not ----
 {
     // A probe that multiplies would hang the page; past STOP the handlers go quiet
-    const STOP = 20000;
+    const STOP = 2e6;
     let mode = 'off', calls = 0;
     defineComponent('r6-l-c', class extends Component {
         static props = { n: 0 };
@@ -41,35 +41,31 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
         const werrs = []; const h = (e) => { werrs.push(String(e.message)); e.preventDefault(); }; window.addEventListener('error', h);
         const orig = window.requestAnimationFrame; let rafs = 0;
         window.requestAnimationFrame = (cb) => { rafs++; return orig.call(window, cb); };
-        calls = 0; mode = m;
+        calls = 0; mode = m; const t0 = performance.now();
         try { p.state.n = 1; } catch (e) { werrs.push('sync:' + e.message); }
         await new Promise(r => setTimeout(r, 0));
-        const first = calls, per = [];
+        const first = calls, ms = Math.round(performance.now() - t0), per = [];
         for (let f = 0; f < 3; f++) { const c0 = calls; await new Promise(r => orig.call(window, () => setTimeout(r, 0))); per.push(calls - c0); }
         const stopped = mode === 'off'; mode = 'off';
-        // the next write still delivers: the loop's work was dropped, not disposed
+        // what the next write reaches: the stopped component stays fired (overnight round 4)
         p.state.n = 7; await new Promise(r => setTimeout(r, 0));
         const c = p.querySelector('r6-l-c'), next = `${c.n}/${c.querySelector('s').textContent}`;
         window.requestAnimationFrame = orig; console.error = oe;
         await settle(); window.removeEventListener('error', h); p.remove();
-        return { first, per, stopped, werrs, lines, next };
+        return { first, ms, per, stopped, werrs, lines, next };
     };
 
     describe('review r6: loop immunity', function (it) {
         // 1.3 (plan 2026-12-04-microtask-commit-1-3, F2): the commit is a microtask, so a loop is
         // dropped in its task - nothing carries to a frame. A loop through a nested flushSync
         // is finished flat at the nesting limit and meets the inner drain's cap.
-        const LINE = {
-            'echo': '[VDX] commit: still not quiet after 50 passes - the loop is dropped (a loop that never settles?)',
-            'parent-sync': '[VDX] flushSync: still not quiet after 50 passes - the loop is dropped (a loop that never settles?)',
-            'child-sync': '[VDX] flushSync: still not quiet after 50 passes - the loop is dropped (a loop that never settles?)'
-        };
         for (const m of ['echo', 'parent-sync', 'child-sync']) {
-            it(`${m}: a non-settling prop echo is dropped in its task (<= 100 handler calls, none in the next 3 frames, one error line, the next write delivers)`, async () => {
+            it(`${m}: a non-settling prop echo is stopped in its task, in about a second (none in the next 3 frames, one error line and one Error)`, async () => {
                 const r = await run(m);
                 assert.ok(!r.stopped, 'multiplied past the safety stop');
-                assert.ok(r.first <= 100, 'calls in the first task ' + r.first);
-                assert.deepEqual([r.per, r.werrs, r.lines, r.next], [[0, 0, 0], [], [LINE[m]], '7/7'], JSON.stringify(r));
+                assert.ok(r.ms < 2000, `calls in the first task ${r.first}, ${r.ms}ms`);
+                assert.deepEqual([r.per, r.werrs.length, r.lines.length], [[0, 0, 0], 1, 1], JSON.stringify(r));
+                assert.ok(r.lines[0].includes('loop stopped') && r.werrs[0].includes('loop stopped'), JSON.stringify(r));
             });
         }
     });
@@ -212,6 +208,7 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
                 template() { return html`<b>child</b>`; }
             });
             const el = mount('r6-e-rm'); el.setProps({ a: 1, b: 1 });
+            flushSync(() => {});   // settle model: delivered after mounted(); flushSync() settles it at once
             assert.deepEqual(seenR, [['a', true]]);
         });
         it('D-SELF a queued call whose prop the component changed since is skipped', async () => {
@@ -226,12 +223,16 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
             const got = fSeen.join(' '); p.remove();
             assert.equal(got, 'fromUnit=mi(b=1) b=1(b=1)');
         });
-        it('C17 flushRenders used as an event listener names itself in the cap error', async () => {
+        it('C17 flushRenders used as an event listener: the stop is thrown to it and logged once', async () => {
             const p = mount('r6-e-osc'); await settle();
             const oe = console.error; const msgs = []; console.error = (...a) => msgs.push(String(a[0]));
-            c17On = true; p.state.n = 1; flushRenders(new Event('click')); c17On = false; console.error = oe;
+            let threw = null;
+            c17On = true; p.state.n = 1;
+            try { flushRenders(new Event('click')); } catch (e) { threw = e.message; }
+            c17On = false; console.error = oe;
             await settle(); p.remove();
-            assert.equal(msgs[0], '[VDX] flushSync: still not quiet after 50 passes - the loop is dropped (a loop that never settles?)');
+            assert.ok(threw && threw.includes('loop stopped'), 'threw: ' + threw);
+            assert.equal(msgs.filter(m => m.includes('loop stopped')).length, 1, msgs.join(' | '));
         });
     });
 }

@@ -180,11 +180,21 @@ Ordered by how likely your app is to hit it.
      further: it returns without flushing and the enclosing flush finishes its work, with one
      `console.error` (`[VDX] flushSync: flushSync nested more than 10 deep - finished without
      nesting further`).
-   - **Known: a component a handler opens partway through a commit can get that commit's later
-     prop changes in `propsChanged()` before `mounted()`** (1.2 committed a level a frame, so
-     `mounted()` ran in between). A component opened by the render that begins the commit gets
-     `mounted()` first. Check in `propsChanged()` for what `mounted()` sets up. `mounted()` first
-     in every case is planned for 1.4.
+   - **A prop written from outside a component before its `mounted()` is stored at once and
+     delivered after it.** Script writes (setter, `setAttribute`, `setProps`) and the parent's
+     render alike: `mounted()` reads the latest value, then each change reaches `propsChanged()`
+     in write order with its own `oldValue` (1.2 delivered some of these before `mounted()`, and
+     `mounted()` read the older value). The setter's caller sees the handler's effects at the
+     next microtask or `flushSync()`, and a handler's error goes to a timer. A component's own
+     prop writes during its constructor or first render still reach `propsChanged()` before
+     `mounted()`, as on 1.2. A component that subscribes in `mounted()` and re-subscribes in
+     `propsChanged()` can subscribe twice when the value changed before its hook, as on 1.2
+     ([components.md, writes before mounted()](docs/components.md#writes-before-mounted)).
+   - **A component created and removed within one commit never runs `mounted()`**, nor
+     `propsChanged()` or `unmounted()`, as `append(el); el.remove()` in one task.
+   - **`flushSync()` runs the `mounted()` hooks queued before it first**, then its effects: a
+     component connected before a `flushSync()` mounts before that flush's effects run (1.2 ran
+     them first) ([reactivity.md](docs/reactivity.md#what-flushsync-guarantees)).
 
 11. **Fixes you may have worked around** - check for a workaround that now double-applies:
    `flushSync()` runs until nothing is pending (a wrapper's inner control is written once; it

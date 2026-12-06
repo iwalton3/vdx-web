@@ -73,7 +73,7 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
 // 1.3 (F2): the microtask commit drops the loop before nextRender's own commit runs
 {
     // A probe that multiplies would hang the page; past STOP the handlers go quiet
-    const STOP = 5000;
+    const STOP = 2e6;
     let mode = 'off', calls = 0;
     defineComponent('r7-l-c', class extends Component {
         static props = { n: 0 };
@@ -107,17 +107,13 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
         return { first, per, stopped, werrs, lines, callsAtResolve };
     };
     describe('r7 D-NEXTRENDER: a loop under an awaited nextRender() is stopped, and nextRender resolves', function (it) {
-        const LINE = {
-            'echo': '[VDX] commit: still not quiet after 50 passes - the loop is dropped (a loop that never settles?)',
-            'parent-sync': '[VDX] flushSync: still not quiet after 50 passes - the loop is dropped (a loop that never settles?)',
-            'child-sync': '[VDX] flushSync: still not quiet after 50 passes - the loop is dropped (a loop that never settles?)'
-        };
         for (const m of ['echo', 'parent-sync', 'child-sync']) {
-            it(`${m}: resolves in the task the loop is dropped in (<= 100 handler calls, none after, one error line)`, async () => {
+            it(`${m}: resolves in the task the loop is stopped in (none after, one error line and one Error)`, async () => {
                 const r = await run(m);
                 assert.ok(!r.stopped, 'multiplied past the safety stop: ' + JSON.stringify(r));
-                assert.ok(r.callsAtResolve >= 0 && r.callsAtResolve <= 100 && r.first <= 100, JSON.stringify(r));
-                assert.deepEqual([r.per, r.werrs, r.lines], [[0, 0, 0], [], [LINE[m]]], JSON.stringify(r));
+                assert.ok(r.callsAtResolve >= 0 && r.callsAtResolve <= r.first, JSON.stringify(r));
+                assert.deepEqual([r.per, r.werrs.length, r.lines.length], [[0, 0, 0], 1, 1], JSON.stringify(r));
+                assert.ok(r.lines[0].includes('loop stopped'), JSON.stringify(r));
             });
         }
     });

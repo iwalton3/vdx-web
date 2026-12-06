@@ -679,13 +679,16 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
 #### Mount order: `propsChanged` before `mounted()`
 | case | 1.2 | 1.3 |
 |---|---|---|
-| a handler opens the component in a later pass of the commit, and its prop changes in a pass after that (q5z, plain write or `flushSync()`) | `mounted`, then `propsChanged` | `propsChanged`, then `mounted` |
-| the same, a keyed row remounting on the fallback move path (q5r `later`) | `mounted`, then `propsChanged` | `propsChanged`, then `mounted` |
+| a handler opens the component in a later pass of the commit, and its prop changes in a pass after that (q5z, plain write or `flushSync()`) | `mounted`, then `propsChanged` | `mounted` (reads the latest value), then `propsChanged` |
+| the same, a keyed row remounting on the fallback move path (q5r `later`) | `mounted`, then `propsChanged` | not re-measured under the early-write rule |
 | the render that begins the commit opens it (q5, q5x) | `mounted` first | `mounted` first |
-| one top-level `flushSync()` creates it and changes its prop (q5y FS; q5r `same flushSync`) | `propsChanged`, then `mounted` | the same |
-| script writes a prop in the same task as the connect: setter, `setAttribute`, `setProps`, inside `flushSync()`, or a parent's `flushSync()` (q5s) | `propsChanged`, then `mounted` | the same |
+| one top-level `flushSync()` creates it and changes its prop (q5y FS; q5r `same flushSync`) | `propsChanged`, then `mounted` | `mounted`, then `propsChanged` |
+| script writes a prop in the same task as the connect: setter, `setAttribute`, `setProps`, inside `flushSync()`, or a parent's `flushSync()` (q5s) | `propsChanged`, then `mounted` | `mounted`, then one `propsChanged` per change |
+| the component writes its own prop in its constructor or first render (Astra r3 `early`) | `propsChanged`, then `mounted` | the same |
+| created and removed in later passes of one commit (q5z `remove`) | not measured | never mounted: no hook runs |
 - Measured on: Chrome 121; q5r with `setForceMoveFallback(true)` on 1.3 (1.2 has no flag and no
-  `moveBefore` in Chrome 121).
+  `moveBefore` in Chrome 121). The 1.3 column is the early-write rule (variant A,
+  `tests/framework/mount-order.test.js`).
 - Evidence: measured on both trees, [`q5z.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q5z.mjs), [`q5r.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q5r.mjs),
   [`q5.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q5.mjs), [`q5x.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q5x.mjs), [`q5y.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q5y.mjs),
   [`q5s.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q5s.mjs). Why it is not fixed in 1.3: [s1.md](tasklists/2026-12-05-break-sweep-1-3/s1.md).

@@ -17,7 +17,7 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
 // F10 (C9): a second await right after a stop. 1.3 (plan 2026-12-04-microtask-commit-1-3, F6):
 // the stop drops the rest, so there is nothing to wait for - no frame wait
 {
-    const STOP = 5000; let mode = 'off', calls = 0;
+    const STOP = 2e6; let mode = 'off', calls = 0;
     defineComponent('r8-l-c', class extends Component {
         static props = { n: 0 };
         propsChanged() { calls++; if (calls > STOP) mode = 'off'; if (mode === 'echo') this.dispatchEvent(new CustomEvent('bump', { bubbles: true })); }
@@ -44,7 +44,7 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
         // The owner's Q-NO-YIELD answer ("Accept and document"): the loop does not yield to the
         // browser under microtask commit; what holds is that each await is bounded and the
         // stop leaves nothing pending
-        it('a loop of write + await nextRender() over a non-settling echo: each await bounded, nothing left pending', async () => {
+        it('a loop of write + await nextRender() over a non-settling echo: the stop ends the first await, the rest run nothing, nothing left pending', async () => {
             const p = mount('r8-l-p'); await settle();
             const oe = console.error; console.error = () => {};
             calls = 0; mode = 'echo'; const per = []; let pend = null;
@@ -52,7 +52,7 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
                 for (let i = 0; i < 20; i++) { const c0 = calls; p.state.n = i % 2 + 1; await nextRender(); per.push(calls - c0); }
                 pend = [hasPendingDOMUpdates(), hasPendingEffects()];
             } finally { mode = 'off'; console.error = oe; await settle(); p.remove(); }
-            assert.deepEqual([per.filter(c => c > 100), pend], [[], [false, false]], JSON.stringify({ per, pend }));
+            assert.deepEqual([per[0] < STOP, per.slice(1).filter(c => c > 0), pend], [true, [], [false, false]], JSON.stringify({ per, pend }));
         });
     });
 }
@@ -215,7 +215,7 @@ describe('r8 A1: the recipe on the text fields', function (it) {
 // backstop) are gone with awaitFrameAfterStop. Kept: with the page hidden at the stop, the second
 // await resolves - no separate red: the same claim as F10, under document.hidden.
 {
-    const STOP = 5000; let mode = 'off', calls = 0;
+    const STOP = 2e6; let mode = 'off', calls = 0;
     defineComponent('r8-bg-c', class extends Component {
         static props = { n: 0 };
         propsChanged() { calls++; if (calls > STOP) mode = 'off'; if (mode === 'echo') this.dispatchEvent(new CustomEvent('bump', { bubbles: true })); }

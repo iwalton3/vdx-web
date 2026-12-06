@@ -978,11 +978,13 @@ In `framework.d.ts` the hooks are optional, as in 1.2, so under TypeScript's `--
 
 Called after component is added to DOM, after the commit of the render that added it: what that
 render wrote to elements around it (a container's size, a wrapper's class) is applied, so
-measuring and focusing work. It is never synchronous - `flushSync()` does not run it - and
-`await nextRender()` waits for it. When the render that begins a commit creates the component, a
-prop that commit's handlers go on to change reaches `propsChanged()` after `mounted()`. When a
-handler partway through a commit creates it, or one `flushSync()` both creates it and changes the
-prop, `propsChanged()` runs first - check for what `mounted()` sets up there. Perfect for:
+measuring and focusing work. It runs in its own turn, or in a `flushSync()` that settles it, and
+`await nextRender()` waits for it. A prop written from outside the component before `mounted()` -
+by script or by the parent's render - is stored at once, so `mounted()` reads the latest value;
+each change is then delivered to `propsChanged()` after `mounted()` (see
+[writes before mounted()](#writes-before-mounted)). A component created and removed within one
+commit never runs `mounted()`, `propsChanged()` or `unmounted()`, as `append(el); el.remove()` in
+one task does not. Perfect for:
 - Loading initial data
 - Setting up subscriptions
 - Starting timers/intervals
@@ -1069,6 +1071,30 @@ propsChanged(prop, newValue, oldValue) {
 - A queued call whose prop no longer holds the queued value is skipped, so `newValue` always equals the prop: a component that writes its own prop `b` in `propsChanged('a')` is told about its own write, not the parent's earlier value for `b`. A prop that changes and changes back before the call runs (`A -> B -> A`, in the component's own handler) is delivered again, with the older `oldValue`
 - A handler that disconnects its own element ends that element's batch: the remaining props are stored, but their `propsChanged` is not called
 - A throw does not stop the other calls; the first error goes to whoever made the change (`setProps()`, `flushSync()`), the rest to `window.onerror` (see [reactivity.md](reactivity.md#what-flushsync-guarantees))
+
+#### Writes before mounted()
+
+A write from outside the component - a setter, `setAttribute`, `setProps`, or the parent's
+render - made after it connects but before its `mounted()` runs:
+- is stored at once: the setter reads it back, and `mounted()` sees the latest value;
+- is delivered after `mounted()`, one `propsChanged` per change, in write order, each with its own
+  `oldValue` (`v = 1; v = 2; v = 1` gives `0->1`, `1->2`, `2->1`). A call whose prop has changed
+  since by a write not in the queue (`mounted()`'s own, or an earlier handler's) is skipped;
+- is delivered even when `mounted()` throws, and is kept across a disconnect and reconnect;
+- is not delivered inside the setter: the setter's caller sees the handler's effects at the next
+  microtask or `flushSync()`, and a handler's error goes to a timer (`window.onerror`), not to the
+  setter's caller;
+- reaches a handler that reads sibling props at their latest values, not their values at the time
+  of the write (as on 1.2).
+
+Two cases differ:
+- the component's own prop writes during its constructor or first render still reach
+  `propsChanged` before `mounted()`, as on 1.2;
+- a component that subscribes in `mounted()` and re-subscribes in `propsChanged` subscribes twice
+  when the value changed before its hook (a script write before mount, the creating flush also
+  writing the prop, another hook's `flushSync()` writing it) - the same end state as 1.2. Make
+  `propsChanged` release what `mounted()` took, or read the value in one place: 1.4 plans a
+  component effect hook for this.
 
 **Wrapping a text field.** A component that binds an inner field to a prop
 (`<input value="${this.props.value}">`) shows the prop only when the prop changes. A parent that

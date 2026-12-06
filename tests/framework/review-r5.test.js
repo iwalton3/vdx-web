@@ -313,7 +313,7 @@ describe('plan D3b live', function (it) {
         const extra = runs - before; el.remove();
         assert.equal(`${read} ${extra}`, 'B 0');
     });
-    it('P3: a user effect that loops through a live field is disposed and logged, as any effect loop (not red at ca0e97e: the loop exists without live)', async () => {
+    it('P3: a user effect that loops through a live field is stopped and logged, as any effect loop (not red at ca0e97e: the loop exists without live)', async () => {
         const tag = `r5-live-g-${++seq}`;
         defineComponent(tag, class extends Component {
             constructor(p) { super(p); this.state = { src: 0, x: linked(() => this.state.src, { deps: () => [this.state.src], live: true }) }; }
@@ -325,9 +325,9 @@ describe('plan D3b live', function (it) {
             e = createEffect(() => { runs++; const v = el.state.x; el.state.x = 'mine'; if (v === 'mine') el.state.src = runs; });
             flushEffects(); await new Promise(r => setTimeout(r, 50)); flushEffects();
         } catch (err) { threw = err.message; } finally { console.error = oe; }
-        const logged = errs.some(m => /too many times/.test(m));
+        const logged = errs.some(m => /loop stopped/.test(m));
         if (e) e.dispose(); el.remove();
-        assert.equal(`threw=${threw} logged=${logged} bounded=${runs <= 60}`, 'threw=null logged=true bounded=true');
+        assert.equal(`threw=${threw} logged=${logged} bounded=${runs < 2e7}`, 'threw=null logged=true bounded=true');
     });
 });
 

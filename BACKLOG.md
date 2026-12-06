@@ -212,6 +212,34 @@ other options".
     (`ui/form/checkbox.js:31`, `ui/form/input-number.js:198`), where `resetLinked` throws
     (`lib/utils.js:1161`) - one `ClResettable` contract covers two behaviours.
 
+## 1.4: a component effect hook (2026-12-06)
+
+**Why it is needed.** 1.3 replays every write made from outside a component before its `mounted()`
+after it, in order, each with its old value. `mounted()` sees the latest value and is then told each
+change, so a component that sets up from a prop in both `mounted()` and `propsChanged` can do it
+twice (for example, it subscribes twice when the write comes from the flush that creates it, or from
+another component's hook calling `flushSync()`; 1.2 does the same). Most of that code wants "keep X
+in step with these props", not "react to this edge".
+
+**Owner** (verbatim in `triage/2026-12-06-loop-stop-r4/owner.md` in the git dir): "keep the effect
+idea in the back pocket for 1.4. That might get a bunch of code off of propsChanged and make the
+biting cases less common in practice"; and, ruling on the early-write rule: "I think A is the least
+evil here, probably won't change that in 1.4, instead opting to add the effect feature so less
+depends on propsChanged in practice."
+
+- [ ] **Shape:** a component-owned effect, level-triggered like Svelte 5's `$effect`: it runs after
+      mount, re-runs when the props or state it read change, gets no old value, and its cleanup runs
+      before each re-run and at unmount.
+- [ ] **To settle:** its name and where it is declared (a method or a constructor call), whether it
+      re-runs on reconnect, how it is ordered against `mounted()` and `propsChanged`, and how the
+      loop stop charges it (it is owned by the component, so a loop in it should fire that
+      component's boundary).
+- [ ] **Then:** move the `cl-*` components whose `mounted()` and `propsChanged` repeat one setup
+      onto it, and document it as the default for "keep X in step with props".
+- [ ] **Supersedes the target** of the break-sweep entry above ("a change made before `mounted()`
+      is the starting value, never delivered to `propsChanged`"): 1.3 delivers it after `mounted()`
+      instead, and the owner does not plan to change that in 1.4.
+
 ## Post-v1: known small issues (LOW, from the 2026-07-12 review)
 
 - Parser edges: unquoted attr values containing `/` truncate (`href=/docs`);

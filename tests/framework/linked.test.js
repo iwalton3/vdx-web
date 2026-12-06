@@ -85,6 +85,7 @@ describe('linked(): follows a value until the component writes it', function(it)
         el.propsChanged = function (p) { if (p === 'activeindex') seen.push(this.state.activeindex); };
         el.state.activeindex = 2;
         el.activeindex = 5;
+        flushSync(() => {});   // settle model: delivered after mounted(); flushSync() settles it at once
         assert.deepEqual(seen, [5], 'the written value is gone before propsChanged');
         el.remove();
     });
