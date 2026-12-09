@@ -295,6 +295,14 @@ A parent cannot refuse a toggle through a `cl-checkbox`'s `change` event: by the
 has changed and the component's `checked` prop has not. Disable the component instead, or keep
 its state in step.
 
+A bound `checked=` is written every time its binding re-runs, unlike a text field's `value=`,
+which is written only when the bound value changed since the binding last ran (so an unrelated
+re-render leaves what the user typed alone). The difference is deliberate. A page that refuses an
+untick writes the state back to what it was in the same handler - `x-model` sets `false`, the
+`on-change` handler sets `true` - and the binding re-runs with the value it last wrote. Under the
+text-field rule that is "no change", nothing is written, and the box stays unticked against
+state; writing on every re-run ticks it back.
+
 #### Select Dropdowns
 ```javascript
 <select x-model="country">

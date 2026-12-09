@@ -3,9 +3,7 @@
  * connected its component is quiet, and nothing is delivered to the component before it: a write
  * from outside (script or the parent's render) is stored at once, so mounted() sees the latest
  * value, and each change is replayed after it (variant A). flushSync() is that settle, run now, in
- * the same order. Rows are the shapes the three Fable passes broke, from the
- * tractability spike (docs/tasklists/2026-12-05-fable3-mount-order/tractability/); most are red on
- * cfb75e8.
+ * the same order. Rows are the shapes three review passes broke; most are red on cfb75e8.
  */
 import { describe, assert } from './test-runner.js';
 import { defineComponent, html, Component, each, when, flushSync, nextRender, reactive, createEffect } from '../../lib/framework.js';

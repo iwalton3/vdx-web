@@ -189,7 +189,7 @@ deposition.
 
 This sequence comes from commits and from two sets of round records:
 - `/home/izzie/repos/vdx-web.git/triage/2026-11-30-v1x-path-review-r1/`;
-- `docs/tasklists/2026-11-29-v1x-path/`.
+- `docs/tasklists/2026-11-29-v1x-path/`, archived on branch `archive/defer-spike-2026-12-09`: `git show a928f90:docs/tasklists/2026-11-29-v1x-path/`.
 
 The sessions wrote those records about themselves. The commits are the check on them.
 

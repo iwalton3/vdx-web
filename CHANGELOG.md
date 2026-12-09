@@ -371,10 +371,9 @@ Ordered by how likely your app is to hit it.
 ### Size
 
 - `dist/framework.js` gzip (stdin, GNU gzip default level, one machine): 31,766 B (1.2.0) ->
-  37,475 B (1.3.0), **+5,709 B (+18.0%)**. `dist/utils.js`: 3,028 -> 4,256 B (`linked()`,
+  37,762 B (1.3.0), **+5,996 B (+18.9%)**. `dist/utils.js`: 3,028 -> 4,256 B (`linked()`,
   `keepScroll`). Per commit in each commit message.
-- Slower than 1.2.0 (headless Chromium and Chrome, median of five runs;
-  [docs/tasklists/2026-12-03-v1x-review-r6/bench-r6-summary.md](docs/tasklists/2026-12-03-v1x-review-r6/bench-r6-summary.md)):
+- Slower than 1.2.0 (measured 2026-12-03, headless Chromium and Chrome, median of five runs):
   a `cl-input-text` keystroke, reordering `cl-*` rows on the remount path (no `moveBefore`), a
   bound select's first render, adding an option to a bound select (up to 1.32x), and many
   prop-writing tasks a frame or awaited writes in one task (Upgrading 10). The benches ran on the

@@ -273,10 +273,11 @@ report will raise them again. Each is a decision, and the reasoning is written d
   ordering is load-bearing and restructuring it would not have prevented any
   finding so far.
 
-Round records live in `docs/tasklists/`, versioned, and are the input the next
-round reads. Write them there, not into the git dir - this checkout is a worktree,
-so `git rev-parse --git-dir` is per-worktree and a record written there is
-invisible from a sibling checkout.
+Round records are written to the review and planning skills' stores,
+`$(git rev-parse --git-common-dir)/triage/` and `/plan/`: shared across worktrees,
+never versioned or pushed, and the input the next round reads. Use
+`--git-common-dir`, never `--git-dir`: this checkout is a worktree, so `--git-dir`
+is per-worktree and a record written there is invisible from a sibling checkout.
 
 ## Getting Help
 

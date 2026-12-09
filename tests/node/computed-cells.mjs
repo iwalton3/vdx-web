@@ -208,7 +208,6 @@ cell('LAZY healing inside a dependent\'s own run costs one extra run', () => {
     // it that looked obviously safe stranded dependents holding a stale error,
     // and there is no finding behind this one - only a count. Recorded so a
     // future change to the count is visible rather than silent.
-    // See docs/tasklists/ATTR-CONTRACT-HANDOFF.md, item 5.
     const state = reactive({ tick: 0, n: 7 });
     let broken = true;
     const c = computed(() => { if (broken) throw new Error('nope'); return state.n; });

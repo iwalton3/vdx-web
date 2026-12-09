@@ -257,6 +257,12 @@ Known limits:
   child's `mounted()`. Every hook still runs once, and effects read the final state;
 - a pass already running when a yield is decided finishes first: its sibling effects run and its
   commit applies its writes;
+- a page heavy enough to yield can tear what the user types: a field bound one way
+  (`value="${...}"`, on a native field or a wrapper such as `cl-input-text`) whose page write is
+  held by the yield shows that older value over what the user typed in between - for example, a
+  form's state bound into a thousand components that all update at once. `x-model` on a native
+  field is not affected. Keep typed input out of renders that heavy (a field should not wait on
+  them); a deferred-value feature is planned for 1.4;
 - where `scheduler.postTask` is missing (Safari), a long stream of the app's own tasks can log the
   "probably a loop" escalation line; it stops nothing;
 - the browser's own limit on deep trees: a recursion with little work per link - each `mounted()`

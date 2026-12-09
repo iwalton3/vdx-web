@@ -74,8 +74,7 @@ mechanics for cutting the tag:
   `model-filter`). Owner: "Agree with A, and defer the improved mechanism to the backlog,
   want to decide what to do along with all the other 1.4 features." Rounds 6-7's adopt (the
   field reading back what the listener wrote) was backed out in round 8 for producing
-  findings each round. Record: `docs/tasklists/2026-12-03-v1x-review-r8/README.md`. Also
-  open there: a deferred reset write puts the caret at the end, and no direction handles IME
+  findings each round. Also open from that round: a deferred reset write puts the caret at the end, and no direction handles IME
   composition.
 - **Default option for a bound `<select>`** (opt-in) - let the page choose the option
   shown for `null`/initial instead of blank or the first option. 1.3 matches 1.2 there
@@ -105,8 +104,7 @@ mechanics for cutting the tag:
   CLAUDE.md's settled note on it stays for 1.3 and is revisited with this item.
 - **C15's speed fix**: the props version bump became an always-run untracked write
   (8879cd8), +18-31% on changed-value prop commits from script; `el._propsVersion.v =
-  ++el._propsBumps` measured 0.87-0.98x of 1eba7fe (docs/tasklists/2026-12-03-v1x-review-r6/
-  bench-r6-summary.md). Owner: "I'd say leave it for v1.4".
+  ++el._propsBumps` measured 0.87-0.98x of 1eba7fe (2026-12-03). Owner: "I'd say leave it for v1.4".
 - **`live`: a set-trap bracket** around the whole proxy set, so writing a `linked()` field or an
   accessor whose setter writes other keys is compared once (about 10% on a subscribed set, in
   node). A user setter then runs inside the bracket, so the after-invalidate drain needs a
@@ -129,8 +127,7 @@ mechanics for cutting the tag:
 
 ## 1.4: deferred from the r9 field model (2026-12-04)
 
-**Source.** The owner's words are verbatim in
-`docs/tasklists/2026-12-03-v1x-review-r9/owner-2026-12-04-model.md`, turns 7 and 8.
+**Source.** The owner's words, 2026-12-04, turns 7 and 8 of the field-model discussion.
 
 **Owner, turn 8:** "Let's log the svelte v5 features to the v1.4 backlog and consider enhancements
 then, and keep the distinction we have now of x-model and value+on-change are different. I'd take the
@@ -159,12 +156,15 @@ The features below are from recall of Svelte 5; check them against its docs befo
 used to collapse keystrokes within a frame into one render for free; a heavy reader of a typed value
 (a large list filtered as you type) now renders per keystroke, as in Vue and Svelte.
 
-**Owner, turn 11** (verbatim in `docs/tasklists/2026-12-03-v1x-review-r9/owner-2026-12-04-model.md`):
+**Owner, turn 11:**
 "add a throttled feature for v1.4 since that deserves a brief discussion of how it combined with
 other options".
 
 - [ ] **The deferral sits with the reader**, as React's `useDeferredValue` does: the heavy subtree
-      reads a lagging copy, while the field stays live.
+      reads a lagging copy, while the field stays live. It is also the answer to 1.3's known limit
+      that a page heavy enough to yield can tear typed input (docs/reactivity.md, The loop stop):
+      owner, 2026-12-09, "The deferred feature planned for 1.4 would be the correct solution ...
+      not a smarter yield."
 - [ ] **Shape (a):** an option on `linked()`, beside `live`, `deps` and `keep`. For example
       `linked(() => this.state.q, { throttle: 'frame' })`. To settle: leading or trailing edge, and
       how it combines with `live` and `keep`.
@@ -186,7 +186,7 @@ other options".
   x`), which 1.2 delivers - 6 framework rows, and `cl-dialog`/`cl-sidebar` lost their scroll
   lock. A narrower gate (renderer batches only) misses the case. Pin:
   `tests/framework/review-f16.test.js`, q5z. Record and probes:
-  `docs/tasklists/2026-12-05-break-sweep-1-3/s1.md`.
+  `docs/upgrade-edge-cases-probes/s1/s1.md`.
 - **Types for `reset(name?)` / `state`, and props types for the six untyped `cl-*` tags**
   (owner, 2026-12-05-f3-recheck D1: "Move all to 1.4"; it carries the earlier rulings "One shared
   interface" and "20, plus 6 with full props", 2026-12-05-break-sweep-f3-sweep). Built for 1.3 as

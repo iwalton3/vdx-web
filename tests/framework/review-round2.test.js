@@ -1,5 +1,5 @@
 /**
- * Second-round review findings (docs/tasklists/CODEX-AUDIT-WORKLIST.md).
+ * Second-round review findings of the codex audit.
  *
  * These are the cases the first pass missed: each one is a corner of a fix
  * rather than a fresh area, which is why they survived the first set of tests.

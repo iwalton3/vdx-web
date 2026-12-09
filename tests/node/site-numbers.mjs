@@ -10,7 +10,7 @@
 //   node tests/node/site-numbers.mjs --self-test  prove each failure branch fires
 //
 // Background: the landing page's sizes were refreshed by hand at v1 and drifted
-// again (docs/tasklists/2026-11-20-site-honesty/plan.md §1).
+// again.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -22,7 +22,6 @@ const TOLERANCE = 0.10;
 
 // Files whose figures describe the past; measuring them against today is wrong.
 const NOT_SCANNED = [
-    ['docs/tasklists/', 'round records quote figures as they were'],
     ['docs/proposals/', 'design records; figures describe the code at the time'],
     ['docs/postmortems/', 'review records; figures describe the code at the time'],
     ['docs/fine-grained-migration-history.md', 'history of the Preact removal'],

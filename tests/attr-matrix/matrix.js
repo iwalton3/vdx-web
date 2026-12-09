@@ -215,8 +215,7 @@ function presenceCheck(cls, val) {
  * shows up as a row, which is the point.
  *
  * Under review - deleting the early return collapses these cells but takes
- * hidden-on-a-component with it. See "Candidates for deletion" in
- * docs/tasklists/ATTR-CONTRACT-HANDOFF.md.
+ * hidden-on-a-component with it (tests/attr-matrix/README.md: 4 cells change).
  */
 const GLOBAL_BOOLEANS_IN_SVG = new Set(['hidden', 'itemscope', 'autofocus', 'inert']);
 

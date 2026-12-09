@@ -1,0 +1,10 @@
+Failed to load resource: the server responded with a status of 404 (Not Found)
+DBG A3 mounted {"detached":[[5,false]],"all":[[5,false]]}
+  ✅ mounted
+DBG A3 pending {"detached":[[5,false]],"all":[[5,false]]}
+  ✅ pending
+   ✅ Passed: 2
+   ❌ Failed: 0
+
+🎉 All tests passed!
+== v12 tests/framework/zz-a3.test.js: 2/2 pass

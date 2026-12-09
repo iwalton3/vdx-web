@@ -19,9 +19,6 @@
 //                the B7 recipe that handles the shape. XPASS is reported, not hidden.
 //   recipe     - the B7 recipe form of a known row; must pass. --strip-recipes removes the
 //                recipe's preventDefault/revert line, and each must then FAIL (B7's red check).
-//
-// Sources for the rows: docs/tasklists/2026-11-29-v1x-path/ (measure-o1.md,
-// fable-o2-o6.md, fable-groundwork.md and the *-probe.mjs files).
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';

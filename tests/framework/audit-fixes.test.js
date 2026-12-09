@@ -1,5 +1,5 @@
 /**
- * Regressions from the codex audit (docs/tasklists/CODEX-AUDIT-WORKLIST.md).
+ * Regressions from the codex audit.
  * Each one rendered silently wrong output rather than throwing, which is why
  * they survived a full green suite.
  */

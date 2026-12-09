@@ -3,8 +3,7 @@
 Walks the cross product of element kind x attribute x value source and compares
 what VDX produced against what the contract says it should. It exists because
 the defects in this area are combinatorial: they sit at intersections of
-independent axes, so reviewers who sample cells never converge on them. See
-`docs/tasklists/CODEX-AUDIT-HANDOFF.md` for the history that led here.
+independent axes, so reviewers who sample cells never converge on them.
 
 ```sh
 python3 tools/test-server.py &
@@ -98,8 +97,7 @@ confirming the matrix still fails:
 | `GLOBAL_BOOLEAN_ATTRS` early return deleted from `isBooleanAttr` | 4 |
 
 Repeat that before trusting any future change that lowers the count. Note the
-second figure: deleting that early return - a live proposal in
-`docs/tasklists/ATTR-CONTRACT-HANDOFF.md` - changes behaviour in **4** cells,
+second figure: deleting that early return - a live proposal - changes behaviour in **4** cells,
 all SVG `${''}`/`${0}`, and in none on components. The 14 rows it used to
 produce were the classifier's blind spot, not its blast radius.
 

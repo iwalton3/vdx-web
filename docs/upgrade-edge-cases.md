@@ -5,7 +5,7 @@ deciding whether a change reaches their code; the release note names each change
 holds its case-by-case detail. Each entry says what was measured, on what, and states nothing about
 cases it was not measured on: "not measured against 1.2" means the 1.2 side is the release note's
 reading, not a measurement. The probes are in
-[docs/tasklists/2026-12-05-break-sweep-1-3/probes](tasklists/2026-12-05-break-sweep-1-3/probes/README.md),
+[docs/upgrade-edge-cases-probes](upgrade-edge-cases-probes/README.md),
 with how to build the 1.2 tree and run each one; unless an entry says otherwise, they ran in the
 bundled Chrome 121, which has no `moveBefore`.
 
@@ -21,7 +21,7 @@ section; "Upgrading N" is item N of its Upgrading list.
   unrelated re-render. 1.2: the re-render wrote 50 back. A checkbox `checked=` and a native
   `x-model` behave the same on both.
 - Measured on: one number input, Chrome 121. Not covered: the shapes below, one by one.
-- Evidence: measured on both trees, [`p04-suspects.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/p04-suspects.test.js) `DBG fieldRules`.
+- Evidence: measured on both trees, [`p04-suspects.test.js`](upgrade-edge-cases-probes/lib/p04-suspects.test.js) `DBG fieldRules`.
 
 #### A handler that resets a field to the value state already holds
 - 1.3: a tag input parses `a,b,`, adds the chips and sets the remainder to `''` when it was already
@@ -53,7 +53,7 @@ section; "Upgrading N" is item N of its Upgrading list.
 - Measured on: the rule's number input above (state holds 50, the field typed 77, an unrelated
   re-render) - the state a clamp to the current value leaves. Not covered: a handler that clamps,
   trims or rejects, run as such.
-- Evidence: measured on both trees, [`p04-suspects.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/p04-suspects.test.js) `DBG fieldRules`.
+- Evidence: measured on both trees, [`p04-suspects.test.js`](upgrade-edge-cases-probes/lib/p04-suspects.test.js) `DBG fieldRules`.
 
 #### A range input and attribute order
 - 1.3: a range input is still rewritten at every re-render. The browser clamps it to `min`/`max`
@@ -61,7 +61,7 @@ section; "Upgrading N" is item N of its Upgrading list.
   before `value=` in the tag: value 150, max 100 -> 300 shows 150 at once with `max=` first, and
   100 with `value=` first until the next re-render. 1.2: 100 in both orders.
 - Measured on: one range input, value 150, `max` 100 raised to 300, both attribute orders.
-- Evidence: measured on both trees, [`p08-claims.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/p08-claims.test.js) `DBG rangeOrder`.
+- Evidence: measured on both trees, [`p08-claims.test.js`](upgrade-edge-cases-probes/lib/p08-claims.test.js) `DBG rangeOrder`.
 
 #### Components that bind an inner text field to a prop
 - `cl-input-number` and `cl-input-mask` had this shape and are fixed in 1.3: they keep the value in
@@ -79,9 +79,9 @@ section; "Upgrading N" is item N of its Upgrading list.
 | an input inside a component row's template | lost, with its typed text | lost, with its typed text |
 | an input inside a component that a native `<li>` row wraps (`keyedNativeWrapsComp`, and `moveNodeNativeWrapsComp` for `moveNode()`) | lost, with its typed text | lost, with its typed text |
 - Measured on: a keyed `each()` reorder, Chrome 121.
-- Evidence: measured on both trees, [`p06-focus.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/p06-focus.test.js) `DBG keyedNative`,
-  [`p06b-hostfocus.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/p06b-hostfocus.test.js) `DBG hostFocus`,
-  [`n02-focus-wrapped.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/n02-focus-wrapped.test.js) `DBG keyedNativeWrapsComp`.
+- Evidence: measured on both trees, [`p06-focus.test.js`](upgrade-edge-cases-probes/lib/p06-focus.test.js) `DBG keyedNative`,
+  [`p06b-hostfocus.test.js`](upgrade-edge-cases-probes/lib/p06b-hostfocus.test.js) `DBG hostFocus`,
+  [`n02-focus-wrapped.test.js`](upgrade-edge-cases-probes/lib/n02-focus-wrapped.test.js) `DBG keyedNativeWrapsComp`.
 - Rule: [api-reference.md, moveNode](api-reference.md#movenodenode-parent-before)
 
 #### Scroll in a moved row
@@ -102,7 +102,7 @@ section; "Upgrading N" is item N of its Upgrading list.
   reorder" is advice); while it is set, an app's own `el.moveBefore()` on a VDX element still fires
   no hooks. 1.2 has no such export.
 - Measured on: Chrome 158 (`VDX_BROWSER=/usr/bin/google-chrome`).
-- Evidence: measured on 1.3, [`n05-mflag.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/n05-mflag.test.js) `DBG mflag` (1.2 has no export).
+- Evidence: measured on 1.3, [`n05-mflag.test.js`](upgrade-edge-cases-probes/lib/n05-mflag.test.js) `DBG mflag` (1.2 has no export).
 
 #### Downstream
 - No keyed row in mrepo-web, codemap or the examples relies on remount-on-move.
@@ -114,14 +114,14 @@ section; "Upgrading N" is item N of its Upgrading list.
 #### A getter runs at its first read
 - 1.3: a `Store` getter has run 0 times after the constructor; 1.2: once.
 - Measured on: one `Store` with one getter.
-- Evidence: measured on both trees, [`n04-store-lazy.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/n04-store-lazy.test.js) `DBG storeLazy` (`afterCtor`); class and `computed:` getters: [`p01b-options.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/p01b-options.test.js).
+- Evidence: measured on both trees, [`n04-store-lazy.test.js`](upgrade-edge-cases-probes/lib/n04-store-lazy.test.js) `DBG storeLazy` (`afterCtor`); class and `computed:` getters: [`p01b-options.test.js`](upgrade-edge-cases-probes/lib/p01b-options.test.js).
 
 #### A store getter read after `dispose()`
 - 1.3: **A store getter read after `dispose()` returns `undefined`**, cached or not. 1.2: it
   returned its value (4 in the probe). No caller of a store's `dispose()` in vdx-web, mrepo-web or
   codemap.
 - Measured on: one `Store` getter, read after `dispose()`.
-- Evidence: measured on both trees, [`n04-store-lazy.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/n04-store-lazy.test.js) `DBG storeLazy` (`afterDispose`).
+- Evidence: measured on both trees, [`n04-store-lazy.test.js`](upgrade-edge-cases-probes/lib/n04-store-lazy.test.js) `DBG storeLazy` (`afterDispose`).
 
 #### Downstream getters
 - `getters.mjs` run on mrepo-web and codemap finds no class getter reading a non-reactive field in
@@ -135,7 +135,7 @@ section; "Upgrading N" is item N of its Upgrading list.
 #### A getter read while detached
 - 1.3: current (`dbl=198` for `v=99`). 1.2: `undefined`.
 - Measured on: a child component written while removed, then reattached.
-- Evidence: measured on both trees, [`p01-lifecycle.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/p01-lifecycle.test.js) `DBG detached`.
+- Evidence: measured on both trees, [`p01-lifecycle.test.js`](upgrade-edge-cases-probes/lib/p01-lifecycle.test.js) `DBG detached`.
 
 #### A component that reacts to a prop only in `propsChanged`
 - It still misses a detached change, as on 1.2 - `cl-dialog` and `cl-sidebar` lock page scroll from
@@ -150,8 +150,8 @@ section; "Upgrading N" is item N of its Upgrading list.
   re-append's `mounted()` reads it, and a call queued for that prop before it (mount pending) is
   skipped.
 - Measured on: a parent custom element whose `disconnectedCallback` sets `child.v = 5`, Chrome 121.
-- Evidence: 1.2, [`zz-a3.test.js`](tasklists/2026-12-07-circuit-breaker-r4-pair/review/zz-a3.test.js)
-  on `v1.2.0` ([output](tasklists/2026-12-07-circuit-breaker-r4-pair/review/impl-r1/zz-a3-v1.2.0.txt));
+- Evidence: 1.2, [`a3-ancestor-write.test.js`](upgrade-edge-cases-probes/lib/a3-ancestor-write.test.js)
+  on `v1.2.0` ([output](upgrade-edge-cases-probes/lib/a3-ancestor-write-v1.2.0.txt));
   1.3, `tests/framework/live-element.test.js` (the "ancestor inside" cells).
 
 #### The `cl-*` props read once, set by script right after `appendChild`
@@ -166,10 +166,10 @@ section; "Upgrading N" is item N of its Upgrading list.
   every save and load, so a change moved where edits were saved.
 - Measured on: an append into the document; `inline` also switched while connected, after the
   first render, by prop and by attribute; Chrome 121. Not covered: an append into a detached parent.
-- Evidence: measured on both trees, [`set-after-append.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/set-after-append.js),
-  [`read-once-paths.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/read-once-paths.js); 1.2's `inline` history: measured on both trees,
-  [`switch-inline-connected.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/switch-inline-connected.js); the `panelsizes` and
-  `persistKey` history: not measured against 1.2 (CHANGELOG at `98c2c14`). That a script set comes after the first render: [`conn.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/conn.test.js)
+- Evidence: measured on both trees, [`set-after-append.js`](upgrade-edge-cases-probes/ui/set-after-append.js),
+  [`read-once-paths.js`](upgrade-edge-cases-probes/ui/read-once-paths.js); 1.2's `inline` history: measured on both trees,
+  [`switch-inline-connected.js`](upgrade-edge-cases-probes/ui/switch-inline-connected.js); the `panelsizes` and
+  `persistKey` history: not measured against 1.2 (CHANGELOG at `98c2c14`). That a script set comes after the first render: [`conn.test.js`](upgrade-edge-cases-probes/lib/conn.test.js)
   `DBG conn`, identical on both trees.
 - Rule: [componentlib.md](componentlib.md#values-the-user-and-the-page-share)
 
@@ -177,7 +177,7 @@ section; "Upgrading N" is item N of its Upgrading list.
 - 1.3: starts with the first tab open (`[a]`, then `[a,b]` after a click), as a single-mode
   accordion does. 1.2: none open (`[]`, then `[b]`).
 - Measured on: three tabs, Chrome 121.
-- Evidence: measured on both trees, [`read-once-paths.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/read-once-paths.js).
+- Evidence: measured on both trees, [`read-once-paths.js`](upgrade-edge-cases-probes/ui/read-once-paths.js).
 
 #### Props applied at reconnect, as on 1.2
 - A change made while detached to `cl-calendar` `date-format` / `selection-mode`, `cl-input-mask`
@@ -224,7 +224,7 @@ section; "Upgrading N" is item N of its Upgrading list.
   the textarea's text, which the field stops showing once edited, so `t = ''` did not clear it).
   `cl-input-text` is `""` after the reset on both.
 - Measured on: one textarea in a form, both bindings, Chrome 121.
-- Evidence: measured on both trees, [`tfr.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/tfr.js), [`tfr2.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/tfr2.js).
+- Evidence: measured on both trees, [`tfr.js`](upgrade-edge-cases-probes/ui/tfr.js), [`tfr2.js`](upgrade-edge-cases-probes/ui/tfr2.js).
 
 #### A move keeps the user's value
 - 1.3: `cl-toggle`, `cl-virtual-list`, `cl-otp`, `cl-code-editor` and `cl-code-runner` keep it.
@@ -245,7 +245,7 @@ section; "Upgrading N" is item N of its Upgrading list.
 - Measured on: the derived getters (`selectedKeys`, `strengthInfo`, `valueRange`): every exported
   `cl-*` class's prototype members, on both trees. Not covered: the state keys, which are not
   prototype members.
-- Evidence: the getters: measured on both trees, [`methods.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/methods.js) + [`methods-diff.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/methods-diff.mjs);
+- Evidence: the getters: measured on both trees, [`methods.js`](upgrade-edge-cases-probes/ui/methods.js) + [`methods-diff.mjs`](upgrade-edge-cases-probes/ui/methods-diff.mjs);
   the state keys: not measured against 1.2 (CHANGELOG at `98c2c14`).
 
 #### A literal starting value
@@ -266,8 +266,8 @@ section; "Upgrading N" is item N of its Upgrading list.
   `await` while the user types on. 1.2: `abcdefgh` (it kept the typed text). A trailing debounce
   that writes the latest value ends at `abcdefgh` on both.
 - Measured on: those two fields, typing `abcdefgh`, Chrome 121.
-- Evidence: measured on both trees, [`stale-writeback.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/stale-writeback.js),
-  [`debounce-writeback.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/debounce-writeback.js).
+- Evidence: measured on both trees, [`stale-writeback.js`](upgrade-edge-cases-probes/ui/stale-writeback.js),
+  [`debounce-writeback.js`](upgrade-edge-cases-probes/ui/debounce-writeback.js).
 
 #### A page that filters a text field in its `change` listener
 - 1.3: typing `a1` with a listener that strips digits shows `a` under `x-model`, `a1` with
@@ -280,8 +280,8 @@ section; "Upgrading N" is item N of its Upgrading list.
   `propsChanged` for its own value runs at the commit, as on 1.2 for an accepted value; a value
   the page rewrites runs it twice (Upgrading 8).
 - Measured on: the four fields, three bindings, Chrome 121.
-- Evidence: measured on both trees, [`filter-fields.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/filter-fields.js); the `propsChanged`
-  count: [`n01-xmodel-variants.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/n01-xmodel-variants.test.js) `DBG xmodelVariants`.
+- Evidence: measured on both trees, [`filter-fields.js`](upgrade-edge-cases-probes/ui/filter-fields.js); the `propsChanged`
+  count: [`n01-xmodel-variants.test.js`](upgrade-edge-cases-probes/lib/n01-xmodel-variants.test.js) `DBG xmodelVariants`.
 
 #### A per-keystroke normalizer
 - 1.3: a `cl-*` field under `x-model` whose `change` listener applies `Number(v)` to a typed `1.5`
@@ -289,8 +289,8 @@ section; "Upgrading N" is item N of its Upgrading list.
   `12` into `62`. 1.2: the `cl-*` field kept `1.5`, `a b` and `12`. A native `<input x-model>`
   with the same normalizer in `on-input` shows `15` and `ab` on both.
 - Measured on: `cl-input-text` and a native input; `Number`, trim and the clamp; Chrome 121.
-- Evidence: measured on both trees, [`xnorm.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/xnorm.test.js) `DBG xnorm` (`Number`, native)
-  and [`norm-cl.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/norm-cl.js) (trim, the clamp).
+- Evidence: measured on both trees, [`xnorm.test.js`](upgrade-edge-cases-probes/lib/xnorm.test.js) `DBG xnorm` (`Number`, native)
+  and [`norm-cl.js`](upgrade-edge-cases-probes/ui/norm-cl.js) (trim, the clamp).
 
 #### A child that clamps a value the page insists on
 - 1.3: child emits 10, the page writes 50 back; each side's write is delivered, they loop, and the
@@ -347,7 +347,7 @@ section; "Upgrading N" is item N of its Upgrading list.
   1.2 sent a `change` on blur in each binding; 1.3 only with no binding. Typing `12` then Enter in
   `cl-input-number`: 1.2 sent a `change` on Enter in each binding; 1.3 none. Not covered: the
   digits filter and the `pattern` case.
-- Evidence: measured on both trees, [`event-matrix.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/event-matrix.js); the rest: not measured against 1.2
+- Evidence: measured on both trees, [`event-matrix.js`](upgrade-edge-cases-probes/ui/event-matrix.js); the rest: not measured against 1.2
   (CHANGELOG at `98c2c14`).
 
 #### Known: `cl-input-mask` under `x-model` reports its value on blur
@@ -394,7 +394,7 @@ section; "Upgrading N" is item N of its Upgrading list.
 - 1.3: after blurring an emptied field, under `x-model` or `value=` + `on-change`, it reads "This
   field is required". 1.2: `""` (it cleared it on the write-back).
 - Measured on: both bindings, Chrome 121.
-- Evidence: measured on both trees, [`mask-empty.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/mask-empty.js).
+- Evidence: measured on both trees, [`mask-empty.js`](upgrade-edge-cases-probes/ui/mask-empty.js).
 
 #### When a script write reaches the DOM
 - 1.3: `cl-otp` and `cl-code-runner` write a new value from the page into their own DOM at the
@@ -404,8 +404,8 @@ section; "Upgrading N" is item N of its Upgrading list.
   `cl-input-mask` after it, on both. Template writes are unaffected - they reach the component at
   the render anyway.
 - Measured on: one script write each, read synchronously, Chrome 121.
-- Evidence: measured on both trees, [`sync-write.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/sync-write.js),
-  [`sync-write-runner.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/sync-write-runner.js).
+- Evidence: measured on both trees, [`sync-write.js`](upgrade-edge-cases-probes/ui/sync-write.js),
+  [`sync-write-runner.js`](upgrade-edge-cases-probes/ui/sync-write-runner.js).
 
 #### `cl-tree` keys and `cl-input-password` `show-strength`
 - `cl-tree` treats keys `0` and `''` as keys (1.2 treated them as "nothing selected").
@@ -443,7 +443,7 @@ section; "Upgrading N" is item N of its Upgrading list.
   cannot untick it back. Under `x-model`, or with `reset()`, it unticks. 1.3 gives false / true /
   false for `x-model` / `checked=` + `on-change` / with `reset()`; 1.2 gives true in all three.
 - Measured on: one checkbox, the three bindings, Chrome 121.
-- Evidence: measured on both trees, [`reject-tick.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/reject-tick.js).
+- Evidence: measured on both trees, [`reject-tick.js`](upgrade-edge-cases-probes/ui/reject-tick.js).
 - Rule: [templates.md](templates.md#refusing-or-delaying-a-toggle)
 
 #### A non-binary `cl-checkbox`: the cells that changed
@@ -455,8 +455,8 @@ section; "Upgrading N" is item N of its Upgrading list.
 - 6 of 72 cells differ, all with `binary=false`; `value=null` is the same on both. The probe sets
   `checkbox-value` to `''` (its default) or `'a'`, and never leaves it unset by omission.
 - Measured on: 72 cells, Chrome 121.
-- Evidence: measured on both trees, [`checkbox-matrix.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/checkbox-matrix.js); the rule's
-  36 non-binary cells: [`checkbox-doc-check.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/checkbox-doc-check.mjs).
+- Evidence: measured on both trees, [`checkbox-matrix.js`](upgrade-edge-cases-probes/ui/checkbox-matrix.js); the rule's
+  36 non-binary cells: [`checkbox-doc-check.mjs`](upgrade-edge-cases-probes/ui/checkbox-doc-check.mjs).
 - Rule: [componentlib.md](componentlib.md#cl-checkbox)
 
 #### `cl-input-number` while typing
@@ -498,7 +498,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
 | writes back the old value (`refuse`) | none | `5->7`, `7->5` |
 | writes a third value (`other`) | `5->107` | `5->7`, `7->107` |
 - Measured on: one app-authored child, Chrome 121.
-- Evidence: measured on both trees, [`n01-xmodel-variants.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/n01-xmodel-variants.test.js) `DBG xmodelVariants`.
+- Evidence: measured on both trees, [`n01-xmodel-variants.test.js`](upgrade-edge-cases-probes/lib/n01-xmodel-variants.test.js) `DBG xmodelVariants`.
 - Rule: [templates.md](templates.md#using-x-model-with-custom-components)
 
 #### `undefined` or `false` written to a component prop
@@ -509,7 +509,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   as for a child never handed the prop; 1.2 left the attribute.
 - Measured on: a component prop with default `"dflt"`, written `undefined` then `false`. Not
   covered: a value that resolves to what is stored.
-- Evidence: measured on both trees, [`p08-claims.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/p08-claims.test.js) `DBG undefinedProp`; the second
+- Evidence: measured on both trees, [`p08-claims.test.js`](upgrade-edge-cases-probes/lib/p08-claims.test.js) `DBG undefinedProp`; the second
   point: not measured against 1.2 (CHANGELOG at `98c2c14`).
 
 #### A re-delivered `NaN`
@@ -531,8 +531,8 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
 - Measured on: one text field and one checkbox, Chrome 121. Not covered: a bound `<select>`
   (which keeps the render-time write, queued: a re-applied `''` blanks a select whose options
   arrive late).
-- Evidence: measured on both trees, [`n03-timing.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/n03-timing.test.js) `DBG timing`;
-  `checked`: [`xchk.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/xchk.test.js) `DBG xchk` (saved output, not re-run).
+- Evidence: measured on both trees, [`n03-timing.test.js`](upgrade-edge-cases-probes/lib/n03-timing.test.js) `DBG timing`;
+  `checked`: [`xchk.test.js`](upgrade-edge-cases-probes/lib/xchk.test.js) `DBG xchk` (saved output, not re-run).
 
 #### 1.2's two exceptions to the frame clock
 - 1.2 applied a native `value`/`checked` at the render, not the commit, and a render that created
@@ -550,7 +550,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   1000 writes in one task, each followed by an `await`, beside 300 children reading the value,
   run `propsChanged` 150,000 times in about 1 s (1.2: 300 times, about 0.65 s).
 - Measured on: the perf probe (300 children; K = 1, 5, 20 tasks a frame), headless Chrome.
-- Evidence: measured on both trees in the 1.3 microtask-commit spike (2026-12-04), [`perf.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/perf.mjs);
+- Evidence: measured on both trees in the 1.3 microtask-commit spike (2026-12-04), [`perf.mjs`](upgrade-edge-cases-probes/s1/perf.mjs);
   not re-run since; the awaited-write figure: not measured against 1.2 (CHANGELOG at `98c2c14`).
 
 #### `propsChanged` after every prop is stored
@@ -610,7 +610,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   rounds and the prop/DOM split were not re-measured under it.
 - Measured on: the 1.2 and earlier-1.3 columns, a child that reports from `propsChanged` while its
   parent flips its prop and appends a keyed row component each round, Chrome 121.
-- Evidence: measured on both trees, [`q8.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q8.mjs);
+- Evidence: measured on both trees, [`q8.mjs`](upgrade-edge-cases-probes/s1/q8.mjs);
   1.3 now: not re-measured.
 
 #### Errors and the batch
@@ -629,7 +629,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   both.
 - Measured on: the disconnect rule: one component whose `propsChanged('a')` removes it, batch
   `{ a, b }`.
-- Evidence: the disconnect rule: measured on both trees, [`p04-suspects.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/p04-suspects.test.js)
+- Evidence: the disconnect rule: measured on both trees, [`p04-suspects.test.js`](upgrade-edge-cases-probes/lib/p04-suspects.test.js)
   `DBG pcDisconnect` (saved output); the rest: not measured against 1.2 (CHANGELOG at `98c2c14`).
 - Rule: [components.md, propsChanged](components.md#propschangedprop-newvalue-oldvalue)
 
@@ -682,9 +682,9 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
 - Measured on: Chrome 121; q5r with `setForceMoveFallback(true)` on 1.3 (1.2 has no flag and no
   `moveBefore` in Chrome 121). The 1.3 column is the early-write rule (variant A,
   `tests/framework/mount-order.test.js`).
-- Evidence: measured on both trees, [`q5z.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q5z.mjs), [`q5r.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q5r.mjs),
-  [`q5.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q5.mjs), [`q5x.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q5x.mjs), [`q5y.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q5y.mjs),
-  [`q5s.mjs`](tasklists/2026-12-05-break-sweep-1-3/probes/s1/q5s.mjs). Why it is not fixed in 1.3: [s1.md](tasklists/2026-12-05-break-sweep-1-3/s1.md).
+- Evidence: measured on both trees, [`q5z.mjs`](upgrade-edge-cases-probes/s1/q5z.mjs), [`q5r.mjs`](upgrade-edge-cases-probes/s1/q5r.mjs),
+  [`q5.mjs`](upgrade-edge-cases-probes/s1/q5.mjs), [`q5x.mjs`](upgrade-edge-cases-probes/s1/q5x.mjs), [`q5y.mjs`](upgrade-edge-cases-probes/s1/q5y.mjs),
+  [`q5s.mjs`](upgrade-edge-cases-probes/s1/q5s.mjs). Why it is not fixed in 1.3: [s1.md](upgrade-edge-cases-probes/s1/s1.md).
 
 ### 1.3 Upgrading 14
 
@@ -694,13 +694,13 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   `reset('files')` stays on `c.js`; the edits are dropped in every case. 1.2: stays on `c.js` with
   the text still edited, in every case.
 - Measured on: three files, Chrome 121.
-- Evidence: measured on both trees, [`cr-reset2.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/cr-reset2.js).
+- Evidence: measured on both trees, [`cr-reset2.js`](upgrade-edge-cases-probes/ui/cr-reset2.js).
 
 #### `_vdxStyle` and `reactive()` getters
 - The undocumented `el._vdxStyle` setter: 1.2 `"X"`, 1.3 `undefined`. `reactive()` running an
   object's own getters while wrapping it: 1.2 once, 1.3 never.
 - Measured on: one element, one object with a getter.
-- Evidence: measured on both trees, [`p04-suspects.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/p04-suspects.test.js) `DBG styleProp`, `DBG reactiveAccessor`.
+- Evidence: measured on both trees, [`p04-suspects.test.js`](upgrade-edge-cases-probes/lib/p04-suspects.test.js) `DBG styleProp`, `DBG reactiveAccessor`.
 
 ### 1.3 Upgrading 15
 
@@ -712,9 +712,9 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
 - The `<router-link>` host's own `.click()` navigates on neither tree; a click on its inner `<a>`
   does (`["/y"]`) on both.
 - Measured on: Chrome with `moveBefore` for p05 (HTML5 mode), Chrome 121 for p05b and n06.
-- Evidence: measured on both trees, [`p05-router-move.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/p05-router-move.test.js) `DBG routerLink`,
-  [`p05b-router-hash.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/p05b-router-hash.test.js) `DBG hashChildPrevented`,
-  [`n06-routerlink-host.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/n06-routerlink-host.test.js) `DBG routerLinkHost`.
+- Evidence: measured on both trees, [`p05-router-move.test.js`](upgrade-edge-cases-probes/lib/p05-router-move.test.js) `DBG routerLink`,
+  [`p05b-router-hash.test.js`](upgrade-edge-cases-probes/lib/p05b-router-hash.test.js) `DBG hashChildPrevented`,
+  [`n06-routerlink-host.test.js`](upgrade-edge-cases-probes/lib/n06-routerlink-host.test.js) `DBG routerLinkHost`.
 - Rule: [routing.md](routing.md#declarative-navigation)
 
 #### An omitted optional end tag
@@ -722,7 +722,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   is outside it on 1.3 (as the author wrote), inside it on 1.2. The second `li` is nested in the
   first on both: implied end tags are not implemented.
 - Measured on: the parser corpus (`unclosed_li`, `unclosed_p`, `mismatch`).
-- Evidence: measured on both trees, [`p02-corpus.test.js`](tasklists/2026-12-05-break-sweep-1-3/probes/lib/p02-corpus.test.js).
+- Evidence: measured on both trees, [`p02-corpus.test.js`](upgrade-edge-cases-probes/lib/p02-corpus.test.js).
 
 ### 1.3 Components and lifecycle
 
@@ -773,13 +773,13 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   dialog box keeps its default width, on both trees: the prop was never delivered, so 1.3 only adds
   the warning. `dialog-style="width: 345px"` sizes the box on 1.3; 1.2 has no such prop.
 - Measured on: static HTML and a component template, Chrome 121.
-- Evidence: measured on both trees, [`dialog-style.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/dialog-style.js).
+- Evidence: measured on both trees, [`dialog-style.js`](upgrade-edge-cases-probes/ui/dialog-style.js).
 
 #### `componentlib.d.ts`: `dialogStyle` and `activeindex`
 - 1.3, `tsc --strict`: TS2353 on `{ style }` typed as `ClDialogProps`, TS2322 on an array
   `activeindex`. 1.2: no errors. `querySelector('cl-dialog').style = '...'` compiles on both (the
   element's own `style`).
-- Measured on: [`use.ts`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/dts/use.ts), tsc 5.9.3.
+- Measured on: [`use.ts`](upgrade-edge-cases-probes/ui/dts/use.ts), tsc 5.9.3.
 - Evidence: measured on both trees (saved output, not re-run).
 
 #### `--primary-text`
@@ -789,7 +789,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   green on both.
 - Measured on: `cl-button` outlined and text, light theme, Chrome 121. Not covered: the
   `cl-code-runner` tab labels (read: `ui/misc/code-runner.js:409,422`).
-- Evidence: measured on both trees, [`button-brand.js`](tasklists/2026-12-05-break-sweep-1-3/probes/ui/button-brand.js).
+- Evidence: measured on both trees, [`button-brand.js`](upgrade-edge-cases-probes/ui/button-brand.js).
 - Rule: [componentlib.md](componentlib.md#creating-custom-themes)
 
 #### `flushSync()` called from inside an effect
