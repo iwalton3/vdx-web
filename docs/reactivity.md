@@ -311,9 +311,9 @@ or awaits one of them every few hundred rounds: `nextRender()` does not wait for
 stay fast), so a loop over it alone toggles as fast as the CPU allows and the browser paints only
 at the yields. It is never stopped (see **The loop stop**).
 
-Not once per item in a large render, either: each `flushSync()` is up to two passes (a commit and
-an effect flush) toward the stop, so ~25,000 `mounted()` hooks that each call it are
-stopped as a loop. Write the state and let the render batch it.
+Not once per item in a large render, either: each `flushSync()` is two or more passes toward the
+stop (three from a `mounted()` hook that writes state and flushes it), so about 17,000 such
+hooks are stopped as a loop. Write the state and let the render batch it.
 
 **Long synchronous work.** Keep a long stretch of your own synchronous code - parsing, building a
 search index - out of a task that also renders heavily: give it a task of its own
