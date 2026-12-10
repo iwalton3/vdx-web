@@ -253,7 +253,7 @@ export class ClCodeRunner extends Component {
         // them, so the watcher's _sync() finds nothing to do
         resetLinked(this.state, 'files');
         // The page's files as they stand: an echo of the runner's own write is
-        // accepted without a re-seed, and still moves the baseline (C7)
+        // accepted without a re-seed, and still moves the baseline
         const original = this._parseFiles(this.props.files);
         this._code = { ...original };
         this.state.fileNames = Object.keys(original);

@@ -97,7 +97,7 @@ export class ClCalendar extends Component {
     computeSelectedTs() {
         if (this.isRange()) return null;
         const v = this.state.value;
-        // A Date selects its local day, as the d.ts declares (C33)
+        // A Date selects its local day, as the d.ts declares
         if (v instanceof Date) {
             return isNaN(v.getTime()) ? null : new Date(v.getFullYear(), v.getMonth(), v.getDate()).getTime();
         }
