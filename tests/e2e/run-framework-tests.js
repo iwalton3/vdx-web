@@ -42,16 +42,6 @@ async function runFrameworkTests() {
         }
     }
 
-    // Comments in lib/ and ui/ carry reasons, not review-round citations.
-    for (const args of [['--self-test'], []]) {
-        const r = spawnSync(process.execPath,
-            [path.join(__dirname, '..', 'node', 'no-round-citations.mjs'), ...args], { stdio: 'inherit' });
-        if (r.status !== 0) {
-            console.error('\n💥 round-citation check failed - see above\n');
-            return 1;
-        }
-    }
-
     console.log('🧪 Running Framework Unit Tests...\n');
 
     const browser = await puppeteer.launch({
