@@ -181,7 +181,11 @@ component or effect. It has two kinds of limit:
   second from its 20th pass, the rest of the work continues in the next task, with one
   `console.warn` (`[VDX] ... the rest continues in the next task`). The browser gets a turn in
   between: it paints and runs input. Time only ever yields: a breakpoint, an `alert()` or a slow
-  device can make work yield sooner, never stop it. What this means for `flushSync()` is under
+  device can make work yield sooner, never stop it. In the settle queue the `mounted()` hooks one
+  render queues are one pass, so one render mounts any number of components without a yield, but
+  the second is timed over every hook: a render whose hooks take longer yields partway, and work
+  that keeps mounting fresh batches yields about once a second, sometimes two. What this means for
+  `flushSync()` is under
   **What flushSync guarantees**; `await nextRender()` waits for the held work.
 - **The stop.** 50,000 passes of the three loops together, without the framework once ending a
   task with nothing left to do, is a loop, and it is stopped. Finite work goes quiet when it is
@@ -191,9 +195,15 @@ component or effect. It has two kinds of limit:
   (`[VDX] the framework has not settled after ...`), which stops nothing. In the settle queue the
   `mounted()` hooks one render queues count as one pass, and a chain, each job queued by the one
   before (a `mounted()` that mounts the next component, say), counts each link.
+
+  Whether a task ends quiet decides it. A loop that lets the framework go quiet between steps -
+  it awaits a timer, a frame or `nextRender()` - is never stopped, however much it builds: an
+  animation blinking a component on and off is such a loop. A loop that never lets a task end
+  quiet is stopped, including one that pages in fresh batches of components from a promise a
+  `mounted()` resolves.
 - **The depth cap.** A chain 1,500 links deep is stopped, with no count; so is a finite chain that
-  long, such as rows each added from the previous row's `mounted()`. The settle queue yields every
-  1,000 jobs, so such a chain is stopped in the task after its first yield.
+  long, such as rows each added from the previous row's `mounted()`. A chain counts each link, so
+  it yields at 1,000 links, and such a chain is stopped in the task after its first yield.
 
 A turn is a `setTimeout`, `requestAnimationFrame` or event callback between rounds. Input from the
 user is always a turn, however many events are queued: a key, pointer, mouse or touch press or
@@ -201,7 +211,11 @@ release, a wheel or trackpad scroll, or text input (`keydown`, `keyup`, `pointer
 `mousedown`, `mouseup`, `touchstart`, `touchend`, `wheel`, `compositionend`, and `beforeinput` for
 text typed, dictated, pasted or committed by an IME). An event a script dispatches is not, nor is `click` or `input`: a script's
 `label.click()`, `checkbox.click()` or `execCommand()` fires those as trusted. An `await` of a
-promise that is already resolved, or of `nextRender()`, is not a turn either. A loop that runs none
+promise that is already resolved is not a turn either, and neither is `await nextRender()` itself.
+But in a task that has yielded, `nextRender()` resolves only when a task ends with the framework
+quiet, one task later than it would before the yield, so a loop that awaits it starts each step on
+a fresh count and is never stopped. Such a loop logs one `console.warn` at each yield, not one in
+all. A loop that runs none
 of the three - a synchronous recursion, or the app's own microtasks writing nothing that renders -
 is not counted. Three things hide a turn, so that several tasks of finite work count as one run:
 it then yields sooner, and can log the escalation line:
@@ -249,9 +263,10 @@ Known limits:
 - an effect that reads a getter (`computed()`, a class getter) whose source the loop wrote in its
   last round, and is still pending when the stop comes: it is dropped with the rest, and it stays
   stale - later writes to that source do not run it again - until something reads the getter;
-- a loop through mount batches that each yield (each render mounting a fresh batch of
-  components whose `mounted()` renders again) is not counted, so it is never stopped. It yields
-  every 1,000 jobs, so the page is not hung;
+- a recursive fan-out in `mounted()` - each mount adding more children, whose `mounted()` adds
+  more - is not counted: hooks queued while a hook runs never find the settle queue empty, so they
+  are never a pass of their own. It is never stopped. It yields about once a second, so the page
+  is not hung;
 - after a yield, held work resumes in the framework's order, not the order it was asked for: an
   effect can run before an earlier component's `mounted()`, and the app's own microtasks after a
   child's `mounted()`. Every hook still runs once, and effects read the final state;
@@ -289,6 +304,11 @@ for (let i = 0; i < rows.length; i++) {
     }
 }
 ```
+
+A long loop of renders, such as an animation, belongs on `requestAnimationFrame` or `setTimeout`,
+or awaits one of them every few hundred rounds: `nextRender()` does not wait for a frame (so tests
+stay fast), so a loop over it alone toggles as fast as the CPU allows and the browser paints only
+at the yields. It is never stopped (see **The loop stop**).
 
 Not once per item in a large render, either: each `flushSync()` is up to two passes (a commit and
 an effect flush) toward the stop, so ~25,000 `mounted()` hooks that each call it are

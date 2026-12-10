@@ -582,8 +582,12 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   task with one `console.warn`. A loop is stopped at 50,000 passes of the three together without
   the framework once ending a task quiet, or at a chain of `mounted()` hooks 1,500 links deep,
   with one `console.error` (`[VDX] loop stopped: ...`) and an `Error` thrown on a timer, never to a
-  caller. A microtask hop or an `await nextRender()` is not a turn, so a loop that goes quiet
-  between rounds is counted too.
+  caller. In the settle queue the `mounted()` hooks one render queues are one pass, toward the
+  yield as toward the stop; the second is timed over every hook. A microtask hop is not a turn, so
+  a loop that only hops a microtask between rounds is counted too. In a task that has yielded,
+  `nextRender()` resolves when a task ends with the framework quiet, so a loop that awaits it
+  between rounds starts each round on a fresh count and is never stopped; it logs one
+  `console.warn` at each yield.
 - Every pending effect, render, prop write and `mounted()` hook is dropped, from any component,
   including finite work in flight beside the loop, and every queued `propsChanged` call, detached
   or not; nothing is repaired: a component can be left with a prop its DOM does not show. Native
