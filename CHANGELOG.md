@@ -165,11 +165,13 @@ links to its full entry there, with what to change. The measured cases behind ea
 - `dist/framework.js` gzip (stdin, GNU gzip default level, one machine): 31,766 B (1.2.0) ->
   37,762 B (1.3.0), **+5,996 B (+18.9%)**. `dist/utils.js`: 3,028 -> 4,256 B (`linked()`,
   `keepScroll`).
-- Slower than 1.2.0 (measured 2026-12-03, headless Chromium and Chrome, median of five runs, on the
-  frame clock before the microtask commit):
-  - a `cl-input-text` keystroke;
-  - reordering `cl-*` rows without `moveBefore`;
-  - a bound select's first render, and adding an option to one (up to 1.32x).
+- Slower than 1.2.0 (measured 2026-12-10 in headless Chromium 121 and Chrome 158, median of five
+  interleaved runs; 1.3.0-rc1 in brackets):
+  - a `cl-input-text` keystroke: 25 us against 16 (Chromium) and 23 against 15 (Chrome), 1.5-1.6x
+    [rc1 1.5-1.6x];
+  - reordering 50 rows of `cl-*` components without `moveBefore`: 1.10-1.13x [rc1 1.09-1.12x];
+  - a bound select's first render (1,000 selects): 1.15-1.30x [rc1 1.08-1.18x]; adding an option to
+    each: 1.19x in Chromium, level in Chrome [rc1 1.10-1.17x].
 
   The microtask commit's own cost is in
   [10](docs/v1.3-migrate.md#10-prop-and-attribute-writes-commit-on-a-microtask).
