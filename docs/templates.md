@@ -145,13 +145,13 @@ defineComponent('parent-component', ParentComponent);
 ### ❌ NEVER Do This
 
 ```javascript
-// ❌ WRONG - Don't use inline handlers
+// ❌ WRONG - refused at render by the on[a-z] security guard: you get a
+// console warning and a button that does nothing
 template() {
     return html`<button onclick="handleClick()">Click</button>`;
 }
 
-// ❌ WRONG - refused at render by the on[a-z] security guard: you get a
-// console warning and a button that does nothing
+// ❌ WRONG - refused the same way
 template() {
     return html`<button onclick="${this.handleClick}">Click</button>`;
 }
@@ -171,15 +171,10 @@ mounted() {
 The `t10-inline-events` and `t12-manual-bind` lint checks flag the first, second
 and fourth statically — see [Banned Patterns](tutorial.md#banned-patterns).
 
-Note the asymmetry between the two `on*` forms. The dynamic one is refused at
-render. The **static** one is not: fully static markup is built by the
-compile-time static-DOM path, which applies attributes with a bare
-`setAttribute` and has no `on[a-z]` guard, so `onclick="handleClick()"` reaches
-the DOM and fires — outside the framework and outside your CSP, with nothing
-logged. That is deliberate rather than a hole: the runtime guard exists to stop
-*interpolated* values reaching a script sink, and a static attribute is markup
-the author wrote. It is still banned by convention, and lint is the only thing
-standing in front of it.
+Both `on*` forms are refused at render, with a console warning: the compiler's
+static path and the renderer share one refusal rule, so a static
+`onclick="handleClick()"` never reaches the DOM either. The lint is what points
+at the source line.
 
 ## Two-Way Data Binding (x-model)
 
