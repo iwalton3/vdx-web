@@ -265,6 +265,24 @@ Records for each, in the git dir: `triage/2026-12-09-v13-rc1-fable-pass/` (`owne
       ternaries work now and when it got fixed..." Both probes are kept in the git dir at
       `triage/2026-12-09-v13-rc1-fable-pass/probes/`.
 
+## 1.4: deferred from the 1.3.0 final review (2026-12-10)
+
+Records in the git dir: `triage/2026-12-10-v13-final-fable-pass/` (`plan.md`, `owner.md`). Owner
+(2026-12-10), on tagging with the attribute matrix red: "Same as 1.2 bar, backlog analysis to 1.4".
+
+- [ ] **Why is the attribute matrix red on 1.2.0 too?** `node tests/e2e/run-attr-matrix.js` walks
+      3,528 cells and reports 25,820 disagreements against its empty baseline (`030c44b5`), on
+      v1.2.0 with its own runner and on 1.3.0 alike; 1.3.0 was tagged because its disagreement
+      keys are the same set as v1.2.0's, row for row. They spread over every context (native
+      7,256, component 5,112, component-bare and unregistered 3,635 each, svg and svg-hyphen
+      3,091 each) and attribute (`id`, `disabled`, `title`, `tabindex`, `spellcheck` lead);
+      3,361 involve a function value. Sort them into oracle errors, accepted contract and real
+      defects, then rebuild the baseline.
+- [ ] **The matrix does not reach D5's default-prop branch.** Its two unexplained blocks on 1.3.0
+      are both at `lib/core/template-renderer.js:2093` (the `resolved.value === stored` check in
+      the defaulted prop's host-attribute branch); v1.2.0 had one, elsewhere. Add the axis, or
+      show the block is dead.
+
 ## Post-v1: known small issues (LOW, from the 2026-07-12 review)
 
 - Parser edges: unquoted attr values containing `/` truncate (`href=/docs`);

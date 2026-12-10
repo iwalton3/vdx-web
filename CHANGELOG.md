@@ -5,7 +5,7 @@ vendoring — check the banner comment at the top of your `dist/*.js` bundles
 (or `import { VERSION } from './vdx/lib/framework.js'`) to see which version
 you have.
 
-## 1.3.0 — unreleased
+## 1.3.0 — 2026-12-10
 
 1.3 makes form fields, moved components and prop timing predictable:
 - A re-render no longer overwrites what the user is typing.
@@ -162,7 +162,7 @@ links to its full entry there, with what to change. The measured cases behind ea
 ### Size and speed
 
 - `dist/framework.js` gzip (stdin, GNU gzip default level, one machine): 31,766 B (1.2.0) ->
-  37,762 B (1.3.0), **+5,996 B (+18.9%)**. `dist/utils.js`: 3,028 -> 4,256 B (`linked()`,
+  38,151 B (1.3.0), **+6,385 B (+20.1%)**. `dist/utils.js`: 3,028 -> 4,256 B (`linked()`,
   `keepScroll`).
 - Slower than 1.2.0 (measured 2026-12-10 in headless Chromium 121 and Chrome 158, median of five
   interleaved runs; 1.3.0-rc1 in brackets):
