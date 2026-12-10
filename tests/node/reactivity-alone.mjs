@@ -3,10 +3,26 @@
 // this file exists because the node probes load it that way, so a loop must still end there. An
 // effect loop ends in exactly one stop, thrown on a timer (nothing collects it), and nextRender()
 // resolves. Exits 1 otherwise.
+// Then, in a child process: a nextRender() awaited across a yield resolves, and the process does not
+// exit with it pending (the closer's port is unref'd; a held waiter must ref it).
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 
-const tree = path.resolve(process.argv[2] || path.join(path.dirname(new URL(import.meta.url).pathname), '../..'));
+const ACROSS = '--across-yield';
+const across = process.argv.includes(ACROSS);
+const tree = path.resolve(process.argv.slice(2).find(a => a !== ACROSS) || path.join(path.dirname(new URL(import.meta.url).pathname), '../..'));
+if (across) {
+    const { reactive, createEffect, flushEffects, nextRender } = await import(pathToFileURL(path.join(tree, 'lib/core/reactivity.js')).href);
+    console.warn = () => {};   // the yield line
+    const z = reactive({ k: 0 }), e = createEffect(() => { void z.k; });
+    for (let i = 0; i < 1001; i++) { z.k++; flushEffects(); }   // past the budget: a yield
+    z.k++;
+    await nextRender();   // held across the yield; node exits 13 if nothing keeps the process up
+    e.dispose();
+    console.log('resolved');
+    process.exit(0);
+}
 const { reactive, createEffect, collectUpdateErrors, nextRender } =
     await import(pathToFileURL(path.join(tree, 'lib/core/reactivity.js')).href);
 
@@ -36,4 +52,7 @@ const stops = uncaught.filter(m => m.startsWith('[VDX] loop stopped'));
 const ok = stops.length === 1 && stops.length === uncaught.length && resolved && !collected;
 console.log(ok ? 'ok   ' : 'FAIL ', `timer stops ${stops.length} (uncaught ${uncaught.length}), nextRender resolved ${resolved}, collected ${collected ? 'yes' : 'no'}, ${ms}ms`);
 if (uncaught.length) console.log('     ', uncaught.map(m => m.slice(0, 70)).join(' | '));
-process.exit(ok ? 0 : 1);
+const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ACROSS, tree], { encoding: 'utf8', timeout: 10000 });
+const acrossOk = child.status === 0 && child.stdout.includes('resolved');
+console.log(acrossOk ? 'ok   ' : 'FAIL ', `nextRender() across a yield: exit ${child.status}${child.signal ? ' ' + child.signal : ''}, ${acrossOk ? 'resolved' : 'not resolved'}`);
+process.exit(ok && acrossOk ? 0 : 1);

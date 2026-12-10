@@ -239,6 +239,22 @@ depends on propsChanged in practice."
       is the starting value, never delivered to `propsChanged`"): 1.3 delivers it after `mounted()`
       instead, and the owner does not plan to change that in 1.4.
 
+## 1.4: deferred from the 1.3 rc1 review (2026-12-09)
+
+Records for each, in the git dir: `triage/2026-12-09-v13-rc1-fable-pass/` (`owner.md`,
+`fable-arch.md`).
+
+- [ ] **Count nested mounts toward the stop.** A recursive fan-out in `mounted()` (each mount adds
+      more children) is counted on neither 1.3-rc1 nor 1.3.0: children queued from inside a
+      running settle job never find the queue empty, so they are never a counted pass (8,000 jobs,
+      2 counted, `zz-fable-arch-uncounted.test.js`). It yields on the one-second clock and is never
+      stopped. Owner: "Known limit, 1.4 backlog".
+- [ ] **One yield warning per awaited loop, not one per yield.** A loop over `await nextRender()`
+      logs a warning at every yield (59 in a 30,000-round blink), because the quiet task end that
+      releases its `nextRender()` also resets the yield streak. Keeping the streak across the
+      release hung the "echo 1 hop + loop" row in the Fable reader's try (`fable-arch.md` finding
+      1), so it needs its own design.
+
 ## Post-v1: known small issues (LOW, from the 2026-07-12 review)
 
 - Parser edges: unquoted attr values containing `/` truncate (`href=/docs`);
