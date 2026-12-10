@@ -40,6 +40,14 @@ describe('defineComponent: a member named then warns', function (it) {
     it('a method named then', () => {
         assert.equal(thenWarnings(() => defineComponent('xat-method', class extends Component { then() { return 1; } })), 1);
     });
+    it('a method named then: at defineComponent only, not again at an instance', () => {
+        let atDefine = 0, atInstances = 0;
+        atDefine = thenWarnings(() => defineComponent('xat-method2', class extends Component { then() { return 1; } }));
+        const a = document.createElement('xat-method2'), b = document.createElement('xat-method2');
+        atInstances = thenWarnings(() => { document.body.append(a); document.body.append(b); });
+        a.remove(); b.remove();
+        assert.deepEqual({ atDefine, atInstances }, { atDefine: 1, atInstances: 0 });
+    });
     it('a getter named then', () => {
         assert.equal(thenWarnings(() => defineComponent('xat-getter', class extends Component { get then() { return 1; } })), 1);
     });
