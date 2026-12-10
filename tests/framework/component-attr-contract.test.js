@@ -648,3 +648,29 @@ describe('Component Attribute Contract', function(it) {
         document.body.removeChild(host);
     });
 });
+
+// A defaulted string prop's mirror stays in step with what is stored when a render passes undefined
+// for it again (the owner resolves it to the default it already holds, and commits nothing)
+describe('Component Attribute Contract: a defaulted prop handed undefined', function(it) {
+    const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+    defineComponent('cac-dflt', class extends Component {
+        static props = { x: 'dflt' };
+        template() { return html`<i>${String(this.props.x)}</i>`; }
+    });
+    defineComponent('cac-dflt-host', class extends Component {
+        constructor(p) { super(p); this.state = { x: 'a', other: 0 }; }
+        template() { return html`<cac-dflt x="${this.state.x}"></cac-dflt><b>${this.state.other}</b>`; }
+    });
+    it('the attribute reads the stored value at every step', async () => {
+        const el = mount('cac-dflt-host'); await frame();
+        const c = el.querySelector('cac-dflt'), steps = [];
+        const step = async (label, fn) => { fn(); await frame(); steps.push(`${label}: ${c.getAttribute('x')}/${c.props.x}`); };
+        await step('undefined', () => { el.state.x = undefined; });
+        await step('an unrelated re-render', () => { el.state.other++; });
+        await step('the default written', () => { el.state.x = 'dflt'; });
+        await step('undefined again', () => { el.state.x = undefined; });
+        await step('null', () => { el.state.x = null; });
+        el.remove();
+        assert.deepEqual(steps, ['undefined: dflt/dflt', 'an unrelated re-render: dflt/dflt', 'the default written: dflt/dflt', 'undefined again: dflt/dflt', 'null: null/null']);
+    });
+});
