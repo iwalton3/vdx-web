@@ -125,7 +125,9 @@ class BestPracticesChapter extends TutChapter {
             <h2>None of this is on the honour system</h2>
             <p>
                 Every banned pattern above either <strong>throws</strong> or renders silently
-                wrong DOM, and the template lint catches all of them statically — run it in CI:
+                wrong DOM, except the inline ternary, which is unsupported: <code>when()</code> is
+                the form the renderer guarantees. The template lint catches all of them
+                statically — run it in CI:
             </p>
             <cl-code-block code="${this.state.lintCmd}" copyable="${true}"></cl-code-block>
             <p>

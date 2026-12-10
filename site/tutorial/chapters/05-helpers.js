@@ -45,8 +45,8 @@ class HelpersChapter extends TutChapter {
                 <strong>Banned:</strong> building lists or branches any other way.
                 <code>\${items.map(i =&gt; html\`…\`)}</code> <strong>throws</strong> — a raw
                 template array builds no keyed placeholders, so the DOM desyncs the moment the
-                list changes — and <code>\${cond ? html\`a\` : html\`b\`}</code> bypasses
-                <code>when()</code>'s stable placeholder. Use <code>each()</code> and
+                list changes — and <code>\${cond ? html\`a\` : html\`b\`}</code> is
+                unsupported: <code>when()</code> is the form the renderer guarantees. Use <code>each()</code> and
                 <code>when()</code>.
                 <span class="lint">Caught statically by <code>t8-list-control</code>.</span>
             </div>

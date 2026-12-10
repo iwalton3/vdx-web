@@ -137,7 +137,9 @@ that does not parse, and `node tests/node/dist-check.mjs` fails on a stale one.
 
 ## Banned Patterns
 
-Not style preferences - each one throws or renders silently wrong DOM. Full
+Not style preferences - each one throws or renders silently wrong DOM, except
+the inline ternary, which is unsupported and lint-enforced: `when()` is the form the renderer
+guarantees. Full
 table with fixes in [docs/tutorial.md](docs/tutorial.md#banned-patterns);
 `node tools/template-lint.js <dirs>` catches all of them statically.
 

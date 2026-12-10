@@ -254,6 +254,16 @@ Records for each, in the git dir: `triage/2026-12-09-v13-rc1-fable-pass/` (`owne
       releases its `nextRender()` also resets the yield streak. Keeping the streak across the
       release hung the "echo 1 hop + loop" row in the Fable reader's try (`fable-arch.md` finding
       1), so it needs its own design.
+- [ ] **Why does an inline ternary over component templates work?** The docs call it broken
+      ("throws or renders silently wrong DOM"); it does not reproduce on 1.2.0 or 1.3-rc1 - 7
+      shapes (`zz-plan-d7-ternary.test.js`) and the owner's own
+      `<div>${x ? html`<cc-1/><cc-2/>` : html`<cc-3/>`}</div>`, self-closing and explicit-close
+      (`zz-plan-d7-selfclose.test.js`): the DOM and the mount/unmount order match `when()`, 3/3.
+      1.3 keeps it unsupported and lint-enforced (`t8`). Owner (2026-12-10): "Keep it as
+      unsupported and lint-enforced, add a v1.4 backlog item to look at this deeper, when() uses
+      a special mechanism for branching so I am curious what hardened pathway is letting
+      ternaries work now and when it got fixed..." Both probes are kept in the git dir at
+      `triage/2026-12-09-v13-rc1-fable-pass/probes/`.
 
 ## Post-v1: known small issues (LOW, from the 2026-07-12 review)
 
