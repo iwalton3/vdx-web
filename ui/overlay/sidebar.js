@@ -89,7 +89,7 @@ export class ClSidebar extends Component {
     }
 
     close() {
-        this.emitChange(null, false, 'visible');
+        this.emitChange(null, false);
     }
 
     handleMaskClick() {
