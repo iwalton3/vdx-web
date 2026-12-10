@@ -129,7 +129,7 @@ that does not parse, and `node tests/node/dist-check.mjs` fails on a stale one.
 2. **Use `on-*` for ALL events** - Never use inline `onclick` or `addEventListener`
 3. **Use `x-model` for form inputs** - Two-way binding
 4. **Use `when()` and `each()`** - Not ternaries or manual loops
-5. **Call store methods on `.state`** - `store.state.method()`, not `store.method()`
+5. **Call factory-store methods on `.state`** (`store.state.method()`); a class store's methods are on the store.
 6. **Clean up in `unmounted()`** - Unsubscribe from stores, clear timers
 7. **Windowed lists**: use `createWindowing` (or `<cl-virtual-list>`) - never hand-roll spacer/range math
 8. **Row gestures** (drag-reorder, long-press): use `createRowGestures` and respect its passive-safety table

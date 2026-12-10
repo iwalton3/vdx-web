@@ -13,9 +13,10 @@ bundled Chrome 121, which has no `moveBefore`.
 
 The per-case detail behind the 1.3.0 release note. "Upgrading N" is item N of
 [v1.3-migrate.md](v1.3-migrate.md). "Form fields" and "Components and lifecycle" were sections of
-the release note as it was written at `98c2c14`. Their breaking items are now in v1.3-migrate.md
-under the smaller changes, and the rest under the release note's Fixed. "CHANGELOG at `98c2c14`"
-cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
+the release note as it was first written. Their breaking items are now in v1.3-migrate.md
+under the smaller changes, and the rest under the release note's Fixed. "The earlier release note"
+cites that wording, quoted whole in
+[earlier-release-note.md](upgrade-edge-cases-probes/earlier-release-note.md).
 
 ### 1.3 Upgrading 1
 
@@ -31,14 +32,14 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
   `''`; the field keeps the typed text. 1.2: the next re-render cleared it. Fix: write the field in
   the handler (`e.target.value = rest`). `cl-chips` had this shape and is fixed in 1.3.
 - Measured on: not measured; the rule above.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### A field with no handler, reset to the value state already holds
 - 1.3: `state.q = ''` while it was `''`, after the user typed, leaves the typed text; so does
   replacing the parent object (`state.draft = { name: '' }` while `draft.name` was already `''`).
   1.2: the re-render cleared it. Fix: use `x-model`, or write the element in the reset.
 - Measured on: not measured; the rule above.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### A handler that sets a field's value and resets it in the same handler
 - 1.3: with no `on-input` keeping state in step, `state.x = e.target.value; addTag(state.x); state.x = ''`
@@ -46,7 +47,7 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
   Fix: `e.target.value = ''` in the handler, or bind with `x-model`. No downstream binding had this
   shape.
 - Measured on: not measured; the rule above.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### An `on-input` / `on-change` handler that clamps, trims or rejects to a value state already holds
 - 1.3: `Math.min(10, ...)` with state at 10, `v.trim()` of a value that only gained spaces, or a
@@ -70,7 +71,7 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
 - `cl-input-number` and `cl-input-mask` had this shape and are fixed in 1.3: they keep the value in
   a `linked()` field.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 ### 1.3 Upgrading 2
 
@@ -91,7 +92,7 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
 - 1.3: Chromium's `moveBefore` keeps a moved element's `scrollTop`; Firefox's `moveBefore` and the
   plain insert reset it. 1.2: the insert reset it.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### The lifecycle docs' promise on a move
 - The lifecycle docs used to promise a balanced `unmounted()`/`mounted()` pair on "list
@@ -131,7 +132,7 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
   app code. Options-format `computed:` members, counted by grep: none in mrepo-web app code; the
   codemap count was not re-checked in the last sweep. No tool lists getters with side effects.
 - Measured on: those two apps' source, at the 1.3 review.
-- Evidence: not measured against 1.2 (a survey; CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 (a survey; [the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 ### 1.3 Upgrading 5
 
@@ -172,7 +173,7 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
 - Evidence: measured on both trees, [`set-after-append.js`](upgrade-edge-cases-probes/ui/set-after-append.js),
   [`read-once-paths.js`](upgrade-edge-cases-probes/ui/read-once-paths.js); 1.2's `inline` history: measured on both trees,
   [`switch-inline-connected.js`](upgrade-edge-cases-probes/ui/switch-inline-connected.js); the `panelsizes` and
-  `persistKey` history: not measured against 1.2 (CHANGELOG at `98c2c14`). That a script set comes after the first render: [`conn.test.js`](upgrade-edge-cases-probes/lib/conn.test.js)
+  `persistKey` history: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)). That a script set comes after the first render: [`conn.test.js`](upgrade-edge-cases-probes/lib/conn.test.js)
   `DBG conn`, identical on both trees.
 - Rule: [componentlib.md](componentlib.md#values-the-user-and-the-page-share)
 
@@ -186,7 +187,7 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
 - A change made while detached to `cl-calendar` `date-format` / `selection-mode`, `cl-input-mask`
   `mask` and `cl-virtual-list` `selected-index` is applied at reconnect, on both.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### `cl-accordion` `multiple` and `activeindex`
 - `cl-accordion` `multiple` is read at each click, as in 1.2: a change takes effect at the next
@@ -218,7 +219,7 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
 - An equal copy of an array or object passed on every render is no change (1.2 re-seeded
   `cl-chips` from it).
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### `cl-textarea` and a native `form.reset()`
 - 1.3, under `x-model` and `value=` + `on-change`: after the reset the field is `""`, the page
@@ -234,7 +235,7 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
   1.2 re-read the prop in `mounted()`. Across a move `cl-otp` no longer re-grabs focus, and
   `cl-code-block` fetches its `src` once.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### 1.2's state keys, by component
 - `internalValue` (`cl-input-text`, `cl-input-password`, `cl-input-search`, `cl-slider`,
@@ -249,20 +250,20 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
   `cl-*` class's prototype members, on both trees. Not covered: the state keys, which are not
   prototype members.
 - Evidence: the getters: measured on both trees, [`methods.js`](upgrade-edge-cases-probes/ui/methods.js) + [`methods-diff.mjs`](upgrade-edge-cases-probes/ui/methods-diff.mjs);
-  the state keys: not measured against 1.2 (CHANGELOG at `98c2c14`).
+  the state keys: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### A literal starting value
 - 1.3: given `activeindex="1"`, `active-index="1"` or `value="3"`, the component reads them as
   numbers where the value is numeric (`el.state.activeindex`; the prop itself keeps the string).
   1.2 used the string, so `activeindex="0"` opened no accordion tab and highlighted no stepper step.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### `cl-accordion`'s "nothing open"
 - 1.3: `null` in `change`'s `detail.value`. 1.2: `undefined`, which the framework then turned
   into tab 0 on a write-back.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### A late write of an older value
 - 1.3: `cl-input-text` and `cl-textarea` end at `abeh` when a page writes back each value after an
@@ -299,21 +300,21 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
 - 1.3: child emits 10, the page writes 50 back; each side's write is delivered, they loop, and the
   loop stop stops it with its `console.error` (see below). 1.2: a silent disagreement.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### The fields' events
 - `input`, validation, `search` and `complete` describe the text as typed, as on 1.2. `cl-otp` is
   accepted or cleared as a whole code (check it on `complete`; clear it by setting the state to
   `''`, plus `reset('value')` with `value=`), not rejected key by key.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 - Rule: [componentlib.md](componentlib.md#values-the-user-and-the-page-share)
 
 #### Known: after `reset('value')`
 - `cl-textarea`'s autoresize height and `cl-input-mask`'s "required" message stay as they were
   until the next input or blur.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### `cl-otp` Backspace
 - 1.3: Backspace on a filled box sends `change` once and `complete` at most once. 1.2: twice (from
@@ -351,19 +352,19 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
   `cl-input-number`: 1.2 sent a `change` on Enter in each binding; 1.3 none. Not covered: the
   digits filter and the `pattern` case.
 - Evidence: measured on both trees, [`event-matrix.js`](upgrade-edge-cases-probes/ui/event-matrix.js); the rest: not measured against 1.2
-  (CHANGELOG at `98c2c14`).
+  ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### Known: `cl-input-mask` under `x-model` reports its value on blur
 - So an Enter handler that "clears" it sets state to the `''` it already holds and the typed text
   stays, and a clear in a Tab keydown is followed by the blur's report of the typed text.
   Unchanged from 1.2.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### `cl-inplace`
 - A page change while the editor is open is the value when it closes.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### `cl-autocomplete` labels and picks
 - It shows the picked suggestion's label while the value is that pick, else the label of the
@@ -375,7 +376,7 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
   overwrote it with the typed text); text typed just before the component is moved is committed
   after the move (1.2 dropped it); a numeric value no longer throws when the list re-filters.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### `cl-calendar` re-formats
 - On a `date-format` or `selection-mode` change. A half-typed date is replaced when `date-format`
@@ -384,14 +385,14 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
 - Measured on: not measured. (`calendar-diff.js` runs the typing and page-write paths without a
   format change; there the trees differ only when the page writes an invalid date: 1.2 kept the
   old text, 1.3 shows the empty mask.)
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### Half-typed values across a move
 - A half-typed date or half-picked range (`cl-calendar`), or a half-typed mask (`cl-input-mask`),
   survives a move and the page's re-renders; 1.2 cleared it at reconnect. It is replaced when the
   value changes to one it no longer stands for, or by the component's `reset()`.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### `cl-input-mask`'s required error
 - 1.3: after blurring an emptied field, under `x-model` or `value=` + `on-change`, it reads "This
@@ -415,7 +416,7 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
   `show-strength` takes effect when it changes, with the meter for the current value (1.2 showed an
   empty meter until the next keystroke).
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 ### 1.3 Form fields
 
@@ -423,7 +424,7 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
 - A user's pick that the page never writes back is overwritten at the next re-render, as in 1.2,
   and when the options reload (cleared and refilled; new in 1.3).
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### `''`, `null`, `undefined` and `false` on a bound `<select>`
 - They behave as in 1.2: at first render they leave the browser default; after a value they
@@ -432,7 +433,7 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
   shows the first option at first render and the `""` option from the component's next re-render
   on, as in 1.2.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### Known: the select's `MutationObserver`
 - A bound `<select>` watches its options with a `MutationObserver` that is not disconnected when
@@ -473,14 +474,14 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
 - It accepts pasted, dropped and IME input through its mask (1.2 showed the raw text, then lost it
   at the next re-render).
 - Measured on: not measured (`mask-diff.js` types, it does not paste).
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 ### 1.3 Upgrading 7
 
 #### Why a getter in `propsChanged` was stale
 - 1.2 created getters at connect and invalidated them after the hook; 1.3 bumps the version first.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### Downstream
 - In vdx-web only `cl-autocomplete` reads one there (its label, to re-filter an open list), and
@@ -488,7 +489,7 @@ cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
   getters and options-format `computed:`; a getter reached through a helper method is not
   followed).
 - Measured on: those repositories' source, at the 1.3 review.
-- Evidence: not measured against 1.2 (a survey; CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 (a survey; [the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 ### 1.3 Upgrading 8
 
@@ -513,12 +514,12 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
 - Measured on: a component prop with default `"dflt"`, written `undefined` then `false`. Not
   covered: a value that resolves to what is stored.
 - Evidence: measured on both trees, [`p08-claims.test.js`](upgrade-edge-cases-probes/lib/p08-claims.test.js) `DBG undefinedProp`; the second
-  point: not measured against 1.2 (CHANGELOG at `98c2c14`).
+  point: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### A re-delivered `NaN`
 - 1.3: no change. 1.2: called `propsChanged(NaN, NaN)` on every render that passed it.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 ### 1.3 Upgrading 10
 
@@ -545,7 +546,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   the typed text.
 - Measured on: the Enter-clear: trusted input.
 - Evidence: pinned on 1.3 by `tests/e2e/run-trusted.mjs` (`fm:K2`); the rest: not measured
-  against 1.2 (CHANGELOG at `98c2c14`).
+  against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### The cost of a commit per microtask turn
 - One write a frame costs the same or less. With 300 children reading one value: 20 writing tasks
@@ -554,7 +555,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   run `propsChanged` 150,000 times in about 1 s (1.2: 300 times, about 0.65 s).
 - Measured on: the perf probe (300 children; K = 1, 5, 20 tasks a frame), headless Chrome.
 - Evidence: measured on both trees in the 1.3 microtask-commit spike (2026-12-04), [`perf.mjs`](upgrade-edge-cases-probes/s1/perf.mjs);
-  not re-run since; the awaited-write figure: not measured against 1.2 (CHANGELOG at `98c2c14`).
+  not re-run since; the awaited-write figure: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### `propsChanged` after every prop is stored
 - A parent template that changes two props of a child stores both, then calls `propsChanged` once
@@ -563,7 +564,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   value 2, unit km) is kept. A survey of the `cl-*` handlers, mrepo-web and codemap found none that
   wanted the old sibling.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### A value reaches every level in one commit
 - 1.2 committed one component level per frame (a value five components deep showed on the fifth
@@ -574,7 +575,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   writes back costs one pass per round. The longest chain found in `ui/`, mrepo-web and codemap
   forwards a value 2 levels.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### How a loop is stopped
 - A circuit breaker counts the effect flush, the commit and the settle queue once per pass. Past
@@ -637,7 +638,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
 - Measured on: the disconnect rule: one component whose `propsChanged('a')` removes it, batch
   `{ a, b }`.
 - Evidence: the disconnect rule: measured on both trees, [`p04-suspects.test.js`](upgrade-edge-cases-probes/lib/p04-suspects.test.js)
-  `DBG pcDisconnect` (saved output); the rest: not measured against 1.2 (CHANGELOG at `98c2c14`).
+  `DBG pcDisconnect` (saved output); the rest: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 - Rule: [components.md, propsChanged](components.md#propschangedprop-newvalue-oldvalue)
 
 #### A queued `propsChanged` whose prop changed since
@@ -658,7 +659,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   sibling's DOM sees it stale. No such handler in `ui/`, mrepo-web or codemap (the only nested
   `flushSync()` there, `cl-virtual-list`'s, is 1 deep).
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 - Rule: [reactivity.md](reactivity.md#what-flushsync-guarantees)
 
 #### `flushSync()` nested more than 10 deep
@@ -667,14 +668,14 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   200 and left about 3,000 stale. A loop that never settles through nested `flushSync()` calls is
   stopped by the loop stop (above); on 1.2 it ended in a `RangeError`.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### Known: a host-applied name that is also a prop
 - A host-applied name (`hidden`, `spellcheck`, `class`) that a component also declares as a prop
   can end with the older value after a nested `flushSync()`: the prop and the attribute disagree.
   Unchanged from 1.2; fixed in 1.4.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### Mount order: `propsChanged` before `mounted()`
 | case | 1.2 | 1.3 |
@@ -773,7 +774,7 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   user navigated to, the day they picked and the date they are typing (each unrelated parent
   render reset them on 1.2).
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### `cl-dialog` `style` and `dialog-style`
 - `style="width: 321px"` on a `cl-dialog`, in static HTML or a template, lands on the host and the
@@ -802,16 +803,16 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
 #### `flushSync()` called from inside an effect
 - It does one pass, as before; elsewhere `flushSync()` runs until nothing is pending (Upgrading 11).
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### Known: an overlay moved while open
 - An overlay `cl-*` that is open while it is moved in a browser without `moveBefore` comes back
   with its panel out of the top layer; toggling it closes and reopens it normally. Unchanged from
   1.2.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
 #### Keyboard navigation
 - `cl-dropdown` and `cl-autocomplete`: 1.2 scrolled to the previous option.
 - Measured on: not measured.
-- Evidence: not measured against 1.2 (CHANGELOG at `98c2c14`).
+- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
