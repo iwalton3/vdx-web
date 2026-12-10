@@ -39,11 +39,11 @@ ext install Tobermory.es6-string-html
 Use a `/*css*/` comment in your styles to get highlighting:
 
 ```javascript
-styles: /*css*/`
+static styles = /*css*/`
     .button {
         background: #007bff;
     }
-`
+`;
 ```
 
 ## Hello World

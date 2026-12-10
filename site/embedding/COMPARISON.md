@@ -176,89 +176,100 @@ async function showSettingsModal() {
 ## Framework Version
 
 ```javascript
-import { defineComponent, html, when, each } from './framework-bundle.js';
+import { defineComponent, Component, html, when, each } from './framework-bundle.js';
 
-defineComponent('settings-modal', {
-    props: {
+class SettingsModal extends Component {
+    static props = {
         visible: false
-    },
+    };
 
-    data() {
-        return {
+    static styles = /*css*/`
+        .modal-container {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.75);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        /* ... more styles ... */
+    `;
+
+    constructor(props) {
+        super(props);
+        this.state = {
             settings: jmpInfo.settings,
             sections: jmpInfo.sections,
             descriptions: jmpInfo.settingsDescriptions
         };
-    },
+    }
 
-    methods: {
-        close() {
-            // Emit change event for parent to handle
-            this.emitChange(null, false);
-            // Remove from DOM (this is a dynamically created modal)
-            this.remove();
-        },
+    close() {
+        // Emit change event for parent to handle
+        this.emitChange(null, false);
+        // Remove from DOM (this is a dynamically created modal)
+        this.remove();
+    }
 
-        handleOverlayClick(e) {
-            if (e.target.classList.contains('modal-container')) {
-                this.close();
-            }
-        },
-
-        updateSetting(section, key, value) {
-            this.state.settings[section][key] = value;
-        },
-
-        renderSetting(section, setting) {
-            const value = this.state.settings[section][setting.key];
-            const label = setting.displayName || setting.key;
-
-            if (setting.options) {
-                // Select dropdown
-                return html`
-                    <div class="form-group">
-                        <label class="form-label">
-                            ${label}
-                            ${when(setting.help, html`
-                                <span class="help-icon">
-                                    <span class="tooltip">${setting.help}</span>
-                                </span>
-                            `)}
-                        </label>
-                        <select
-                            value="${value}"
-                            on-change="${(e) => this.updateSetting(section, setting.key, e.target.value)}">
-                            ${each(setting.options, opt => html`
-                                <option value="${opt.value}" selected="${opt.value === value ? true : undefined}">
-                                    ${opt.title}
-                                </option>
-                            `)}
-                        </select>
-                    </div>
-                `;
-            } else if (setting.inputType === 'textarea') {
-                // Textarea
-                return html`
-                    <div class="form-group">
-                        <label class="form-label">${label}</label>
-                        <textarea on-change="${(e) => this.updateSetting(section, setting.key, e.target.value)}">${value}</textarea>
-                    </div>
-                `;
-            } else {
-                // Checkbox
-                return html`
-                    <div class="form-group">
-                        <label class="checkbox-label">
-                            <input type="checkbox"
-                                   checked="${value}"
-                                   on-change="${(e) => this.updateSetting(section, setting.key, e.target.checked)}">
-                            ${label}
-                        </label>
-                    </div>
-                `;
-            }
+    handleOverlayClick(e) {
+        if (e.target.classList.contains('modal-container')) {
+            this.close();
         }
-    },
+    }
+
+    updateSetting(section, key, value) {
+        this.state.settings[section][key] = value;
+    }
+
+    renderSetting(section, setting) {
+        const value = this.state.settings[section][setting.key];
+        const label = setting.displayName || setting.key;
+
+        if (setting.options) {
+            // Select dropdown
+            return html`
+                <div class="form-group">
+                    <label class="form-label">
+                        ${label}
+                        ${when(setting.help, html`
+                            <span class="help-icon">
+                                <span class="tooltip">${setting.help}</span>
+                            </span>
+                        `)}
+                    </label>
+                    <select
+                        value="${value}"
+                        on-change="${(e) => this.updateSetting(section, setting.key, e.target.value)}">
+                        ${each(setting.options, opt => html`
+                            <option value="${opt.value}" selected="${opt.value === value ? true : undefined}">
+                                ${opt.title}
+                            </option>
+                        `)}
+                    </select>
+                </div>
+            `;
+        } else if (setting.inputType === 'textarea') {
+            // Textarea
+            return html`
+                <div class="form-group">
+                    <label class="form-label">${label}</label>
+                    <textarea on-change="${(e) => this.updateSetting(section, setting.key, e.target.value)}">${value}</textarea>
+                </div>
+            `;
+        } else {
+            // Checkbox
+            return html`
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox"
+                               checked="${value}"
+                               on-change="${(e) => this.updateSetting(section, setting.key, e.target.checked)}">
+                        ${label}
+                    </label>
+                </div>
+            `;
+        }
+    }
 
     template() {
         return html`
@@ -286,20 +297,10 @@ defineComponent('settings-modal', {
                 </div>
             </div>
         `;
-    },
+    }
+}
 
-    styles: /*css*/`
-        .modal-container {
-            position: fixed;
-            top: 0; left: 0; right: 0; bottom: 0;
-            background: rgba(0, 0, 0, 0.75);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        /* ... more styles ... */
-    `
-});
+defineComponent('settings-modal', SettingsModal);
 
 // Usage
 function showSettingsModal() {

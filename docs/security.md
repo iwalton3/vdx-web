@@ -340,7 +340,7 @@ mounted() {
     // Add global event listener
     this._handleResize = () => this.handleResize();
     window.addEventListener('resize', this._handleResize);
-},
+}
 
 unmounted() {
     // ✅ REQUIRED - Clean up to prevent leaks
@@ -365,7 +365,7 @@ unmounted() {
 // ✅ CORRECT - Cleanup timer
 mounted() {
     this._timer = setTimeout(() => this.doSomething(), 5000);
-},
+}
 unmounted() {
     clearTimeout(this._timer);
 }
@@ -377,7 +377,7 @@ needs no cleanup. A `subscribe()` made by hand (for a side effect) must be undon
 // ✅ CORRECT - Cleanup subscription
 mounted() {
     this.unsubscribe = myStore.subscribe(state => { document.title = state.title; });
-},
+}
 unmounted() {
     if (this.unsubscribe) this.unsubscribe();
 }
@@ -389,7 +389,7 @@ unmounted() {
 mounted() {
     this._handleScroll = () => this.handleScroll();
     window.addEventListener('scroll', this._handleScroll);
-},
+}
 unmounted() {
     window.removeEventListener('scroll', this._handleScroll);
 }
