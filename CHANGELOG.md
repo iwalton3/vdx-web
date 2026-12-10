@@ -29,12 +29,18 @@ links to its full entry there, with what to change. The measured cases behind ea
 - **Prop and attribute writes commit on a microtask**, before paint, as one batch for the whole
   tree. Hidden tabs commit too. Many prop-writing tasks a frame now cost more than in 1.2.
   [10](docs/v1.3-migrate.md#10-prop-and-attribute-writes-commit-on-a-microtask)
-- **A loop of writes that never settles is stopped.** Past a budget, work yields to the next task
-  with a `console.warn`. At 50,000 passes without a quiet task it is stopped, with a
-  `console.error` and a message at the top of the page. `onLoopStop(fn)` replaces the message.
+- **A loop of writes that never settles is stopped.** Past a budget (1,000 passes, or a second of
+  rendering), work yields to the next task with a `console.warn`. At 50,000 passes without a quiet
+  task it is stopped, with a `console.error` and a message at the top of the page.
+  `onLoopStop(fn)` replaces the message. A loop that awaits a timer, a frame or `nextRender()`
+  between steps lets a task end quiet and is not stopped.
   [10](docs/v1.3-migrate.md#10-prop-and-attribute-writes-commit-on-a-microtask)
 - **An error in `propsChanged` or a commit no longer stops the rest of the work.** The first error
   goes to the caller and later ones to a timer.
+  [10](docs/v1.3-migrate.md#10-prop-and-attribute-writes-commit-on-a-microtask)
+- **`flushSync()` runs `mounted()` of the components it creates before it returns**, and mounts a
+  whole-template switch; 1.2 ran both on a microtask after it returned. A `flushSync()`
+  nested more than 10 deep returns without nesting further, with a `console.error`.
   [10](docs/v1.3-migrate.md#10-prop-and-attribute-writes-commit-on-a-microtask)
 - **A prop written before `mounted()` is delivered after it**, in order, each with its `oldValue`;
   `mounted()` reads the latest value.
@@ -46,7 +52,8 @@ links to its full entry there, with what to change. The measured cases behind ea
   [4](docs/v1.3-migrate.md#4-computed-getters-are-lazy)
 - **`propsChanged` is one call per change**, made after every prop of the update is stored, and a
   getter read inside it sees the new value. A change made while detached is not delivered; reads
-  see it. [5](docs/v1.3-migrate.md#5-changes-made-while-a-component-is-detached),
+  see it. In a `setProps()` batch, a stale queued call is skipped when an earlier handler rewrote
+  that prop. [5](docs/v1.3-migrate.md#5-changes-made-while-a-component-is-detached),
   [7](docs/v1.3-migrate.md#7-a-getter-read-inside-propschanged-sees-the-new-value),
   [8](docs/v1.3-migrate.md#8-a-props-change-is-one-propschanged-call)
 - Keyed-list items are disposed in one order; `json-*` hydration on a reconnect is committed like
@@ -69,9 +76,11 @@ links to its full entry there, with what to change. The measured cases behind ea
 - **A vendored componentlib needs `lib/utils.js` and `ui/overlay/scroll-lock.js`**; re-vendor
   `dist/` and the tools together.
   [13](docs/v1.3-migrate.md#13-re-vendor-dist-the-tools-and-the-componentlib-together)
-- Smaller: `cl-checkbox`'s tick rule, `cl-accordion`'s `null`, `cl-code-runner`'s Reset,
-  `cl-dialog`'s `dialog-style`, removed undocumented methods, and `--primary-text`.
-  [Smaller `cl-*` changes](docs/v1.3-migrate.md#smaller-cl--changes)
+- `cl-accordion` reports "nothing open" as `null`
+  ([6](docs/v1.3-migrate.md#6-user-changed-values-are-linked-fields)), and `cl-code-runner`'s Reset
+  drops edits and the open tab ([14, continued](docs/v1.3-migrate.md#14-continued-cl-code-runners-reset)).
+- Smaller: `cl-checkbox`'s tick rule, `cl-dialog`'s `dialog-style`, removed undocumented methods,
+  and `--primary-text`. [Smaller `cl-*` changes](docs/v1.3-migrate.md#smaller-cl--changes)
 
 #### Fixes to previously broken behaviour
 
@@ -103,7 +112,8 @@ links to its full entry there, with what to change. The measured cases behind ea
   `usesMoveBefore()`.
 - `Component` has empty `mounted()`, `unmounted()`, `afterRender()` and `propsChanged()`, so
   `super.mounted()` works from any subclass.
-- `reset(name?)` on 24 `cl-*` components; `cl-dialog` `dialog-style`; scoped styles'
+- `reset(name?)` on 26 `cl-*` components (the 24 with `linked()` fields, plus `cl-checkbox` and
+  `cl-input-number`); `cl-dialog` `dialog-style`; scoped styles'
   `:host-context(X)`.
 
 ### Fixed
@@ -113,11 +123,15 @@ links to its full entry there, with what to change. The measured cases behind ea
   - `cl-chips` clears its box after a paste.
   - `cl-input-mask` takes pasted, dropped and IME input.
   - A numeric `cl-*` literal (`activeindex="0"`) is read as a number.
-  - `cl-otp`, `cl-tree` key `0`, `cl-input-password` `show-strength`, `cl-autocomplete` labels and
-    pending picks, `cl-calendar` format changes and `Date` compares, and `cl-inplace`.
+  - `cl-autocomplete` shows a suggestion's label for a value the page sets (`value="us"` shows
+    "United States"), and keeps pending picks.
+  - `cl-otp`'s `autofocus` applies at first mount only, so a move no longer takes focus.
+  - `cl-otp`, `cl-tree` key `0`, `cl-input-password` `show-strength`, `cl-calendar` format changes
+    and `Date` compares, and `cl-inplace`.
   - A half-typed `cl-calendar` or `cl-input-mask` value survives a move.
-- **Components:** keyboard navigation in `cl-dropdown` and `cl-autocomplete` keeps the active
-  option in view. Two stacked modals share one body scroll lock.
+- **Components:** keyboard navigation in `cl-dropdown`, `cl-autocomplete` and `cl-multiselect`
+  keeps the active option in view. Two stacked modals share one body scroll lock. A defaulted
+  prop's host attribute is no longer removed when a render passes `undefined` for it.
 - **Templates and lists:**
   - `memoEach()` that first renders empty populates later.
   - `memoEach()` renders pushed rows and reuses valid cached rows.
@@ -126,15 +140,25 @@ links to its full entry there, with what to change. The measured cases behind ea
   - `versionedList`'s `sort`/`reverse` return the tracked list.
   - `0 in arr` and `Object.keys()` re-run when they should.
   - `memoize()` sees in-place mutation.
+  - `awaitThen()`'s callback no longer runs an extra time with `(resolve, reject)`, and
+    `whenMounted()` on an `<x-await-then>` settles. A component member named `then` warns
+    ([14](docs/v1.3-migrate.md#14-minor-changes-to-undocumented-behaviour)).
 - **Scoped styles:** `:host(X)` matches nested parentheses. Also fixed:
   - Styles keep their tail when `:host` is expanded.
   - `@font-face`, `@property`, `@page`, `@import` and `@layer a, b;` pass through unscoped.
   - A `}` inside a string no longer ends a rule.
-- **Router:** an outlet attached before the first navigation renders, and `router-link` leaves
+- **Router:** an outlet attached before the first navigation resolves no longer shows
+  page-not-found first, and `router-link` leaves
   modified and non-primary clicks to the browser.
 - **Template parser and SVG:** static text after a leading `${}` in an attribute is kept, and SVG
   attributes built outside an `<svg>` keep their case
   ([smaller fixes](docs/v1.3-migrate.md#smaller-fixes-that-change-output)).
+
+### Browsers
+
+- The floor is Chrome/Edge 80, Firefox 75 and Safari 16 ([README](README.md#browser-compatibility)).
+  `node tests/node/dist-check.mjs` refuses the newer syntax and APIs it lists in `lib/`, `ui/` and
+  `dist/`.
 
 ### Size and speed
 
