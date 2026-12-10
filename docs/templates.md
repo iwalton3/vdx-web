@@ -1354,17 +1354,15 @@ shows something readable, and is not written at all for an object or a function.
 template() {
     return html`
         <form on-submit-prevent="handleSubmit">
-            <input type="text" id="username" value="${this.state.username}">
+            <input type="text" x-model="username">
             <input type="submit" value="Submit">
         </form>
     `;
 }
 
 async handleSubmit(e) {
-    // preventDefault already called by on-submit-prevent
-    const input = this.querySelector('#username');
-    this.state.username = input.value;
-
+    // preventDefault already called by on-submit-prevent;
+    // x-model has kept this.state.username current - no DOM read
     await this.saveData();
 }
 

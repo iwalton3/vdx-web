@@ -261,23 +261,21 @@ class UserProfile extends Component {
         this.loadUser();
     }
 
-    // Watch for prop changes using the computed pattern
-    template() {
-        // Re-render whenever params change
-        const userId = this.props.params.id;
-
-        // Side effect: load user when id changes
-        if (userId && userId !== this._lastUserId) {
-            this._lastUserId = userId;
+    // A navigation to this route with another id hands the component new params.
+    // A side effect belongs here, not in template() (a render must not start work)
+    propsChanged(prop, params, oldParams) {
+        if (prop === 'params' && params.id !== (oldParams && oldParams.id)) {
             this.loadUser();
         }
+    }
 
+    template() {
         return html`
             <div>
                 ${when(this.state.user, html`
                     <h1>${this.state.user.name}</h1>
                 `, html`
-                    <p>Loading user ${userId}...</p>
+                    <p>Loading user ${this.props.params.id}...</p>
                 `)}
             </div>
         `;
