@@ -209,7 +209,7 @@ template() {
 **Note:** Getters must be pure derivations of state/stores/props. Names that collide with props or methods are skipped with a warning. (In the legacy options format, the equivalent is the `computed: { total() {...} }` option, which uses plain functions rather than `get` accessors.)
 
 #### this.emitChange(event, value, [propName])
-Helper to emit change events for x-model compatibility. Stops propagation of the original event and dispatches a `change` CustomEvent with `detail: { value }`. **Deprecated:** the third argument, `propName`, has no effect; omit it.
+Helper to emit change events for x-model compatibility. Stops propagation of the original event and dispatches a `change` CustomEvent with `detail: { value }`. The third argument, `propName`, is ignored in 1.3.
 
 ```javascript
 handleInput(e) {

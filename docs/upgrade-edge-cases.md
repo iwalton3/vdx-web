@@ -551,8 +551,10 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
 #### The cost of a commit per microtask turn
 - One write a frame costs the same or less. With 300 children reading one value: 20 writing tasks
   a frame ran at 36 fps (60 on 1.2). `cl-code-editor` reads scroll metrics in `propsChanged`.
-  1000 writes in one task, each followed by an `await`, beside 300 children reading the value,
-  run `propsChanged` 150,000 times in about 1 s (1.2: 300 times, about 0.65 s).
+  Writes in one task, each followed by an `await`, beside 300 children reading the value, run
+  `propsChanged` 150 times a write (1.2: 300 times in all for 1000 writes, about 0.65 s). Past
+  about 250 writes the framework yields and the rest land together in the next task: on 1.3.0,
+  1000 such writes run it 37,800 times in about 0.3 s, with the yield warning.
 - Measured on: the perf probe (300 children; K = 1, 5, 20 tasks a frame), headless Chrome.
 - Evidence: measured on both trees in the 1.3 microtask-commit spike (2026-12-04), [`perf.mjs`](upgrade-edge-cases-probes/s1/perf.mjs);
   not re-run since; the awaited-write figure: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).

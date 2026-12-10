@@ -177,7 +177,8 @@ links to its full entry there, with what to change. The measured cases behind ea
 
 ### Deprecated (still working in all of 1.x)
 
-- `opt()`, `createMemoCache()` / `{ itemCache }`, and `emitChange`'s third argument.
+- `opt()` and `createMemoCache()` / `{ itemCache }`.
+- `emitChange`'s third argument is ignored in 1.3; passing it is harmless.
 - `pruneTemplateCache()` is a no-op: the template cache is now a `WeakMap`.
 
 ### Tooling

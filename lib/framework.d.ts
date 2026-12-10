@@ -114,7 +114,7 @@ export interface ComponentInstance<
    * Emit a change event for x-model binding.
    * @param e - The original event (will have propagation stopped)
    * @param value - The new value to emit
-   * @param propName - Ignored. @deprecated The third argument has no effect; omit it.
+   * @param propName - Ignored in 1.3.
    */
   emitChange(e: Event | null, value: unknown, propName?: string): void;
 
@@ -440,7 +440,7 @@ export abstract class Component<P = any, S = any, St = any> extends HTMLElement 
    * Emit a change event for x-model binding.
    * @param e - The original event (will have propagation stopped)
    * @param value - The new value to emit
-   * @param propName - Ignored. @deprecated The third argument has no effect; omit it.
+   * @param propName - Ignored in 1.3.
    */
   emitChange(e: Event | null, value: unknown, propName?: string): void;
 
