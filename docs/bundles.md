@@ -18,7 +18,7 @@ Located in `dist/`:
 Complete framework bundle including:
 - **Component system:** `defineComponent`
 - **Reactivity:** `reactive`, `createEffect`, `computed`, `isReactive`, `watch`, `memo`, `trackAllDependencies`
-- **Template system:** `html`, `when`, `each`, `raw`, `pruneTemplateCache`
+- **Template system:** `html`, `when`, `each`, `raw`
 - **Store system:** `Store` (class), `createStore`
 
 **Usage:**

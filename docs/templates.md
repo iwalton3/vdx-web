@@ -784,9 +784,9 @@ memoEach(array, mapFn, keyFn, [options])
 
 - `array` - Array to iterate over
 - `mapFn` - Function to render each item: `(item, index) => html\`...\``
-- `keyFn` - **Required** - Function to extract unique key: `item => item.id`
+- `keyFn` - Function to extract unique key: `item => item.id`. Without one, `memoEach()` renders as a plain unkeyed `each()`: nothing is memoized
 - `options` - Optional options object (a bare `Map` is also accepted as an explicit cache for backward compatibility):
-  - `cache` - Explicit cache Map (see below for when this is needed)
+  - `cache` - **Deprecated** (still working in 1.x): each `${memoEach(...)}` slot keeps its own cache
   - `trustKey` - If `true`, compare by key alone instead of item reference. Useful for virtual scroll where items may be recreated object refs with the same key.
   - `deps` - Array of external dependencies; when any value changes, ALL item caches are busted (see "External State Dependencies" below)
 
@@ -799,26 +799,6 @@ template() {
             html`${memoEach(this.state.songs, s => html`...`, s => s.id)}`
         )}
         ${memoEach(this.state.playlists, p => html`...`, p => p.id)}
-    `;
-}
-```
-
-**Same array rendered differently - use explicit caches:**
-```javascript
-// When rendering the SAME array with different templates, use explicit caches
-state = {
-    items: [],
-    _cacheA: new Map(),  // Explicit cache
-    _cacheB: new Map()   // Explicit cache
-};
-template() {
-    return html`
-        <div class="view-a">
-            ${memoEach(this.state.items, i => html`<div>${i.a}</div>`, i => i.id, this.state._cacheA)}
-        </div>
-        <div class="view-b">
-            ${memoEach(this.state.items, i => html`<span>${i.b}</span>`, i => i.id, this.state._cacheB)}
-        </div>
     `;
 }
 ```
@@ -943,6 +923,8 @@ ${contain(() => html`<span>${this.state.timer}</span>`)}
 Use `contain()` when you just need isolation without the overhead of defining a full component.
 
 ### opt() - Automatic Fine-Grained Reactivity
+
+**Deprecated** (still working in all of 1.x): `opt()` needs `eval()` at runtime. Use the build-time optimizer, `tools/optimize.js`, instead ([optimization.md](optimization.md)).
 
 The `opt()` function enables Solid-style fine-grained reactivity by automatically wrapping ALL template expressions in `html.contain()`. This gives you the benefits of `contain()` without manually wrapping each expression.
 

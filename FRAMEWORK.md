@@ -163,7 +163,8 @@ ${awaitThen(promise, data => html`<p>${data}</p>`, html`<p>Loading...</p>`)}
 // Trusted HTML only
 ${raw(trustedHtml)}
 
-// Fine-grained reactivity (auto-contain all expressions)
+// Fine-grained reactivity (auto-contain all expressions) - opt() is DEPRECATED (still works in
+// 1.x): use the build-time optimizer, tools/optimize.js (docs/optimization.md)
 import { opt } from './lib/opt.js';
 template: eval(opt(function() {
     return html`<p>${this.state.count}</p>`;  // Each ${} is isolated

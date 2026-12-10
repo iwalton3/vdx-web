@@ -331,7 +331,7 @@ Use this when migrating incrementally or when some templates shouldn't be optimi
 
 ### Runtime (`eval(opt())`)
 
-For development without a build step:
+**Deprecated** (still working in all of 1.x): use the build-time optimizer above. For development without a build step:
 
 ```javascript
 import { opt } from './lib/opt.js';

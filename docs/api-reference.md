@@ -333,7 +333,7 @@ Memoized list rendering - caches rendered templates per item key.
 **Parameters:**
 - `array` (Array) - Array to iterate over
 - `mapFn` (function) - Function that returns template for each item
-- `keyFn` (function) - **Required** - Function to extract unique key from item
+- `keyFn` (function) - Function to extract unique key from item. Without one, it renders as a plain unkeyed `each()`: nothing is memoized
 - `options` (object, optional) - `{ cache, trustKey, deps, onReorder }` (`onReorder` as for `each()`). A bare `Map` is also accepted as an explicit cache for backward compatibility.
   - `cache` (Map) - Explicit cache (only needed when same array rendered with different templates)
   - `trustKey` (boolean) - Compare by key alone instead of item reference (virtual scroll)

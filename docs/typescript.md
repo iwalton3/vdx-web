@@ -562,7 +562,7 @@ class StarRating extends Component {
   setRating(rating: number): void {
     // emitChange makes the component x-model compatible
     // Parameters: (event, newValue, propName)
-    this.emitChange(null, rating, 'value');
+    this.emitChange(null, rating);
   }
 
   template() {

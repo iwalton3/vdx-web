@@ -1662,7 +1662,7 @@ defineComponent('playlist-view', class extends Component {
 - Cache is automatically scoped to the component
 - Stale cache entries are cleaned up when items leave the array
 
-**The key function is required** - it tells `memoEach()` how to identify each item uniquely.
+**Pass a key function** - it tells `memoEach()` how to identify each item uniquely. Without one, `memoEach()` renders as a plain unkeyed `each()` and memoizes nothing.
 
 ### Virtual Scroll with cl-virtual-list
 
@@ -1771,6 +1771,8 @@ ${memoEach(this.state.songs, ...)}  // Not affected by player-time's updates
 **The Rule:** If a template has both high-frequency updates AND expensive content, use `contain()` to isolate the high-frequency part.
 
 ### Automatic Fine-Grained Reactivity with opt()
+
+**Deprecated** (still working in all of 1.x): `opt()` needs `eval()` at runtime. Use the build-time optimizer, `tools/optimize.js`, instead (see **Build-Time Optimizer** below).
 
 Instead of manually wrapping each expression with `contain()`, you can use `opt()` to automatically wrap ALL template expressions:
 
@@ -1921,24 +1923,13 @@ template() {
 
 **Why this matters:** When `opt()` transforms `${count}` to `${html.contain(() => count)}`, the closure captures the variable's *value*, not the reactive path. With no reactive access inside the closure, it never re-runs.
 
-**Same applies to when()/each() function callbacks** (they also create reactive boundaries):
-
-```javascript
-// ❌ BAD - isAdmin captured before callback
-const isAdmin = this.stores.auth.isAdmin;
-${when(isAdmin, () => html`<admin-panel></admin-panel>`)}
-
-// ✅ GOOD - Access inside callback
-${when(this.stores.auth.isAdmin, () => html`<admin-panel></admin-panel>`)}
-```
-
 **Note:** This doesn't apply to `memoEach()`'s external state pattern, where capturing values outside is intentional. See [templates.md](templates.md) for details.
 
 ### Performance Tips Summary
 
 | Technique | Use When | Benefit |
 |-----------|----------|---------|
-| `opt()` | Many reactive expressions in one template | Auto-wraps all expressions |
+| `opt()` (deprecated) | Many reactive expressions in one template | Auto-wraps all expressions; prefer `optimize.js` |
 | `contain()` | High-frequency updates mixed with expensive content | Isolates update scope |
 | `memoEach()` | Expensive item templates | Caches rendered items |
 | `rafThrottle()` | Scroll/resize handlers | Limits to 60fps max |

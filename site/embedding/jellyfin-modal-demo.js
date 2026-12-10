@@ -134,7 +134,7 @@ class SettingsModal extends Component {
 
     close() {
         // Emit change event for parent to handle
-        this.emitChange(null, false, 'visible');
+        this.emitChange(null, false);
         // Remove from DOM (this is a dynamically created modal)
         this.remove();
     }
