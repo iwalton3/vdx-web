@@ -1528,7 +1528,7 @@ defineComponent('my-counter', MyCounter);
 
 Also exported from `./lib/utils.js`:
 
-- `memoize(fn)` - Cache function results by JSON-stringified arguments
+- `memoize(fn)` - Cache the last result; recomputes when an argument differs shallowly from the last call's
 - `debounce(fn, delay)` / `throttle(fn, limit)` / `rafThrottle(fn)` - Rate-limiting wrappers
 - `fetchJSON(url, options)` - `fetch` wrapper that handles JSON encoding/decoding and errors
 - `eventBus` - Simple global pub/sub (`on`, `off`, `emit`)
