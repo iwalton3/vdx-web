@@ -968,7 +968,7 @@ export default defineComponent('my-component', MyComponent);
 **subscribe(callback)** - Runs the callback now and again whenever the state *it reads* changes (it is an effect: a callback that reads no key, like `s => this.data = s`, never runs again). Factory stores pass the state; class stores pass the store instance (equivalent reads in practice, since state keys are promoted onto it):
 ```javascript
 const unsubscribe = myStore.subscribe(state => {
-    console.log('State:', state);  // Runs now, then on every change
+    console.log('count:', state.count);  // Runs now, then whenever count changes
 });
 
 // Later: cleanup
@@ -998,7 +998,7 @@ const userPrefs = localStore('user-prefs', { theme: 'light' });
 
 // Subscribe to changes
 userPrefs.subscribe(state => {
-    console.log('Preferences updated:', state);
+    console.log('Theme:', state.theme);  // reads theme, so it re-runs when theme changes
 });
 
 // Update store (automatically persists)
@@ -1072,31 +1072,6 @@ defineComponent('counter-sum', CounterSum);
 ```
 
 Computed properties are lazy and cached (the getter only re-runs when a dependency changed and the value is read again), invalidate on state, store, and prop changes, and are disposed on unmount. (In the legacy options format, the equivalent is the `computed: { sum() {...} }` option, which requires plain functions rather than `get` accessors.)
-
-You can also use the standalone `computed()` manually when you need explicit control:
-
-```javascript
-import { defineComponent, Component, html, computed } from './lib/framework.js';
-
-class CounterSumManual extends Component {
-    state = { a: 1, b: 2 };
-
-    template() {
-        // Note: mounted() runs after the first render, so guard the access
-        return html`<p>Sum: ${this._sum?.get() ?? 0}</p>`;
-    }
-
-    mounted() {
-        this._sum = computed(() => this.state.a + this.state.b);
-    }
-
-    unmounted() {
-        if (this._sum) this._sum.dispose();
-    }
-}
-
-defineComponent('counter-sum-manual', CounterSumManual);
-```
 
 ## Memo
 
@@ -1318,13 +1293,17 @@ watch(
 
 ## Dark Theme
 
-Global dark theme store with automatic body class management:
+A global theme store, `darkTheme` (`{ mode: 'auto' | 'light' | 'dark' }`), and
+`startThemeSync()`, which keeps `<body>`'s `dark` class in step with it:
 
 ```javascript
-import { darkTheme } from './lib/utils.js';
+import { cycleThemeMode, startThemeSync } from './lib/utils.js';
+
+mounted() { this._stopTheme = startThemeSync(); }
+unmounted() { this._stopTheme(); }
 
 toggleDarkMode() {
-    darkTheme.update(s => ({ enabled: !s.enabled }));
+    cycleThemeMode();   // auto -> light -> dark -> auto (setThemeMode(mode) sets one)
 }
 ```
 
@@ -1381,8 +1360,8 @@ async save() {
 import { notifications } from './lib/utils.js';
 
 // Subscribe to all notifications
-notifications.subscribe(notifs => {
-    console.log('Current notifications:', notifs);
+notifications.subscribe(({ list }) => {
+    console.log('Current notifications:', list.length);  // reads list, so it re-runs on a change
 });
 ```
 

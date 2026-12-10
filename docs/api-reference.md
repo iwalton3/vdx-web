@@ -1115,7 +1115,7 @@ const counterStore = createStore({
 
 // Subscribe to changes
 const unsubscribe = counterStore.subscribe(state => {
-    console.log('State:', state);
+    console.log('count:', state.count);  // re-runs when count changes
 });
 
 // Update state
@@ -1139,7 +1139,7 @@ Subscribe to store changes. The callback runs once immediately at subscription t
 
 ```javascript
 const unsubscribe = store.subscribe(state => {
-    console.log('State changed:', state);
+    console.log('count changed:', state.count);  // runs again only for keys it reads
 });
 
 // Later
@@ -1417,23 +1417,27 @@ Reactive store of current notifications.
 ```javascript
 import { notifications } from './lib/utils.js';
 
-notifications.subscribe(notifs => {
-    console.log('Notifications:', notifs);
+notifications.subscribe(({ list }) => {
+    console.log('Notifications:', list.length);  // reads list, so it re-runs on a change
 });
 ```
 
 ### darkTheme
 
-Reactive store for dark theme.
+Reactive store for the theme, persisted to localStorage: `{ mode: 'auto' | 'light' | 'dark' }`.
+`'auto'` follows the OS `prefers-color-scheme`.
 
 ```javascript
-import { darkTheme } from './lib/utils.js';
+import { darkTheme, setThemeMode, cycleThemeMode, startThemeSync } from './lib/utils.js';
 
-// Toggle dark mode
-darkTheme.update(s => ({ enabled: !s.enabled }));
+setThemeMode('dark');           // or 'light', 'auto'; anything else falls back to 'auto'
+cycleThemeMode();               // auto -> light -> dark -> auto; returns the new mode
+console.log(darkTheme.state.mode);
 
-// Check current state
-console.log(darkTheme.state.enabled);
+// Nothing changes the page until something applies the mode: startThemeSync() keeps
+// <body>'s `dark` class in step with the store (and with the OS while in 'auto').
+// Call it from a component's mounted(), and its return value in unmounted().
+const stop = startThemeSync();
 ```
 
 ### sleep(ms)

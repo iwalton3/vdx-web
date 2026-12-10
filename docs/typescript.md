@@ -546,7 +546,7 @@ defineComponent('product-list', ProductList);
 Create components that work with `x-model` using `emitChange`:
 
 ```typescript
-import { defineComponent, Component, html } from './lib/framework.js';
+import { defineComponent, Component, html, each } from './lib/framework.js';
 
 interface RatingProps {
   value: number;
@@ -561,7 +561,7 @@ class StarRating extends Component {
 
   setRating(rating: number): void {
     // emitChange makes the component x-model compatible
-    // Parameters: (event, newValue, propName)
+    // Parameters: (event, newValue)
     this.emitChange(null, rating);
   }
 
@@ -570,13 +570,13 @@ class StarRating extends Component {
 
     return html`
       <div class="stars">
-        ${stars.map(n => html`
+        ${each(stars, n => html`
           <span
             class="star ${n <= this.props.value ? 'filled' : ''}"
             on-click="${() => this.setRating(n)}">
             ${n <= this.props.value ? '★' : '☆'}
           </span>
-        `)}
+        `, n => n)}
       </div>
     `;
   }

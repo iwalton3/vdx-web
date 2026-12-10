@@ -71,20 +71,21 @@ Router library for client-side routing:
 ### utils.js (~<span data-measure="utils-raw">12</span> KB)
 Utility functions for common tasks:
 - **Notifications:** `notify(message, severity, ttl)`, `notifications` store
-- **Dark theme:** `darkTheme` reactive store
+- **Dark theme:** `darkTheme` reactive store (`{ mode }`), `setThemeMode()`, `cycleThemeMode()`, `startThemeSync()`
 - **localStorage:** `localStore(key, initial)` - reactive localStorage wrapper
 - **Helpers:** `sleep(ms)`, `range(end)` / `range(start, end, step)`
 
 **Usage:**
 ```html
 <script type="module">
-  import { notify, darkTheme, localStore } from './dist/utils.js';
+  import { notify, darkTheme, cycleThemeMode, startThemeSync, localStore } from './dist/utils.js';
 
   // Show notification
   notify('Hello!', 'info', 3);
 
-  // Toggle dark theme
-  darkTheme.update(s => ({ enabled: !s.enabled }));
+  // Dark theme: keep <body class="dark"> in step with the stored mode, then change it
+  startThemeSync();
+  cycleThemeMode();   // auto -> light -> dark
 
   // Reactive localStorage
   const settings = localStore('app-settings', { theme: 'light' });
