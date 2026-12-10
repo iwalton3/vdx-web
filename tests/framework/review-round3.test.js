@@ -140,9 +140,9 @@ describe('Review round 3: one template write of a nullish value, one call (A5, o
         const r = await row({ dflt: 0, to: undefined });
         assert.deepEqual(r.log, [['pc', '0', 'old']]);
     });
-    it('pins: undefined resolving to the stored value calls nothing and leaves no attribute (a child never handed x)', async () => {
+    it('pins: undefined resolving to the stored value calls nothing and keeps the attribute', async () => {
         const r = await row({ start: 'seed', to: undefined });
-        assert.deepEqual([r.log, r.prop, r.attr], [[], 'seed', null]);
+        assert.deepEqual([r.log, r.prop, r.attr], [[], 'seed', 'seed']);
     });
     it('pins: a third-party owner still gets the removal and the property write', async () => {
         const tp = 'rr3-tp-' + (++n); const log = [];
