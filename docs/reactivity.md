@@ -623,7 +623,7 @@ removeItem(index) {
 
 **NOT OK in template getters:**
 ```javascript
-// ❌ WRONG - Called during render, causes infinite loop
+// ❌ WRONG - Called during render: sorts the state array in place, a state write during render
 getSortedItems() {
     return this.state.items.sort((a, b) => a.time - b.time);
 }
