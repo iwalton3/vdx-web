@@ -702,7 +702,8 @@ Object.defineProperty(Component.prototype,propName,createPropSetter(propName));}
 for (const cname of computedNames){Object.defineProperty(Component.prototype,cname,{get(){const c=this._computeds&&this._computeds[cname];if (c) return c.get();return this._gettersRun?options.computed[cname].call(this):undefined;},enumerable:true,configurable:true});}
 const existing=customElements.get(name);if (existing){const registered=componentDefinitions.get(name)||existing;if (registered._vdxSource!==source){console.warn(`[defineComponent] <${name}> is already defined; kept the first - use another tag name`);}
 return registered;}
-if ('then'in Component.prototype||(options.methods&&'then'in options.methods)) warnThenable(name);Component._vdxSource=source;customElements.define(name,Component);componentDefinitions.set(name,Component);return Component;}
+if ('then'in Component.prototype||(options.methods&&'then'in options.methods)){warnThenable(name);if (options._class) options._thenChecked=true;}
+Component._vdxSource=source;customElements.define(name,Component);componentDefinitions.set(name,Component);return Component;}
 class XAwaitThen extends Component{static props={promise:null,thenFn:null,pending:null,catch:null};constructor(props){super(props);this.state={status:'pending',value:null,err:null};}
 _trackPromise(){const promise=this.props.promise;if (promise===this._trackedPromise){return;}
 this._trackedPromise=promise;if (promise==null||typeof promise.then!=='function'){this.state.value=promise;this.state.err=null;this.state.status='resolved';return;}
