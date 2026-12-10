@@ -137,11 +137,11 @@ that does not parse, and `node tests/node/dist-check.mjs` fails on a stale one.
 
 ## Banned Patterns
 
-Not style preferences - each one throws or renders silently wrong DOM, except
-the inline ternary, which is unsupported and lint-enforced: `when()` is the form the renderer
-guarantees. Full
-table with fixes in [docs/tutorial.md](docs/tutorial.md#banned-patterns);
-`node tools/template-lint.js <dirs>` catches all of them statically.
+Not style preferences, though not all of them break: most throw or render silently wrong DOM,
+the inline ternary is unsupported and lint-enforced (`when()` is the form the renderer
+guarantees), and the full table with fixes in
+[docs/tutorial.md](docs/tutorial.md#banned-patterns) says what each one does and what catches
+it. The static check is `node tools/template-lint.js <dirs>`.
 
 - `items.map(i => html\`...\`)` / inline ternary in a slot -> `each()` / `when()` (`t8-list-control`)
 - `contain()` / `memoEach()` / a plain value as a whole `each()` item -> wrap in `html\`<li>...</li>\`` (`t9-list-item`).

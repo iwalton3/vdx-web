@@ -2114,8 +2114,9 @@ static stores = { auth: authStore };
 
 ## Banned Patterns
 
-These are not style preferences — each one either **throws** or produces DOM
-that is silently wrong. The template lint catches every one of them statically:
+These are not style preferences, though not all of them break: most **throw** or produce DOM that
+is silently wrong. The "What actually happens" column says what each one does, and the Lint
+column what catches it. The template lint:
 
 ```bash
 node vdx/tools/template-lint.js ./src
