@@ -968,7 +968,7 @@ Counter.prototype.template = eval(opt(function() {
     `;
 }));
 
-export default defineComponent('counter', Counter);
+export default defineComponent('opt-counter', Counter);
 ```
 
 **What opt() does:**

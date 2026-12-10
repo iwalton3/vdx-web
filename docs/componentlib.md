@@ -321,7 +321,7 @@ Text input with validation support.
 <cl-input-text
     label="Username"
     placeholder="Enter username..."
-    required="true"
+    required="${true}"
     minlength="3"
     maxlength="20"
     pattern="[a-zA-Z0-9_-]+"
@@ -373,7 +373,7 @@ Multi-line text input with character count.
     placeholder="Enter comments..."
     rows="5"
     maxlength="500"
-    showcount="true"
+    showcount="${true}"
     x-model="comments">
 </cl-textarea>
 ```
@@ -488,7 +488,7 @@ Star rating input/display with hover preview. `precision="0.5"` enables half sta
 
 ```javascript
 <cl-rating x-model="score" max="5"></cl-rating>
-<cl-rating value="4.5" precision="0.5" readonly="true"></cl-rating>
+<cl-rating value="4.5" precision="0.5" readonly="${true}"></cl-rating>
 ```
 
 ### cl-otp
@@ -499,7 +499,7 @@ arrow navigation, and paste distribution. Emits `complete` when every box is fil
 ```javascript
 <cl-otp length="6" type="number" x-model="code"
     on-complete="${(e) => verify(e.detail.value)}"></cl-otp>
-<cl-otp length="4" type="number" mask="true"></cl-otp>   <!-- password dots -->
+<cl-otp length="4" type="number" mask="${true}"></cl-otp>   <!-- password dots -->
 ```
 
 ## Selection Components
@@ -529,7 +529,7 @@ template() {
         <cl-dropdown
             label="Select Option"
             options="${this.state.options}"
-            filter="true"
+            filter="${true}"
             placeholder="Choose..."
             x-model="selected">
         </cl-dropdown>
@@ -553,7 +553,7 @@ Multi-select dropdown with chips display.
 <cl-multiselect
     label="Tags"
     options="${this.state.tagOptions}"
-    filter="true"
+    filter="${true}"
     x-model="selectedTags">
 </cl-multiselect>
 ```
@@ -724,7 +724,7 @@ template() {
             itemHeight="60"
             height="400px"
             keyFn="${this.getItemKey}"
-            selectable="true"
+            selectable="${true}"
             on-select="handleSelect">
         </cl-virtual-list>
 
@@ -772,7 +772,7 @@ template() {
 
 #### Drag-to-reorder (`reorderable`)
 
-Set `reorderable="true"` to make rows drag-reorderable. This composes the framework's
+Set `reorderable` (or `reorderable="${true}"`) to make rows drag-reorderable. This composes the framework's
 windowing controller (already powering the virtual scroll) with the row-gestures
 controller, giving you the full gesture suite: whole-row HTML5 drag-and-drop on desktop
 (with pointer-midpoint gap targeting and before/after insertion indicators) and touch
@@ -810,7 +810,7 @@ template() {
         <cl-virtual-list
             items="${this.state.items}"
             itemHeight="56"
-            reorderable="true"
+            reorderable="${true}"
             keyFn="${(item) => item.id}"
             on-reorder="handleReorder">
         </cl-virtual-list>
@@ -946,8 +946,8 @@ template() {
         <cl-dialog
             visible="${this.state.visible}"
             header="Dialog Title"
-            modal="true"
-            closable="true"
+            modal="${true}"
+            closable="${true}"
             dialog-style="width: 500px;"
             on-change="${(e, val) => this.state.visible = val}">
             <p>Dialog content here.</p>
@@ -1142,11 +1142,11 @@ Styled button with multiple variants.
 <cl-button label="Info" severity="info"></cl-button>
 
 // Style variants
-<cl-button label="Outlined" severity="primary" outlined="true"></cl-button>
-<cl-button label="Text" severity="primary" text="true"></cl-button>
+<cl-button label="Outlined" severity="primary" outlined="${true}"></cl-button>
+<cl-button label="Text" severity="primary" text="${true}"></cl-button>
 
 // States
-<cl-button label="Disabled" disabled="true"></cl-button>
+<cl-button label="Disabled" disabled="${true}"></cl-button>
 <cl-button label="Loading" loading="${this.state.loading}"></cl-button>
 
 // With icon
@@ -1215,7 +1215,7 @@ Progress indicator.
 
 ```javascript
 // Determinate (known progress)
-<cl-progressbar value="75" showvalue="true"></cl-progressbar>
+<cl-progressbar value="75" showvalue="${true}"></cl-progressbar>
 
 // Indeterminate (unknown progress)
 <cl-progressbar mode="indeterminate"></cl-progressbar>
@@ -1223,19 +1223,19 @@ Progress indicator.
 
 ### cl-fileupload
 
-File upload component. Set `dropzone="true"` to render a drag & drop area (it composes
+File upload component. Set `dropzone` (or `dropzone="${true}"`) to render a drag & drop area (it composes
 `cl-dropzone`) instead of the choose button.
 
 ```javascript
 <cl-fileupload
-    multiple="true"
+    multiple="${true}"
     accept=".pdf,.jpg,.png"
     maxfilesize="1048576"
     on-upload="${this.handleUpload}">
 </cl-fileupload>
 
 <!-- Drag & drop area -->
-<cl-fileupload dropzone="true" multiple="true"
+<cl-fileupload dropzone="${true}" multiple="${true}"
     on-change="${(e, files) => this.state.files = files}">
 </cl-fileupload>
 ```
@@ -1253,13 +1253,15 @@ A focused drag & drop (and paste, and click-to-browse) file capture target. Vali
 own (pair it with `cl-fileupload`, or handle `select` yourself).
 
 ```javascript
+// select: e.detail.files is the File[] that passed validation
+// reject: e.detail.files is [{ file, reason: 'size' | 'type' }]
 <cl-dropzone
-    multiple="true"
+    multiple="${true}"
     accept="image/*"
     maxfilesize="${2 * 1024 * 1024}"
-    paste="true"
-    on-select="${(e) => upload(e.detail.files)}"       // File[] that passed validation
-    on-reject="${(e) => warn(e.detail.files)}">         // [{ file, reason: 'size' | 'type' }]
+    paste="${true}"
+    on-select="${(e) => upload(e.detail.files)}"
+    on-reject="${(e) => warn(e.detail.files)}">
 </cl-dropzone>
 ```
 
@@ -1277,7 +1279,7 @@ Color picker component.
 // Inline mode
 <cl-colorpicker
     label="Color"
-    inline="true"
+    inline="${true}"
     x-model="color">
 </cl-colorpicker>
 ```

@@ -1695,7 +1695,7 @@ defineComponent('song-list', class extends Component {
                 itemHeight="60"
                 height="400px"
                 keyFn="${this.getItemKey}"
-                selectable="true"
+                selectable="${true}"
                 on-select="handleSelect">
             </cl-virtual-list>
 

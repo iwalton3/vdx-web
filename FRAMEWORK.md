@@ -519,7 +519,7 @@ enableRouting(outlet, {
 class MyComponent extends Component {
     template() { /* may throw */ }
     renderError(error) {
-        return html`<cl-error-boundary error="${error}" showRetry="true"></cl-error-boundary>`;
+        return html`<cl-error-boundary error="${error}" showRetry="${true}"></cl-error-boundary>`;
     }
 }
 defineComponent('my-component', MyComponent);

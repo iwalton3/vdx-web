@@ -215,12 +215,13 @@ When passed from a parent component template, complex types are passed by refere
 ```javascript
 // Parent component
 template() {
+    // tags: an array, passed directly; onSave: a function, passed directly
     return html`
         <user-card
             username="${this.state.currentUser}"
             userId="${this.state.userId}"
-            tags="${this.state.userTags}"           <!-- Array passed directly -->
-            onSave="${this.handleSave}">            <!-- Function passed directly -->
+            tags="${this.state.userTags}"
+            onSave="${this.handleSave}">
         </user-card>
     `;
 }
@@ -461,13 +462,14 @@ document.body.appendChild(card);
 
 // Use in parent template
 template() {
+    // tags: an array, passed directly; onBuy: a function, passed directly
     return html`
         <product-card
             name="${product.name}"
             price="${product.price}"
             inStock="${product.inStock}"
-            tags="${product.tags}"                  <!-- Array passed directly -->
-            onBuy="${this.handleProductPurchase}">  <!-- Function passed directly -->
+            tags="${product.tags}"
+            onBuy="${this.handleProductPurchase}">
         </product-card>
     `;
 }

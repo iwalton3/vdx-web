@@ -464,7 +464,7 @@ Lazy load a component module. Returns a cached promise that resolves when the co
 
 **Example - Basic usage:**
 ```javascript
-import { awaitThen, Component, html } from './lib/framework.js';
+import { awaitThen, Component, defineComponent, html } from './lib/framework.js';
 import { lazy } from './lib/utils.js';
 
 // Define lazy component at module level (cached)
@@ -481,7 +481,7 @@ class Dashboard extends Component {
         `;
     }
 }
-defineComponent('dashboard', Dashboard);
+defineComponent('app-dashboard', Dashboard);
 ```
 
 **Example - Multiple lazy components:**
