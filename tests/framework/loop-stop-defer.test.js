@@ -6,7 +6,7 @@
  */
 import { describe, assert } from './test-runner.js';
 import { createEffect, reactive, withoutTracking, flushEffects } from '../../lib/core/reactivity.js';
-import { defineComponent, html, each, Component, flushSync, flushRenders, nextRender, onLoopStop } from '../../lib/framework.js';
+import { defineComponent, html, each, when, Component, flushSync, flushRenders, nextRender, onLoopStop } from '../../lib/framework.js';
 import { enableRouting, getRouter } from '../../lib/router.js';
 
 const settle = async () => { for (let i = 0; i < 4; i++) { await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); } };
@@ -214,6 +214,106 @@ describe('loop stop: finite work completes across yields', function (it) {
         await until(() => n >= 1100 || stops(w) > 0);
         await settle(); w.off(); onLoopStop(null); host.remove();
         assert.deepEqual({ n, stops: stops(w), defers: defers(w) }, { n: 1100, stops: 0, defers: 1 });
+    });
+    // one render's block of mounts is one pass toward the yield's budget, as toward the stop
+    let manyMounted = 0, manyAt = -1, manyHook = null;
+    defineComponent('lsd-mount-row', class extends Component {
+        mounted() { if (++manyMounted === manyAt) manyHook(); }
+        template() { return html`<i></i>`; }
+    });
+    defineComponent('lsd-mount-many', class extends Component {
+        constructor(p) { super(p); this.state = { n: 0 }; }
+        template() { return html`${each(Array.from({ length: this.state.n }, (_, i) => i), () => html`<lsd-mount-row></lsd-mount-row>`, (i) => i)}`; }
+    });
+    const renderMany = async (at, hook) => {
+        manyMounted = 0; manyAt = at; manyHook = hook;
+        const w = watch(); onLoopStop(() => {});
+        const el = document.createElement('lsd-mount-many'); document.body.append(el); await settle();
+        flushSync(() => { el.state.n = 1500; });
+        const inTask = manyMounted;
+        await until(() => manyMounted >= 1500 || stops(w) > 0); await settle();
+        w.off(); onLoopStop(null); el.remove(); await settle();
+        return { inTask, mounted: manyMounted, defers: defers(w), stops: stops(w) };
+    };
+    it('one render of 1,500 components with mounted(): all mounted inside flushSync(), no yield warning', async () => {
+        const got = await renderMany(-1, null);
+        assert.deepEqual(got, { inTask: 1500, mounted: 1500, defers: 0, stops: 0 });
+    });
+    it('one render of 1,500 mounts with a stubbed 1001ms in the 100th mounted(): one yield, the rest on a later task', async () => {
+        const realNow = performance.now.bind(performance); let skew = 0;
+        performance.now = () => realNow() + skew;
+        let got;
+        try { got = await renderMany(100, () => { skew += 1001; }); } finally { performance.now = realNow; }
+        assert.ok(got.inTask < 1500, `mounted in the task: ${got.inTask}`);
+        assert.deepEqual({ mounted: got.mounted, defers: got.defers, stops: got.stops }, { mounted: 1500, defers: 1, stops: 0 });
+    });
+    it('a promise-driven mount-batch loop of 50 pages with a stubbed 1001ms on page 10: it yields, every page mounts, no stop', async () => {
+        let cells = 0;
+        defineComponent('lsd-page-cell', class extends Component {
+            mounted() { cells++; if (this._notify) this._notify(); }
+            template() { return html`<i></i>`; }
+        });
+        const realNow = performance.now.bind(performance); let skew = 0;
+        performance.now = () => realNow() + skew;
+        const box = document.createElement('div'); document.body.append(box);
+        const w = watch(); let onStop; const stopped = new Promise(r => { onStop = r; }); onLoopStop(() => onStop());
+        let pages = 0;
+        try {
+            for (; pages < 50 && stops(w) === 0; pages++) {
+                if (pages === 10) skew += 1001;
+                const r = Promise.withResolvers(); box.textContent = '';
+                for (let i = 0; i < 1001; i++) { const el = document.createElement('lsd-page-cell'); if (i === 1000) el._notify = r.resolve; box.appendChild(el); }
+                await Promise.race([r.promise, stopped]);
+            }
+            await settle();
+        } finally { performance.now = realNow; w.off(); onLoopStop(null); box.remove(); }
+        assert.ok(defers(w) >= 1, 'it yielded');
+        assert.deepEqual({ pages, cells, stops: stops(w) }, { pages: 50, cells: 50050, stops: 0 });
+    });
+});
+
+// An animation that gives the browser a turn between steps is never stopped, however long it runs.
+// Each row runs past 50,000 counted passes in all (a blink costs about 2.5), so it is stopped if a
+// task stops being a turn. Nested setTimeout(0) is clamped to 4ms, so the timer rows blink 25 times
+// a task (each flushSync() a pass of its own) over 2,000 tasks instead of running 20,000 tasks
+describe('loop stop: an animation blinking a component is not stopped', function (it) {
+    let blinkMounts = 0;
+    defineComponent('lsd-blink-dot', class extends Component {
+        mounted() { blinkMounts++; }
+        template() { return html`<b>*</b>`; }
+    });
+    defineComponent('lsd-blink', class extends Component {
+        constructor(p) { super(p); this.state = { on: false }; }
+        template() { return html`<p>${when(this.state.on, () => html`<lsd-blink-dot></lsd-blink-dot>`)}</p>`; }
+    });
+    const blink = async (rounds, perTask, step) => {
+        blinkMounts = 0;
+        const w = watch(); onLoopStop(() => {});
+        const el = document.createElement('lsd-blink'); document.body.append(el); await settle();
+        let i = 0, flips = 0;
+        const toggle = () => {
+            if (perTask === 1) { el.state.on = !el.state.on; flips++; }
+            else for (let k = 0; k < perTask && stops(w) === 0; k++) { try { flushSync(() => { el.state.on = !el.state.on; }); } catch (e) { /* a stop: counted below */ } flips++; }
+            return ++i < rounds && stops(w) === 0;
+        };
+        try { await step(toggle); await settle(); } finally { w.off(); onLoopStop(null); }
+        const got = { rounds: i, mounts: blinkMounts, stops: stops(w), banner: !!document.querySelector('[data-vdx-loop-stop]') };
+        document.querySelector('[data-vdx-loop-stop]')?.remove(); el.remove(); await settle();
+        return { got, onFlips: Math.ceil(flips / 2) };
+    };
+    it('toggled from requestAnimationFrame (stubbed to a task), 30,000 frames', async () => {
+        const ch = new MessageChannel(); const raf = (cb) => { ch.port1.onmessage = cb; ch.port2.postMessage(0); };
+        const { got } = await blink(30000, 1, (toggle) => new Promise(done => { const f = () => (toggle() ? raf(f) : done()); raf(f); }));
+        ch.port1.close();
+        assert.deepEqual(got, { rounds: 30000, mounts: 15000, stops: 0, banner: false });
+    });
+    it('toggled from a setTimeout(0) chain, 2,000 tasks of 25 blinks', async () => {
+        const { got, onFlips } = await blink(2000, 25, (toggle) => new Promise(done => { const f = () => (toggle() ? setTimeout(f, 0) : done()); setTimeout(f, 0); }));
+        assert.deepEqual(got, { rounds: 2000, mounts: onFlips, stops: 0, banner: false });
+    });
+    it('toggled through an awaited timer promise, 2,000 tasks of 25 blinks', async () => {
+        const { got, onFlips } = await blink(2000, 25, async (toggle) => { while (toggle()) await new Promise(r => setTimeout(r)); });
+        assert.deepEqual(got, { rounds: 2000, mounts: onFlips, stops: 0, banner: false });
     });
 });
 
