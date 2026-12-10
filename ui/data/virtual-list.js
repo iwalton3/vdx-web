@@ -87,7 +87,7 @@ export class ClVirtualList extends Component {
             selectedKey: linked(() => this.props.selectedKey)
         };
         // The starting index applies at mount: a constructor write to a linked
-        // key would make it plain state (review r5, C6a). NaN is never seen, so
+        // key would make it plain state. NaN is never seen, so
         // mounted() applies it - unless the page gave a key
         this._seenIndex = props.selectedKey === null ? NaN : props.selectedIndex;
     }

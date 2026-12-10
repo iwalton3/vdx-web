@@ -48,7 +48,7 @@ export class ClCodeRunner extends Component {
     // The working set (this._code) is the user's value of `files`: every edit,
     // add and remove writes it, so a changed prop replaces it and Reset drops
     // it. The runner initialises once - a move keeps the working set (L-POP) -
-    // and persistKey is read once (L-MODE).
+    // and persistKey is read once.
 
     constructor(props) {
         super(props);
@@ -228,7 +228,7 @@ export class ClCodeRunner extends Component {
     }
 
     // reset('activeFile') drops the open tab only, reset('files') the edits only,
-    // reset() both (review r5, C13)
+    // reset() both
     reset(name) {
         const files = name === undefined || name === 'files';
         const tab = name === undefined || name === 'activeFile';

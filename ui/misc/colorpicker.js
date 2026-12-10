@@ -19,7 +19,7 @@ export class ClColorpicker extends Component {
     constructor(props) {
         super(props);
 
-        // inline is a mode, read once (owner L-MODE)
+        // inline is a mode, read once
         this._inline = boolProp(props.inline);
         this.state = {
             // The user's value, until the page changes the prop

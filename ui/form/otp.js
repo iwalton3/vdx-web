@@ -50,7 +50,7 @@ export class ClOtp extends Component {
     reset(name) {
         resetLinked(this.state, name);
         // The boxes are written at the next render even when the value it follows
-        // did not change - a reset in a change listener (review r6 D-RESETNOW, owner N1)
+        // did not change - a reset in a change listener
         this.nextRender().then(() => { if (this._read() !== String(this.state.value ?? '')) this._applyValue(this.state.value); });
     }
 

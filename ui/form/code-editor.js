@@ -65,7 +65,7 @@ export class ClCodeEditor extends Component {
     reset(name) {
         resetLinked(this.state, name);
         // The field is written at the next render even when the value it follows
-        // did not change - a reset in a change listener (review r6 D-RESETNOW, owner N1)
+        // did not change - a reset in a change listener
         this.nextRender().then(() => {
             if (this._ta && this._ta.value !== String(this.state.value ?? '')) { this._ta.value = this.state.value ?? ''; this._paint(); }
         });

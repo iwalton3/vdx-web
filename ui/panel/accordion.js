@@ -14,10 +14,10 @@ export class ClAccordion extends Component {
         multiple: false
     }
 
-    // Single mode: the open tab is a linked() field; null means none open (owner
-    // R-NULL). Multiple mode is the user's own set. `multiple` is read at each
+    // Single mode: the open tab is a linked() field; null means none open.
+    // Multiple mode is the user's own set. `multiple` is read at each
     // click, as 1.2 read it: a change takes effect at the next click, which starts
-    // from the tabs open now (owner D8, review r5). state.multi is the mode the
+    // from the tabs open now. state.multi is the mode the
     // open tabs were last set in.
 
     constructor(props) {

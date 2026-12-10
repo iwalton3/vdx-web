@@ -56,13 +56,13 @@ export class ClTextarea extends Component {
 
     // Swallow the native change: x-model would get an event with no detail.value.
     // Not re-sent - handleInput already emitted this value, and a re-send after a
-    // page's Tab keydown cleared the state wrote the typed text back (review r6, 4.6b)
+    // page's Tab keydown cleared the state wrote the typed text back
     handleChange(e) {
         if (e && e.stopPropagation) e.stopPropagation();
     }
 
     // change once more after typing, after the next render and only while the value is still
-    // the user's - as cl-input-text's handleBlur (review r8 Q-BLUR)
+    // the user's - as cl-input-text's handleBlur
     handleBlur() {
         if (!this._typed) return;
         this._typed = false;
@@ -73,7 +73,7 @@ export class ClTextarea extends Component {
     reset(name) {
         resetLinked(this.state, name);
         // The field is written at the next render even when the value it follows
-        // did not change - a reset in a change listener (review r6 D-RESETNOW, owner N1)
+        // did not change - a reset in a change listener
         this.nextRender().then(() => {
             const field = this.querySelector('textarea');
             if (field && field.value !== String(this.state.value ?? '')) field.value = this.state.value ?? '';

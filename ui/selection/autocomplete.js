@@ -32,7 +32,7 @@ export class ClAutocomplete extends Component {
 
     // value is a linked() field. The field shows the last pick's label while the
     // value equals that pick, else the label of the suggestion with that value,
-    // else the value itself (owner AUTO). Typed text is the field's own until
+    // else the value itself. Typed text is the field's own until
     // the debounce writes it as the value.
 
     constructor(props) {
@@ -72,7 +72,7 @@ export class ClAutocomplete extends Component {
         if (pick && pick.value === value) return pick.label;
         const match = (this.props.suggestions || []).find(s => typeof s === 'object' && s && s.value === value);
         if (match) return match.label;
-        // A string: the field shows it and filters by it (a number threw, review r4 C29)
+        // A string: the field shows it and filters by it (a number threw)
         return value == null ? '' : String(value);
     }
 
@@ -92,14 +92,14 @@ export class ClAutocomplete extends Component {
     }
 
     propsChanged(prop) {
-        // New suggestions show at once in an open list (owner V-CACHE)
+        // New suggestions show at once in an open list
         if (prop === 'suggestions' && this.state.showSuggestions) {
             this.filterSuggestions(this.state.inputValue);
         }
     }
 
     // Typed text that a move interrupted before its debounce ran is committed
-    // after the move, not dropped (review r4, C30)
+    // after the move, not dropped
     mounted() {
         if (this._pending != null) this._commitLater(this._pending);
     }
@@ -144,7 +144,7 @@ export class ClAutocomplete extends Component {
             this.state.timeout = null;
             this._pending = null;
             // Only while the typed text stands: a page write (connected, or while
-            // detached before mounted() re-commits) ended it (review r5, C12)
+            // detached before mounted() re-commits) ended it
             if (!isWritten(this.state, 'inputValue') || this.state.inputValue !== value) return;
             this.filterSuggestions(value);
             this.state.value = value;
@@ -180,7 +180,6 @@ export class ClAutocomplete extends Component {
         const displayValue = typeof suggestion === 'object' ? suggestion.label : suggestion;
 
         // A pick ends the typing: the debounce must not write the typed text over it
-        // (review r4, C32)
         if (this.state.timeout) { clearTimeout(this.state.timeout); this.state.timeout = null; }
         this._pending = null;
         this.state.lastPick = { value, label: displayValue };
@@ -241,7 +240,7 @@ export class ClAutocomplete extends Component {
         }
     }
 
-    // After the render that moved .active (review r5, F-scroll)
+    // After the render that moved .active
     async _scrollActiveIntoView() {
         await this.nextRender();
         const activeOption = this.querySelector('.suggestion.active');

@@ -65,7 +65,7 @@ export class ClInputPassword extends Component {
         // change once more after typing, so a listener that wrote the field corrects it on
         // blur as 1.2's native-change re-send did. After the next render, and only while the
         // value is still the user's: sent at once it wrote back the text a page had just cleared
-        // in its Tab keydown (review r6 step 4.6b; review r8 Q-BLUR)
+        // in its Tab keydown
         this.nextRender().then(() => {
             if (!isWritten(this.state, 'value')) return;
             this.emitChange(null, this.state.value);
@@ -179,7 +179,7 @@ export class ClInputPassword extends Component {
     reset(name) {
         resetLinked(this.state, name);
         // The field is written at the next render even when the value it follows
-        // did not change - a reset in a change listener (review r6 D-RESETNOW, owner N1)
+        // did not change - a reset in a change listener
         this.nextRender().then(() => {
             const field = this.querySelector('input');
             if (field && field.value !== String(this.state.value ?? '')) field.value = this.state.value ?? '';

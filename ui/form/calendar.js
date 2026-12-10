@@ -12,7 +12,7 @@ import { createAnchoredOverlay } from '../../lib/overlay.js';
 // What a value means when asking "did the page change it": a Date by its time, a
 // { start, end } range by both. A fresh but equal new Date(...) each render is no
 // change; compared raw, every parent render dropped the user's month, pick and
-// typed text (review r5, D6)
+// typed text
 const dateKey = (v) => (v instanceof Date ? v.getTime()
     : v && typeof v === 'object' ? [dateKey(v.start), dateKey(v.end)] : v);
 
@@ -53,7 +53,7 @@ export class ClCalendar extends Component {
             viewMode: 'days',      // 'days', 'months', 'years'
             yearRangeStart: 0,
             // The typed text's error and the range hover preview end with the draft:
-            // a new value from the page clears them (review r4, C33)
+            // a new value from the page clears them
             inputError: linked(() => '', { deps: () => this._draftInputs() }),
             hoverDate: linked(() => null, { deps: () => this._draftInputs() })   // previews the in-progress range on hover
         };
@@ -74,7 +74,7 @@ export class ClCalendar extends Component {
     seedState() {
         this.state.yearRangeStart = Math.floor(new Date().getFullYear() / 12) * 12;
 
-        // inline is a mode, read once (owner L-MODE)
+        // inline is a mode, read once
         this._inline = boolProp(this.props.inline);
         if (this._inline) {
             this.state.showPicker = true;

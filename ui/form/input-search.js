@@ -193,7 +193,7 @@ export class ClInputSearch extends Component {
     reset(name) {
         resetLinked(this.state, name);
         // The field is written at the next render even when the value it follows
-        // did not change - a reset in a change listener (review r6 D-RESETNOW, owner N1)
+        // did not change - a reset in a change listener
         this.nextRender().then(() => {
             const field = this.querySelector('input');
             if (field && field.value !== String(this.state.value ?? '')) field.value = this.state.value ?? '';

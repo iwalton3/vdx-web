@@ -21,8 +21,8 @@ export class ClSplitter extends Component {
             startPos: 0,
             startSizes: []
         };
-        // panelsizes is the starting layout only: read once, never re-applied
-        // (owner R-PANEL, SPLITTER). To restore a layout, re-key the splitter.
+        // panelsizes is the starting layout only: read once, never re-applied.
+        // To restore a layout, re-key the splitter.
         this.state.sizes = [...this.props.panelsizes];
     }
 

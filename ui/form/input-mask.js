@@ -70,7 +70,7 @@ export class ClInputMask extends Component {
         resetLinked(this.state, name);
         // A complete draft that no longer stands for the value (a change listener that
         // rejected it) is re-seeded at the next render even when the value did not
-        // change (review r6 D-RESETNOW, owner N1); a partial one stays, as documented
+        // change; a partial one stays, as documented
         this.nextRender().then(() => {
             const filled = this.state.buffer.filter(c => c).length;
             if (filled === this.state.buffer.length && !this.draftStandsForValue()) this.reseedDraft();
