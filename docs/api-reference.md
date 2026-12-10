@@ -507,6 +507,10 @@ template() {
 
 **Example - Conditional lazy loading:**
 ```javascript
+// At module level: lazy() caches by the import function's reference, so a new arrow
+// function on every render would start a new load each time
+const LazyAdvanced = lazy(() => import('./advanced-panel.js'));
+
 state = { showAdvanced: false };
 
 template() {
@@ -516,7 +520,7 @@ template() {
         </button>
         ${when(this.state.showAdvanced,
             () => awaitThen(
-                lazy(() => import('./advanced-panel.js')),
+                LazyAdvanced,
                 () => html`<advanced-panel></advanced-panel>`,
                 html`<cl-spinner size="small"></cl-spinner>`
             )
@@ -933,7 +937,7 @@ usesMoveBefore();                        // false
 
 ### nextRender()
 
-Returns a promise that resolves after the next effect flush AND DOM commit complete - **including newly mounted conditional branches**. If no flush is pending, one is scheduled, so `mutate; await nextRender()` always works. This is the recommended default for "update state, then touch the resulting DOM"; `flushSync()` covers the genuinely synchronous cases. After a yield it waits for the held work. A loop that never settles is stopped, and it then resolves with the DOM not yet current (see [reactivity.md](reactivity.md#what-flushsync-guarantees), **Errors**). Never wait for a render with a bare `requestAnimationFrame` - the frame can run before the commit (see [reactivity.md](reactivity.md#what-flushsync-guarantees)).
+Returns a promise that resolves after the next effect flush AND DOM commit complete - **including newly mounted conditional branches**. If no flush is pending, one is scheduled, so `mutate; await nextRender()` always works. This is the recommended default for "update state, then touch the resulting DOM"; `flushSync()` covers the genuinely synchronous cases. After a yield it waits for the held work. A loop that never settles is stopped, and it then resolves with the DOM not yet current (see [reactivity.md](reactivity.md#what-flushsync-guarantees), **Errors**). Never wait for a render with a bare `requestAnimationFrame` or `setTimeout`: `nextRender()` also waits for newly mounted branches and their `mounted()` hooks (see [reactivity.md](reactivity.md#what-flushsync-guarantees)).
 
 **Parameters:** None
 

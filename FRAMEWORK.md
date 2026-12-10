@@ -537,7 +537,7 @@ Common components from `vdx/ui/`:
 
 // Form inputs
 <cl-input-text x-model="name" label="Name"></cl-input-text>
-<cl-select-box options="${options}" x-model="selected"></cl-select-box>
+<cl-dropdown options="${options}" x-model="selected"></cl-dropdown>
 <cl-checkbox x-model="agreed" label="I agree"></cl-checkbox>
 
 // Dialogs
@@ -547,7 +547,7 @@ Common components from `vdx/ui/`:
 </cl-dialog>
 
 // Tables
-<cl-datatable items="${rows}" columns="${cols}"></cl-datatable>
+<cl-datatable value="${rows}" columns="${cols}"></cl-datatable>
 ```
 
 ## Virtual Scrolling (createWindowing)

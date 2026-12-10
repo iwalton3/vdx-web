@@ -102,6 +102,9 @@ Runtime `opt()` transformer for fine-grained reactivity (`eval(opt(...))` patter
 ### gestures.js (~<span data-measure="gestures-raw">13</span> KB)
 `createRowGestures()` list-row gesture controller (drag-reorder with midpoint gap targeting, touch drag, long-press/tap) plus pure reorder-math helpers. Composes with windowing.js.
 
+### overlay.js (~<span data-measure="overlay-raw">5</span> KB)
+`createAnchoredOverlay()` positions a floating panel next to an anchor and promotes it to the browser's top layer with the Popover API, with no DOM move - so ancestor `overflow`, `transform` and z-index cannot clip it. The cl-* dropdowns and menus use it.
+
 ## Usage Examples
 
 ### Basic Counter Example

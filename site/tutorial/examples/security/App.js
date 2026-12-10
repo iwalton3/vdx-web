@@ -24,8 +24,8 @@ class SecurityDemo extends Component {
             <section>
                 <h4>2 · URLs are scheme-checked</h4>
                 <input x-model="url" spellcheck="false">
-                <p>Link: <a href="${this.state.url}">click me</a></p>
-                <small><code>javascript:</code>, <code>vbscript:</code> and scriptable <code>data:</code> URLs collapse to an empty href.</small>
+                <p>Link: <a href="${this.state.url}" target="_blank">click me</a></p>
+                <small><code>javascript:</code>, <code>vbscript:</code> and scriptable <code>data:</code> URLs become <code>about:blank</code>.</small>
             </section>
 
             <section>

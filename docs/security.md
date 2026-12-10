@@ -153,10 +153,9 @@ html`<div><script>doThing();</script></div>`
 template() {
     return html`
         <select>
-            ${each(items, item => {
-                const selected = item.id === this.state.selectedId ? 'selected' : '';
-                return html`<option value="${item.id}" ${selected}>${item.name}</option>`;
-            })}
+            ${each(items, item => html`
+                <option value="${item.id}" selected="${item.id === this.state.selectedId}">${item.name}</option>
+            `)}
         </select>
     `;
 }

@@ -32,6 +32,7 @@ without annotations (see [typescript.md](typescript.md)).
 
 ```javascript
 import { defineComponent, Component, html } from '../lib/framework.js';
+import { authStore } from './stores/auth.js';
 
 export class UserCard extends Component {
     static props = { name: 'Anonymous', role: 'guest' };
@@ -262,9 +263,6 @@ el.setAttribute('username', 'charlie');
 // Via property setter
 el.username = 'charlie';
 
-// Via direct prop mutation (if reactive)
-el.props.username = 'charlie';
-
 // From parent re-render (automatic)
 ```
 
@@ -415,6 +413,8 @@ history, so it is remembered state checked against the last index seen, not a ge
 ### Complete Example
 
 ```javascript
+import { Component, defineComponent, html, boolProp } from './lib/framework.js';
+
 // Define component with props
 class ProductCard extends Component {
     static props = {
@@ -424,6 +424,9 @@ class ProductCard extends Component {
         tags: [],
         onBuy: null
     };
+
+    // a flag: from static HTML it arrives as the string "true" or "false"
+    get inStock() { return boolProp(this.props.inStock); }
 
     handleBuyClick() {
         if (this.props.onBuy) {
@@ -436,9 +439,9 @@ class ProductCard extends Component {
             <div class="product">
                 <h3>${this.props.name}</h3>
                 <p class="price">$${this.props.price}</p>
-                <p class="stock">${this.props.inStock ? 'In Stock' : 'Out of Stock'}</p>
+                <p class="stock">${this.inStock ? 'In Stock' : 'Out of Stock'}</p>
                 <p class="tags">${this.props.tags.join(', ')}</p>
-                <button on-click="handleBuyClick" disabled="${!this.props.inStock}">
+                <button on-click="handleBuyClick" disabled="${!this.inStock}">
                     Buy Now
                 </button>
             </div>
@@ -500,7 +503,7 @@ template() {
         <!-- ✅ Functions work too! -->
         <virtual-list
             items="${this.state.items}"
-            renderItem="${this._boundRenderItem}">
+            renderItem="${this.renderItem}">   <!-- methods are already bound -->
         </virtual-list>
     `;
 }
