@@ -515,10 +515,10 @@ template() {
 
 ### Computed Properties
 
-Use `computed()` from framework for memoized calculations:
+A getter is a cached computed: it re-runs only when the state or props it read change.
 
 ```typescript
-import { defineComponent, Component, html, computed } from './lib/framework.js';
+import { defineComponent, Component, html } from './lib/framework.js';
 
 interface Item {
   id: string;
@@ -529,25 +529,19 @@ interface Item {
 class ProductList extends Component {
   state = {
     items: [] as Item[],
-    searchQuery: '',
-    // Typed computed property
-    filteredItems: computed((items: Item[], query: string) => {
-      return items.filter(item =>
-        item.name.toLowerCase().includes(query.toLowerCase())
-      );
-    })
+    searchQuery: ''
   };
 
-  template() {
-    // Call with dependencies - result is cached until they change
-    const filtered = this.state.filteredItems(
-      this.state.items,
-      this.state.searchQuery
-    );
+  // Typed computed property - cached until items or searchQuery change
+  get filteredItems(): Item[] {
+    const query = this.state.searchQuery.toLowerCase();
+    return this.state.items.filter(item => item.name.toLowerCase().includes(query));
+  }
 
+  template() {
     return html`
       <input type="text" x-model="searchQuery">
-      <p>${filtered.length} items</p>
+      <p>${this.filteredItems.length} items</p>
     `;
   }
 }
