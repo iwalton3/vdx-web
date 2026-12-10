@@ -307,10 +307,13 @@ Then open: **http://localhost:9000/tests/framework/**
 
 ## Browser Compatibility
 
-Requires modern browsers with ES6+ support:
-- Chrome/Edge 61+
-- Firefox 63+
-- Safari 10.1+
+Requires a browser with optional chaining, `??` and class fields:
+- Chrome/Edge 80+
+- Firefox 75+
+- Safari 16+
+
+The floor applies to `lib/`, `ui/` and `dist/` alike, and `node tests/node/dist-check.mjs` fails
+on syntax or an API above it.
 
 **No IE11 support** - By design (IE11 EOL 2022)
 
