@@ -514,14 +514,23 @@ caret to the end; save `e.target.selectionEnd` first and restore it if that matt
 **Example: Creating a reusable input component**
 
 ```javascript
+import { linked } from './lib/utils.js';
+
 class MyInput extends Component {
     static props = {
         value: '',
         placeholder: ''
     };
 
+    constructor(props) {
+        super(props);
+        // the page's value until the user types; a new page value replaces it
+        this.state = { text: linked(() => this.props.value) };
+    }
+
     handleInput(e) {
-        // Use emitChange helper - handles stopPropagation, prop update, and CustomEvent
+        this.state.text = e.target.value;
+        // Use emitChange helper - handles stopPropagation and the CustomEvent
         this.emitChange(e, e.target.value);
     }
 
@@ -529,7 +538,7 @@ class MyInput extends Component {
         return html`
             <input
                 type="text"
-                value="${this.props.value}"
+                value="${this.state.text}"
                 placeholder="${this.props.placeholder}"
                 on-input="handleInput">
         `;

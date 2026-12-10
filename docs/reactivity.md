@@ -937,26 +937,17 @@ For factory stores, always call methods on `store.state`, not the original objec
 import login from './auth/auth.js';
 
 class MyComponent extends Component {
-    state = {
-        user: null
-    };
+    // this.stores.login is the store's reactive state: template reads track it, and the
+    // framework cleans up at unmount - no subscribe(), no copy into this.state
+    static stores = { login };
 
-    // ✅ CORRECT
-    async mounted() {
-        // Subscribe to store updates
-        this.unsubscribe = login.subscribe(state => {
-            this.state.user = state.user;
-        });
+    template() {
+        return html`<p>${this.stores.login.user ? this.stores.login.user.name : 'Signed out'}</p>`;
     }
 
     async logoff() {
-        // Call methods on .state!
+        // ✅ Call methods on .state (this.stores.login is the same object)
         await login.state.logoff();
-    }
-
-    unmounted() {
-        // Always cleanup subscriptions
-        if (this.unsubscribe) this.unsubscribe();
     }
 }
 
@@ -1391,14 +1382,16 @@ class AuthStore extends Store {
 export const authStore = new AuthStore();
 ```
 
-### Always Cleanup Subscriptions
+### Read Stores Through `static stores`; Clean Up a Hand-Made subscribe()
+
+`static stores = { my: myStore }` needs no cleanup, and the template reads `this.stores.my.data`
+directly - copying store state into `this.state` from a `subscribe()` is the old way. Subscribe by
+hand only for a side effect, and undo it in `unmounted()`:
 
 ```javascript
-// ✅ GOOD - Cleanup in unmounted()
+// ✅ GOOD - a side effect, cleaned up in unmounted()
 mounted() {
-    this.unsubscribe = myStore.subscribe(state => {
-        this.state.data = state.data;
-    });
+    this.unsubscribe = myStore.subscribe(state => { document.title = state.title; });
 }
 
 unmounted() {

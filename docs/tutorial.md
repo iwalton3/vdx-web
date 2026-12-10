@@ -817,10 +817,9 @@ mounted() {
     // Fetch initial data
     this.loadData();
 
-    // Set up subscriptions
-    this.unsubscribe = myStore.subscribe(state => {
-        this.state.data = state.data;
-    });
+    // Store state needs no subscription (read it via static stores); subscribe() by hand
+    // only for a side effect
+    this.unsubscribe = myStore.subscribe(state => { document.title = state.title; });
 
     // Start timers
     this._interval = setInterval(() => this.refresh(), 60000);
@@ -1157,22 +1156,17 @@ defineComponent('counter-display', class extends Component {
 
 ### Manual Subscription
 
-For more control:
+For a side effect on a store change, subscribe by hand and undo it in `unmounted()`. Not to
+copy store state into `this.state`: `static stores` already makes it readable and tracked.
 
 ```javascript
 import counterStore from './stores/counter.js';
 
-defineComponent('counter-display', class extends Component {
-    constructor(props) {
-        super(props);
-        this.state = {
-            count: 0
-        };
-    }
-
+defineComponent('counter-title', class extends Component {
     mounted() {
+        // re-runs when what the callback reads (state.count) changes
         this.unsubscribe = counterStore.subscribe(state => {
-            this.state.count = state.count;
+            document.title = `Count: ${state.count}`;
         });
     }
 
@@ -1223,6 +1217,7 @@ VDX components work seamlessly with static HTML pages, making them perfect for e
 
     <script type="module">
         import { defineComponent, Component, html } from './dist/framework.js';
+        import { linked } from './dist/utils.js';
 
         defineComponent('unit-converter', class extends Component {
             static props = {
@@ -1234,12 +1229,9 @@ VDX components work seamlessly with static HTML pages, making them perfect for e
             constructor(props) {
                 super(props);
                 this.state = {
-                    inputValue: 1
+                    // the page's value until the user types; a new initial-value replaces it
+                    inputValue: linked(() => parseFloat(this.props.initialValue) || 1)
                 };
-            }
-
-            mounted() {
-                this.state.inputValue = parseFloat(this.props.initialValue) || 1;
             }
 
             convert(value) {
@@ -1545,6 +1537,8 @@ defineComponent('user-profile', class extends Component {
 Create components that work with `x-model`:
 
 ```javascript
+import { linked } from './lib/utils.js';
+
 defineComponent('my-slider', class extends Component {
     static props = {
         value: 50,
@@ -1552,26 +1546,35 @@ defineComponent('my-slider', class extends Component {
         max: 100
     };
 
+    constructor(props) {
+        super(props);
+        // the page's value until the user drags; a new page value replaces it. Without
+        // x-model the slider still shows what the user picked
+        this.state = { value: linked(() => this.props.value) };
+    }
+
     handleInput(e) {
+        this.state.value = parseInt(e.target.value);
         // Use emitChange helper for x-model compatibility
-        this.emitChange(e, parseInt(e.target.value));
+        this.emitChange(e, this.state.value);
     }
 
     template() {
         return html`
             <input
                 type="range"
-                value="${this.props.value}"
+                value="${this.state.value}"
                 min="${this.props.min}"
                 max="${this.props.max}"
                 on-input="handleInput">
-            <span>${this.props.value}</span>
+            <span>${this.state.value}</span>
         `;
     }
 });
 
-// Usage with x-model
+// Usage with x-model, or on its own
 <my-slider x-model="volume" min="0" max="100"></my-slider>
+<my-slider value="30"></my-slider>
 ```
 
 ---
@@ -1961,8 +1964,9 @@ Each component should do one thing well:
 ```javascript
 mounted() {
     this._timer = setInterval(() => this.refresh(), 5000);
-    // subscribe() re-runs when what the callback READS changes - read the keys you need
-    this._unsubscribe = store.subscribe(s => { this.state.count = s.count; });
+    // a side effect: subscribe() re-runs when what the callback READS changes
+    // (store state to render needs no subscription: use static stores)
+    this._unsubscribe = store.subscribe(s => { document.title = `Count: ${s.count}`; });
 }
 
 unmounted() {

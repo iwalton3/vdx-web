@@ -1001,10 +1001,9 @@ mounted() {
         this.state.loading = false;
     });
 
-    // Subscribe to store
-    this.unsubscribe = myStore.subscribe(state => {
-        this.state.data = state.data;
-    });
+    // Store state needs no subscription: declare `static stores` and read this.stores.x
+    // in the template (see Stores). subscribe() by hand only for a side effect:
+    this.unsubscribe = myStore.subscribe(state => { document.title = state.title; });
 }
 ```
 
@@ -1013,7 +1012,7 @@ Need a child component fully ready before touching it? Use `await this.whenMount
 ### unmounted()
 
 Called before component is removed from DOM. **CRITICAL for cleanup:**
-- Unsubscribe from stores
+- Unsubscribe from a store you `subscribe()` to by hand (`static stores` needs no cleanup)
 - Clear timers/intervals
 - Remove global event listeners
 - Clean up third-party libraries
@@ -1042,9 +1041,11 @@ Moving an element in the DOM (drag-reorder, re-parenting, list re-keying) may di
 ### propsChanged(prop, newValue, oldValue)
 
 Called when a prop changes from a parent component. Useful for:
-- Responding to external prop changes
-- Syncing internal state with props
-- Re-initializing based on new prop values
+- Responding to external prop changes with a side effect (a chart library, a scroll position)
+- Re-initializing something outside the component's state based on new prop values
+
+State that follows a prop needs no `propsChanged`: make it a
+[`linked()` field](#values-the-user-and-the-page-share-linked).
 
 **Parameters:**
 - `prop` - The name of the prop that changed
@@ -1053,14 +1054,9 @@ Called when a prop changes from a parent component. Useful for:
 
 ```javascript
 propsChanged(prop, newValue, oldValue) {
-    if (prop === 'value' && newValue !== oldValue) {
-        // Update internal state based on new prop value
-        this.parseValue(newValue);
-        this.syncInputElement();
-    }
     if (prop === 'options') {
-        // Re-initialize when options change
-        this.rebuildOptions(newValue);
+        // Re-initialize a third-party widget when options change
+        this._chart.setOptions(newValue);
     }
 }
 ```

@@ -334,10 +334,8 @@ mounted() {
     // Set up interval
     this._interval = setInterval(() => this.refresh(), 60000);
 
-    // Subscribe to store
-    this.unsubscribe = store.subscribe(state => {
-        this.state.data = state.data;
-    });
+    // A side effect on store changes (store STATE needs none: read it via static stores)
+    this.unsubscribe = store.subscribe(state => { document.title = state.title; });
 
     // Add global event listener
     this._handleResize = () => this.handleResize();
@@ -373,13 +371,12 @@ unmounted() {
 }
 ```
 
-**Store subscriptions:**
+**Store subscriptions:** read store state through `static stores = { my: myStore }`, which
+needs no cleanup. A `subscribe()` made by hand (for a side effect) must be undone:
 ```javascript
 // ✅ CORRECT - Cleanup subscription
 mounted() {
-    this.unsubscribe = myStore.subscribe(state => {
-        this.state.data = state.data;
-    });
+    this.unsubscribe = myStore.subscribe(state => { document.title = state.title; });
 },
 unmounted() {
     if (this.unsubscribe) this.unsubscribe();
