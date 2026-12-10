@@ -231,7 +231,7 @@ class SpectrumThrottle extends Component {
         // at most every 100 ms, with the latest value when it fires
         this._timer = setTimeout(() => { this._timer = 0; this.state.shown = this.props.level; }, 100);
     }
-    unmounted() { clearTimeout(this._timer); }
+    unmounted() { clearTimeout(this._timer); this._timer = 0; }   // a move may reconnect it
     // This template re-runs on every prop change (cheap); the heavy child only when the copy does
     template() { return html`<spectrum-bars level="${this.state.shown}"></spectrum-bars>`; }
 }
