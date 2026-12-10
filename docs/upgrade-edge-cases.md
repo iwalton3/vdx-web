@@ -1,8 +1,8 @@
 # Upgrade edge cases
 
-The cases behind the release notes in [CHANGELOG.md](../CHANGELOG.md), for review and for a reader
-deciding whether a change reaches their code; the release note names each change, and this page
-holds its case-by-case detail. Each entry says what was measured, on what, and states nothing about
+The cases behind the release notes in [CHANGELOG.md](../CHANGELOG.md) and the migration guides,
+for review and for a reader deciding whether a change reaches their code; the release note names
+each change, the migration guide says what to change, and this page holds its case-by-case detail. Each entry says what was measured, on what, and states nothing about
 cases it was not measured on: "not measured against 1.2" means the 1.2 side is the release note's
 reading, not a measurement. The probes are in
 [docs/upgrade-edge-cases-probes](upgrade-edge-cases-probes/README.md),
@@ -11,8 +11,11 @@ bundled Chrome 121, which has no `moveBefore`.
 
 ## 1.2 to 1.3
 
-The per-case detail behind each item of the 1.3.0 release note. A heading names the release note's
-section; "Upgrading N" is item N of its Upgrading list.
+The per-case detail behind the 1.3.0 release note. "Upgrading N" is item N of
+[v1.3-migrate.md](v1.3-migrate.md). "Form fields" and "Components and lifecycle" were sections of
+the release note as it was written at `98c2c14`. Their breaking items are now in v1.3-migrate.md
+under the smaller changes, and the rest under the release note's Fixed. "CHANGELOG at `98c2c14`"
+cites that wording; the commit is on branch `archive/defer-spike-2026-12-09`.
 
 ### 1.3 Upgrading 1
 
