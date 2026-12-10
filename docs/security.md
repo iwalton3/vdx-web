@@ -198,17 +198,18 @@ The `html` template tag provides automatic context-aware escaping. Always use it
 
 ## Event Handler Security
 
-### Never Pass User Input to Event Attributes
+### Never Bind a User-Supplied String as a Handler
 
 ```javascript
-// ❌ DANGEROUS - Allows script injection
+// ❌ DANGEROUS - a string from the user picks which method runs
 <button on-click="${this.state.userHandler}">
 
-// ✅ CORRECT - Use method names only
+// ✅ CORRECT - a method name you wrote, or a function
 <button on-click="handleClick">
+<button on-click="${() => this.save()}">
 ```
 
-**Why?** If `userHandler` contains malicious code, it could be executed. Always use predefined method names.
+**Why?** A string in an `on-*` attribute is looked up as a method of the component. Nothing in it is evaluated, but a string the user controls can call any method by name. Bind a method name you wrote, or a function.
 
 ### Use on-* Attributes, Not Inline Handlers
 
