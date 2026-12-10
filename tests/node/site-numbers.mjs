@@ -25,6 +25,7 @@ const NOT_SCANNED = [
     ['docs/proposals/', 'design records; figures describe the code at the time'],
     ['docs/postmortems/', 'review records; figures describe the code at the time'],
     ['docs/fine-grained-migration-history.md', 'history of the Preact removal'],
+    ['docs/upgrade-edge-cases-probes/earlier-release-note.md', 'an earlier release note, quoted as it was'],
 ];
 
 const MARKED = /<span\b[^>]*\bdata-measure="([^"]*)"[^>]*>([^<]*)<\/span>/g;
