@@ -216,7 +216,8 @@ promise that is already resolved is not a turn either, and neither is `await nex
 But in a task that has yielded, `nextRender()` resolves only when a task ends with the framework
 quiet, one task later than it would before the yield, so a loop that awaits it starts each step on
 a fresh count and is never stopped. Such a loop logs one `console.warn` at each yield, not one in
-all. A loop that runs none
+all. While another loop keeps every task from ending quiet, a `nextRender()` waiter in a task that
+has yielded waits for that loop's stop. A loop that runs none
 of the three - a synchronous recursion, or the app's own microtasks writing nothing that renders -
 is not counted. Three things hide a turn, so that several tasks of finite work count as one run:
 it then yields sooner, and can log the escalation line:
