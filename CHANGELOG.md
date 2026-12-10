@@ -156,9 +156,8 @@ links to its full entry there, with what to change. The measured cases behind ea
 
 ### Browsers
 
-- The floor is Chrome/Edge 80, Firefox 75 and Safari 16 ([README](README.md#browser-compatibility)).
-  `node tests/node/dist-check.mjs` refuses the newer syntax and APIs it lists in `lib/`, `ui/` and
-  `dist/`.
+- The JavaScript floor is Chrome/Edge 80, Firefox 75 and Safari 16
+  ([README](README.md#browser-compatibility)).
 
 ### Size and speed
 

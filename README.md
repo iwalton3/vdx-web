@@ -313,13 +313,18 @@ Then open: **http://localhost:9000/tests/framework/**
 
 ## Browser Compatibility
 
-Requires a browser with optional chaining, `??` and class fields:
+The JavaScript floor - optional chaining, `??` and class fields:
 - Chrome/Edge 80+
 - Firefox 75+
 - Safari 16+
 
-The floor applies to `lib/`, `ui/` and `dist/` alike, and `node tests/node/dist-check.mjs` fails
-on syntax or an API above it.
+This holds for the JavaScript in `lib/`, `ui/` and `dist/` alike: `node tests/node/dist-check.mjs`
+refuses the newer syntax and APIs it lists there. It does not read code kept as text inside a
+template string.
+
+CSS is not held to this floor. The cl-* components' styles use newer features (`inset`,
+`:focus-visible`, `@container`), and a scoped style's `:host-context(X)` is rewritten to `:is()`,
+so on browsers near the floor some of that styling does not apply.
 
 **No IE11 support** - By design (IE11 EOL 2022)
 
