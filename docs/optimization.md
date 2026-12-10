@@ -6,19 +6,19 @@ This guide covers how to use the VDX optimizer for build-time transformations, l
 
 ```bash
 # Development linting - find all issues
-node optimize.js -i ./app -l
+node vdx/tools/optimize.js -i ./app -l
 
 # CI linting - fail on unfixable issues only
-node optimize.js -i ./app -l --strict
+node vdx/tools/optimize.js -i ./app -l --strict
 
 # Auto-fix simple issues
-node optimize.js -i ./app --auto-fix
+node vdx/tools/optimize.js -i ./app --auto-fix
 
 # Build with optimization
-node optimize.js -i ./app -o ./dist
+node vdx/tools/optimize.js -i ./app -o ./dist
 
 # Build with minification + source maps
-node optimize.js -i ./app -o ./dist -m -s
+node vdx/tools/optimize.js -i ./app -o ./dist -m -s
 ```
 
 ## What the Optimizer Does
@@ -71,7 +71,7 @@ template() {
 Check all files for issues that break reactivity:
 
 ```bash
-node optimize.js -i ./app -l
+node vdx/tools/optimize.js -i ./app -l
 ```
 
 This shows both:
@@ -103,7 +103,7 @@ Two class-component checks run in both modes, and are always unfixable:
 For CI pipelines, use `--strict` to only fail on issues the optimizer can't fix:
 
 ```bash
-node optimize.js -i ./app -l --strict
+node vdx/tools/optimize.js -i ./app -l --strict
 ```
 
 Exit codes:
@@ -116,10 +116,10 @@ Automatically fix simple early dereference patterns:
 
 ```bash
 # Preview fixes
-node optimize.js -i ./app --auto-fix --dry-run
+node vdx/tools/optimize.js -i ./app --auto-fix --dry-run
 
 # Apply fixes
-node optimize.js -i ./app --auto-fix
+node vdx/tools/optimize.js -i ./app --auto-fix
 ```
 
 Auto-fix handles:
@@ -139,9 +139,9 @@ string-form bindings TS cannot reach. It runs automatically in both `--lint-only
 modes, or by itself:
 
 ```bash
-node optimize.js -i ./app --templates-only
+node vdx/tools/optimize.js -i ./app --templates-only
 # or standalone (multiple directories allowed):
-node template-lint.js ./app
+node vdx/tools/template-lint.js ./app
 ```
 
 Checks (design spec: `docs/proposals/template-lint-spec.md`). Severities:
@@ -306,7 +306,7 @@ return html`<div>${this.state.user?.name || 'Guest'}</div>`;
 Optimize without minification:
 
 ```bash
-node optimize.js -i ./app -o ./dist
+node vdx/tools/optimize.js -i ./app -o ./dist
 ```
 
 ### Production Build
@@ -314,7 +314,7 @@ node optimize.js -i ./app -o ./dist
 Optimize with minification and source maps:
 
 ```bash
-node optimize.js -i ./app -o ./dist -m -s
+node vdx/tools/optimize.js -i ./app -o ./dist -m -s
 ```
 
 ### Wrapped-Only Mode
@@ -322,7 +322,7 @@ node optimize.js -i ./app -o ./dist -m -s
 Only optimize templates explicitly wrapped in `eval(opt())`:
 
 ```bash
-node optimize.js -i ./app -o ./dist --wrapped-only
+node vdx/tools/optimize.js -i ./app -o ./dist --wrapped-only
 ```
 
 Use this when migrating incrementally or when some templates shouldn't be optimized.
@@ -334,7 +334,7 @@ Use this when migrating incrementally or when some templates shouldn't be optimi
 **Deprecated** (still working in all of 1.x): use the build-time optimizer above. For development without a build step:
 
 ```javascript
-import { opt } from './lib/opt.js';
+import { opt } from './vdx/lib/opt.js';
 
 // Legacy options format:
 template: eval(opt(() => html`<div>${this.state.count}</div>`))
@@ -355,7 +355,7 @@ MyComponent.prototype.template = eval(opt(function() {
 Run the optimizer as a build step:
 
 ```bash
-node optimize.js -i ./src -o ./dist -m -s
+node vdx/tools/optimize.js -i ./src -o ./dist -m -s
 ```
 
 **Benefits:**
@@ -368,7 +368,7 @@ node optimize.js -i ./src -o ./dist -m -s
 ### Development
 
 1. Write code normally with `this.state.x` in templates
-2. Run linting periodically: `node optimize.js -i ./app -l`
+2. Run linting periodically: `node vdx/tools/optimize.js -i ./app -l`
 3. Fix unfixable issues as they arise
 
 ### Pre-Commit
@@ -376,15 +376,15 @@ node optimize.js -i ./src -o ./dist -m -s
 Add to your pre-commit hook:
 
 ```bash
-node optimize.js -i ./app -l --strict || exit 1
+node vdx/tools/optimize.js -i ./app -l --strict || exit 1
 ```
 
 ### CI/CD
 
 ```yaml
 # In your CI config
-- run: node optimize.js -i ./app -l --strict
-- run: node optimize.js -i ./app -o ./dist -m -s
+- run: node vdx/tools/optimize.js -i ./app -l --strict
+- run: node vdx/tools/optimize.js -i ./app -o ./dist -m -s
 ```
 
 ## Source Maps

@@ -12,10 +12,10 @@ class ProductionChapter extends TutChapter {
                 '<\/script>',
                 '',
                 '<script type="module">',
-                "  import { defineComponent, Component, html } from 'vdx/lib/framework.js';",
+                "  import { defineComponent, Component, html } from './vdx/lib/framework.js';",
                 '<\/script>'
             ].join('\n'),
-            bundleImportEx: "import { defineComponent, Component, html } from './vdx/framework.js';"
+            bundleImportEx: "import { defineComponent, Component, html } from './vdx/dist/framework.js';"
         };
     }
 
@@ -69,21 +69,22 @@ class ProductionChapter extends TutChapter {
             <cl-code-block code="${this.state.bundleImportEx}" language="js" copyable="${false}"></cl-code-block>
             <p>
                 Regenerate them after changing framework source with
-                <code>node tools/bundler-esm.js</code>. This is the approach the
+                <code>node vdx/tools/bundler-esm.js</code>. This is the approach the
                 <a href="/#embed">embedding section</a> uses.
             </p>
 
             <h2>Optional: the optimizer</h2>
             <p>
-                For a production build you can run the <strong>optimizer</strong> over your own source.
+                For a production build you can run the <strong>optimizer</strong> (in
+                <code>vdx-tools.zip</code>) over your own source.
                 It applies fine-grained reactivity at build time and minifies, emitting a transformed
                 copy — your dev files stay untouched:
             </p>
             <pre class="ex"><code># minify + source maps into an output dir
-node tools/optimize.js -i ./src -o ./dist -m -s
+node vdx/tools/optimize.js -i ./src -o ./dist -m -s
 
 # just lint: catch contain()/getter capture bugs, no output
-node tools/optimize.js -i ./src --lint-only</code></pre>
+node vdx/tools/optimize.js -i ./src --lint-only</code></pre>
             <div class="callout">
                 The optimizer is entirely opt-in — the un-optimized modules run fine in production.
                 Reach for it when you want the smallest, fastest build. Details in
@@ -98,7 +99,7 @@ node tools/optimize.js -i ./src --lint-only</code></pre>
                 caching — the cache coherency of a bundler without one:
             </p>
             <pre class="ex"><code># hash every file reachable from index.html into a versioned manifest
-node tools/spider-deps.js ./your-site .</code></pre>
+node vdx/tools/spider-deps.js ./your-site .</code></pre>
             <div class="callout tip">
                 Copy <code>pwa/sw.js</code> to your app root, point its <code>CONFIG</code> at that
                 manifest, and register it. Full walkthrough in

@@ -19,7 +19,7 @@ The default way to define a component: a class extending `Component` (see below)
 into the internal options format at registration.
 
 ```javascript
-import { defineComponent, Component, html } from './lib/framework.js';
+import { defineComponent, Component, html } from './vdx/lib/framework.js';
 
 export class MyCounter extends Component {
     static props = { title: 'Counter' };
@@ -116,7 +116,7 @@ Define a custom element component.
 
 **Example:**
 ```javascript
-import { defineComponent, html } from './lib/framework.js';
+import { defineComponent, html } from './vdx/lib/framework.js';
 
 export default defineComponent('my-component', {
     props: {
@@ -364,7 +364,7 @@ Creates an isolated reactive boundary. State accessed inside the boundary only t
 
 **Example:**
 ```javascript
-import { html, contain, memoEach } from './lib/framework.js';
+import { html, contain, memoEach } from './vdx/lib/framework.js';
 
 template() {
     return html`
@@ -455,7 +455,7 @@ This behavior allows `awaitThen` to handle both async and sync data sources unif
 
 Lazy load a component module. Returns a cached promise that resolves when the component is registered. Works seamlessly with `awaitThen()` for loading states.
 
-**Import:** `import { lazy } from './lib/utils.js';`
+**Import:** `import { lazy } from './vdx/lib/utils.js';`
 
 **Parameters:**
 - `importFn` (function) - Dynamic import function, e.g., `() => import('./my-component.js')`
@@ -464,8 +464,8 @@ Lazy load a component module. Returns a cached promise that resolves when the co
 
 **Example - Basic usage:**
 ```javascript
-import { awaitThen, Component, defineComponent, html } from './lib/framework.js';
-import { lazy } from './lib/utils.js';
+import { awaitThen, Component, defineComponent, html } from './vdx/lib/framework.js';
+import { lazy } from './vdx/lib/utils.js';
 
 // Define lazy component at module level (cached)
 const LazyChart = lazy(() => import('./chart-component.js'));
@@ -535,7 +535,7 @@ template() {
 
 Preload a lazy component without rendering it. Useful for preloading components the user is likely to need (e.g., on hover).
 
-**Import:** `import { preloadLazy } from './lib/utils.js';`
+**Import:** `import { preloadLazy } from './vdx/lib/utils.js';`
 
 **Parameters:**
 - `importFn` (function) - Dynamic import function
@@ -544,7 +544,7 @@ Preload a lazy component without rendering it. Useful for preloading components 
 
 **Example:**
 ```javascript
-import { preloadLazy } from './lib/utils.js';
+import { preloadLazy } from './vdx/lib/utils.js';
 
 // Preload on hover for instant display when clicked
 template() {
@@ -562,7 +562,7 @@ template() {
 
 Clears the lazy loading cache. Rarely needed - mainly for testing or memory optimization.
 
-**Import:** `import { clearLazyCache } from './lib/utils.js';`
+**Import:** `import { clearLazyCache } from './vdx/lib/utils.js';`
 
 **Parameters:** None
 
@@ -585,7 +585,7 @@ Unconditionally clears the whole template compilation cache. Use in tests that n
 **Returns:** `void`
 
 ```javascript
-import { clearTemplateCache } from './lib/framework.js';
+import { clearTemplateCache } from './vdx/lib/framework.js';
 clearTemplateCache();
 ```
 
@@ -594,7 +594,7 @@ clearTemplateCache();
 Type predicates for framework template values (vnodes), for authors of custom template helpers. Each returns `true` only for values built by the corresponding framework function (the `html` tagged template, `raw()`, `contain()`, `memoEach()`, function-form `when()`) - the underlying trust markers are unforgeable Symbols, so data from JSON can never pass these checks.
 
 ```javascript
-import { isHtml } from './lib/framework.js';
+import { isHtml } from './vdx/lib/framework.js';
 
 function myHelper(value) {
     return isHtml(value) ? value : html`<span>${value}</span>`;
@@ -614,7 +614,7 @@ Creates a reactive proxy from an object.
 
 **Example:**
 ```javascript
-import { reactive } from './lib/framework.js';
+import { reactive } from './vdx/lib/framework.js';
 
 const state = reactive({ count: 0 });
 state.count++; // Triggers reactivity
@@ -635,7 +635,7 @@ Runs a function when its reactive dependencies change. Supports cleanup callback
 
 **Example:**
 ```javascript
-import { createEffect, reactive } from './lib/framework.js';
+import { createEffect, reactive } from './vdx/lib/framework.js';
 
 const state = reactive({ count: 0 });
 
@@ -675,7 +675,7 @@ Creates a scope for effects. All effects created inside the callback become chil
 
 **Example:**
 ```javascript
-import { createRoot, createEffect, reactive } from './lib/framework.js';
+import { createRoot, createEffect, reactive } from './vdx/lib/framework.js';
 
 const state = reactive({ count: 0 });
 
@@ -700,7 +700,7 @@ Sets a global error handler for all effects.
 
 **Example:**
 ```javascript
-import { setEffectErrorHandler } from './lib/framework.js';
+import { setEffectErrorHandler } from './vdx/lib/framework.js';
 
 setEffectErrorHandler((error, context) => {
     console.error(`Effect ${context} failed:`, error);
@@ -719,7 +719,7 @@ Creates a reactive computed value that automatically tracks dependencies.
 
 **Example:**
 ```javascript
-import { computed, reactive } from './lib/framework.js';
+import { computed, reactive } from './vdx/lib/framework.js';
 
 const state = reactive({ a: 1, b: 2 });
 
@@ -747,7 +747,7 @@ Watches reactive dependencies and calls callback when they change.
 
 **Example:**
 ```javascript
-import { watch } from './lib/framework.js';
+import { watch } from './vdx/lib/framework.js';
 
 const state = reactive({ count: 0 });
 
@@ -770,7 +770,7 @@ Checks if a value is reactive.
 
 **Example:**
 ```javascript
-import { isReactive } from './lib/framework.js';
+import { isReactive } from './vdx/lib/framework.js';
 
 const state = reactive({ count: 0 });
 console.log(isReactive(state)); // true
@@ -787,7 +787,7 @@ Memoizes a function result, recomputing only when its dependencies change.
 
 **Example:**
 ```javascript
-import { memo } from './lib/framework.js';
+import { memo } from './vdx/lib/framework.js';
 
 // ✅ Function form - deps are re-read each call
 const render = memo(
@@ -807,7 +807,7 @@ Wraps a value to opt out of deep reactivity tracking. Use for large arrays/objec
 
 **Example:**
 ```javascript
-import { defineComponent, Component, untracked } from './lib/framework.js';
+import { defineComponent, Component, untracked } from './vdx/lib/framework.js';
 
 class SongList extends Component {
     state = {
@@ -841,7 +841,7 @@ Creates a versioned list: a thin reactive proxy over a raw array. Structural edi
 
 **Example:**
 ```javascript
-import { defineComponent, Component, versionedList } from './lib/framework.js';
+import { defineComponent, Component, versionedList } from './vdx/lib/framework.js';
 
 class SongList extends Component {
     state = { songs: versionedList([]) };
@@ -875,7 +875,7 @@ Execute a function and immediately flush any pending renders. Use when you need 
 
 **Example:**
 ```javascript
-import { defineComponent, Component, html, flushSync } from './lib/framework.js';
+import { defineComponent, Component, html, flushSync } from './vdx/lib/framework.js';
 
 class MyForm extends Component {
     state = { showInput: false };
@@ -916,7 +916,7 @@ browser's (Chromium keeps it on the atomic path; Firefox and the insert reset it
 move with `keepScroll([node])` to keep it. Keyed `each()`/`memoEach()` reorders use the same move.
 
 ```javascript
-import { moveNode } from './lib/framework.js';
+import { moveNode } from './vdx/lib/framework.js';
 moveNode(panelEl, otherColumn);          // append, components stay mounted where supported
 ```
 
@@ -930,7 +930,7 @@ module, or from an e2e suite before the page reorders). It does not change an ap
 `moveBefore` path.
 
 ```javascript
-import { setForceMoveFallback, usesMoveBefore } from './lib/framework.js';
+import { setForceMoveFallback, usesMoveBefore } from './vdx/lib/framework.js';
 setForceMoveFallback(true);
 usesMoveBefore();                        // false
 ```
@@ -945,7 +945,7 @@ Returns a promise that resolves after the next effect flush AND DOM commit compl
 
 **Example:**
 ```javascript
-import { defineComponent, Component, html, when, nextRender } from './lib/framework.js';
+import { defineComponent, Component, html, when, nextRender } from './vdx/lib/framework.js';
 
 class MyForm extends Component {
     state = { showInput: false };
@@ -974,7 +974,7 @@ Flush any pending renders synchronously. Primarily for testing.
 
 **Example:**
 ```javascript
-import { flushRenders } from './lib/framework.js';
+import { flushRenders } from './vdx/lib/framework.js';
 
 // In a test:
 component.state.count = 5;
@@ -1004,7 +1004,7 @@ Without a handler, every stop shows the built-in message: one element, `[data-vd
 the top of the page, until reload. Your app may remove it.
 
 ```javascript
-import { onLoopStop } from './lib/framework.js';
+import { onLoopStop } from './vdx/lib/framework.js';
 
 onLoopStop((error) => {
     document.body.textContent = 'Something went wrong. Reload the page to continue.';
@@ -1036,7 +1036,7 @@ Creates a latest-wins async task - the imperative replacement-flow primitive (se
 
 **Example:**
 ```javascript
-import { createTask } from './lib/framework.js';
+import { createTask } from './vdx/lib/framework.js';
 
 const search = createTask(async (signal, query) => {
     const r = await fetch('/api/search?q=' + encodeURIComponent(query), { signal });
@@ -1071,7 +1071,7 @@ Base class for class-authored stores - the primary store authoring form. Seed re
 
 **Example:**
 ```javascript
-import { Store } from './lib/framework.js';
+import { Store } from './vdx/lib/framework.js';
 
 class CartStore extends Store {
     constructor() {
@@ -1111,7 +1111,7 @@ The older factory form (coexists with class stores; methods defined in the initi
 
 **Example:**
 ```javascript
-import { createStore } from './lib/framework.js';
+import { createStore } from './vdx/lib/framework.js';
 
 const counterStore = createStore({
     count: 0
@@ -1199,7 +1199,7 @@ Creates a store that persists to localStorage under the key `vdx_<name>`.
 
 **Example:**
 ```javascript
-import { localStore } from './lib/utils.js';
+import { localStore } from './vdx/lib/utils.js';
 
 const prefs = localStore('user-prefs', { theme: 'light' });
 
@@ -1225,7 +1225,7 @@ Enables routing. The first call creates the singleton router; subsequent calls w
 
 **Example:**
 ```javascript
-import { enableRouting } from './lib/router.js';
+import { enableRouting } from './vdx/lib/router.js';
 
 const outlet = document.getElementsByTagName('router-outlet')[0];
 const router = enableRouting(outlet, {
@@ -1347,7 +1347,7 @@ as true.
 | `null` / `undefined` / `0` | `false` | |
 
 ```javascript
-import { boolProp } from './lib/framework.js';
+import { boolProp } from './vdx/lib/framework.js';
 
 // Read the flag through boolProp() (and pass the coerced value when forwarding
 // to a native element - an interpolation takes JS truthiness)
@@ -1408,7 +1408,7 @@ Show toast notification.
 
 **Example:**
 ```javascript
-import { notify } from './lib/utils.js';
+import { notify } from './vdx/lib/utils.js';
 
 notify('Saved!', 'success', 3);
 notify('Error occurred', 'error', 5);
@@ -1419,7 +1419,7 @@ notify('Error occurred', 'error', 5);
 Reactive store of current notifications.
 
 ```javascript
-import { notifications } from './lib/utils.js';
+import { notifications } from './vdx/lib/utils.js';
 
 notifications.subscribe(({ list }) => {
     console.log('Notifications:', list.length);  // reads list, so it re-runs on a change
@@ -1432,7 +1432,7 @@ Reactive store for the theme, persisted to localStorage: `{ mode: 'auto' | 'ligh
 `'auto'` follows the OS `prefers-color-scheme`.
 
 ```javascript
-import { darkTheme, setThemeMode, cycleThemeMode, startThemeSync } from './lib/utils.js';
+import { darkTheme, setThemeMode, cycleThemeMode, startThemeSync } from './vdx/lib/utils.js';
 
 setThemeMode('dark');           // or 'light', 'auto'; anything else falls back to 'auto'
 cycleThemeMode();               // auto -> light -> dark -> auto; returns the new mode
@@ -1455,7 +1455,7 @@ Async sleep helper.
 
 **Example:**
 ```javascript
-import { sleep } from './lib/utils.js';
+import { sleep } from './vdx/lib/utils.js';
 
 async function demo() {
     console.log('Start');
@@ -1477,7 +1477,7 @@ Generate array of numbers.
 
 **Example:**
 ```javascript
-import { range } from './lib/utils.js';
+import { range } from './vdx/lib/utils.js';
 
 range(0, 5);        // [0, 1, 2, 3, 4]
 range(1, 10, 2);    // [1, 3, 5, 7, 9]
@@ -1495,8 +1495,8 @@ range(1, 10, 2);    // [1, 3, 5, 7, 9]
 
 **Example:**
 ```javascript
-import { defineComponent, Component, html } from './lib/framework.js';
-import { opt } from './lib/opt.js';
+import { defineComponent, Component, html } from './vdx/lib/framework.js';
+import { opt } from './vdx/lib/opt.js';
 
 class MyCounter extends Component {
     state = { count: 0, name: 'Counter' };
@@ -1550,19 +1550,19 @@ Also exported from `./lib/utils.js`:
 **Build-Time Alternative:**
 ```bash
 # Optimize all templates
-node optimize.js --input ./src --output ./dist
+node vdx/tools/optimize.js --input ./src --output ./dist
 
 # With minification
-node optimize.js -i ./src -o ./dist --minify --sourcemap
+node vdx/tools/optimize.js -i ./src -o ./dist --minify --sourcemap
 
 # Lint for early dereference issues
-node optimize.js --lint-only -i ./src
+node vdx/tools/optimize.js --lint-only -i ./src
 
 # Auto-fix issues (replaces captured variables with reactive paths)
-node optimize.js --auto-fix -i ./src
+node vdx/tools/optimize.js --auto-fix -i ./src
 
 # Preview auto-fix changes
-node optimize.js --auto-fix --dry-run -i ./src
+node vdx/tools/optimize.js --auto-fix --dry-run -i ./src
 ```
 
 This applies opt() transformations at build time to ALL html`` templates, eliminating the need for eval(). The `--lint-only` mode detects early dereference patterns that would break reactivity, and `--auto-fix` can automatically fix simple cases.

@@ -202,6 +202,8 @@
     styles/   <span class="c"># optional: light and dark theme</span></pre>
                 <pre class="code">curl -LO https://github.com/iwalton3/vdx-web/releases/latest/download/vdx-full.zip
 unzip vdx-full.zip -d your-app/   <span class="c"># smaller cuts: vdx-core.zip, vdx-framework.zip, vdx-ui.zip</span></pre>
+                <p class="dim">The optional build tools - bundler, optimizer and template lint - are in
+                    <code>vdx-tools.zip</code>; run them as <code>node vdx/tools/optimize.js</code>.</p>
                 <p class="dim">If you'd rather vendor one file, <code>dist/framework.js</code> is the whole
                     framework as a single module, about <span data-measure="framework-gz">37</span>&nbsp;KB
                     gzipped (<span data-measure="framework-router-utils-gz">45</span>&nbsp;KB with the router

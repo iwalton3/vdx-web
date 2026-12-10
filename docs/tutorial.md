@@ -50,23 +50,28 @@ By the end of this tutorial, you'll be able to:
 
 ### Step 1: Set Up the Development Server
 
+Unzip a release (`vdx-full.zip`, from the GitHub releases page) into your project, so the framework
+is in `vdx/`, and serve the folder with any static server:
+
 ```bash
-python3 tools/test-server.py
+python3 -m http.server 8000
 ```
 
-Open your browser to **http://localhost:9000/**
+Open your browser to **http://localhost:8000/**
 
 ### Step 2: Understand the Project Structure
 
 ```
-app/
-├── lib/                     # Core framework
-│   ├── framework.js         # Main exports (defineComponent, html, etc.)
-│   ├── router.js            # Router system
-│   └── utils.js             # Utilities (notify, darkTheme, etc.)
-├── dist/                    # Pre-bundled versions (for embedding)
-├── components/              # Reusable components
-├── apps/                    # Application pages
+my-app/
+├── vdx/
+│   ├── lib/                 # Core framework
+│   │   ├── framework.js     # Main exports (defineComponent, html, etc.)
+│   │   ├── router.js        # Router system
+│   │   └── utils.js         # Utilities (notify, darkTheme, etc.)
+│   ├── dist/                # Pre-bundled versions (for embedding)
+│   ├── ui/                  # Optional: the cl-* component library
+│   └── styles/              # Optional: light and dark theme
+├── components/              # Your components
 └── index.html               # Entry point
 ```
 
@@ -74,12 +79,12 @@ app/
 
 **Development (separate files):**
 ```javascript
-import { defineComponent, html } from './lib/framework.js';
+import { defineComponent, html } from './vdx/lib/framework.js';
 ```
 
 **Bundled (single file, ~<span data-measure="framework-raw">135</span> KB):**
 ```javascript
-import { defineComponent, html } from './dist/framework.js';
+import { defineComponent, html } from './vdx/dist/framework.js';
 ```
 
 ---
@@ -90,10 +95,10 @@ Let's create a simple counter component to understand the basics.
 
 ### Step 1: Create the Component File
 
-Create `app/my-counter.js`:
+Create `my-app/my-counter.js`:
 
 ```javascript
-import { defineComponent, Component, html } from './lib/framework.js';
+import { defineComponent, Component, html } from './vdx/lib/framework.js';
 
 export class MyCounter extends Component {
     // Reactive state - changes trigger re-renders
@@ -143,7 +148,7 @@ export default defineComponent('my-counter', MyCounter);
 
 ### Step 2: Use the Component
 
-Create `app/counter-demo.html`:
+Create `my-app/counter-demo.html`:
 
 ```html
 <!DOCTYPE html>
@@ -278,7 +283,7 @@ This batching is automatic and happens via `queueMicrotask`; the DOM writes are 
 Sometimes you need to touch the DOM right after a state change (e.g., to focus an element that was just shown). `await nextRender()` resolves once the DOM is updated - including newly mounted conditional branches:
 
 ```javascript
-import { defineComponent, Component, html, when, nextRender } from './lib/framework.js';
+import { defineComponent, Component, html, when, nextRender } from './vdx/lib/framework.js';
 
 defineComponent('my-form', class extends Component {
     constructor(props) {
@@ -465,7 +470,7 @@ Combine `x-model` with event handlers for additional logic:
 Always use `when()` instead of ternary operators:
 
 ```javascript
-import { defineComponent, html, when } from './lib/framework.js';
+import { defineComponent, html, when } from './vdx/lib/framework.js';
 
 template() {
     return html`
@@ -501,7 +506,7 @@ ${when(this.state.user,
 ### List Rendering with `each()`
 
 ```javascript
-import { defineComponent, html, each } from './lib/framework.js';
+import { defineComponent, html, each } from './vdx/lib/framework.js';
 
 template() {
     return html`
@@ -545,7 +550,7 @@ keeps its scroll in Chromium and loses it in Firefox and in browsers without `mo
 Use only for trusted content:
 
 ```javascript
-import { raw } from './lib/framework.js';
+import { raw } from './vdx/lib/framework.js';
 
 // SAFE - Server-generated HTML
 ${raw(this.state.serverRenderedContent)}
@@ -749,7 +754,7 @@ rating, a field's text. Keep them in a `linked()` state field: it follows the pr
 user acts, then holds the user's value until the page passes a different one.
 
 ```javascript
-import { linked, resetLinked } from './lib/utils.js';
+import { linked, resetLinked } from './vdx/lib/utils.js';
 
 defineComponent('star-rating', class extends Component {
     static props = { value: 0 };
@@ -883,7 +888,7 @@ afterRender() {
 ### Basic Setup
 
 ```javascript
-import { enableRouting } from './lib/router.js';
+import { enableRouting } from './vdx/lib/router.js';
 
 const outlet = document.querySelector('router-outlet');
 const router = enableRouting(outlet, {
@@ -956,7 +961,7 @@ defineComponent('search-page', class extends Component {
 ### Programmatic Navigation
 
 ```javascript
-import { getRouter } from './lib/router.js';
+import { getRouter } from './vdx/lib/router.js';
 
 // Methods on the component class
 goToUser(userId) {
@@ -996,7 +1001,7 @@ To use capability-based route guards (`require: 'admin'`), you need to connect t
 
 ```javascript
 // stores/auth.js
-import { Store } from './lib/framework.js';
+import { Store } from './vdx/lib/framework.js';
 
 // A store is a class, just like a component: reactive data goes in this.state,
 // methods and getters live on the class. Export one instance and every importer
@@ -1038,7 +1043,7 @@ export default authStore;
 
 ```javascript
 // app.js
-import { enableRouting } from './lib/router.js';
+import { enableRouting } from './vdx/lib/router.js';
 import authStore from './stores/auth.js';
 
 const outlet = document.querySelector('router-outlet');
@@ -1110,7 +1115,7 @@ defineComponent('nav-bar', class extends Component {
 ### Creating a Store
 
 ```javascript
-import { Store } from './lib/framework.js';
+import { Store } from './vdx/lib/framework.js';
 
 class CounterStore extends Store {
     constructor() {
@@ -1181,7 +1186,7 @@ defineComponent('counter-title', class extends Component {
 ### LocalStorage Persistence
 
 ```javascript
-import { localStore } from './lib/utils.js';
+import { localStore } from './vdx/lib/utils.js';
 
 // Creates a store that auto-syncs to localStorage
 const userPrefs = localStore('user-prefs', {
@@ -1216,8 +1221,8 @@ VDX components work seamlessly with static HTML pages, making them perfect for e
     <p>More static content...</p>
 
     <script type="module">
-        import { defineComponent, Component, html } from './dist/framework.js';
-        import { linked } from './dist/utils.js';
+        import { defineComponent, Component, html } from './vdx/dist/framework.js';
+        import { linked } from './vdx/dist/utils.js';
 
         defineComponent('unit-converter', class extends Component {
             static props = {
@@ -1443,7 +1448,7 @@ you control by hand - use the standalone `computed()` function. `computed(getter
 zero-argument getter (dependencies are tracked automatically) and returns `{ get, dispose }`:
 
 ```javascript
-import { computed } from './lib/framework.js';
+import { computed } from './vdx/lib/framework.js';
 
 defineComponent('product-list', class extends Component {
     constructor(props) {
@@ -1484,7 +1489,7 @@ defineComponent('product-list', class extends Component {
 ### Watch for Side Effects
 
 ```javascript
-import { watch, reactive } from './lib/framework.js';
+import { watch, reactive } from './vdx/lib/framework.js';
 
 mounted() {
     this._unwatch = watch(
@@ -1505,7 +1510,7 @@ unmounted() {
 ### Async Data with `awaitThen()`
 
 ```javascript
-import { defineComponent, html, awaitThen } from './lib/framework.js';
+import { defineComponent, html, awaitThen } from './vdx/lib/framework.js';
 
 defineComponent('user-profile', class extends Component {
     constructor(props) {
@@ -1537,7 +1542,7 @@ defineComponent('user-profile', class extends Component {
 Create components that work with `x-model`:
 
 ```javascript
-import { linked } from './lib/utils.js';
+import { linked } from './vdx/lib/utils.js';
 
 defineComponent('my-slider', class extends Component {
     static props = {
@@ -1599,7 +1604,7 @@ You no longer need special handling just for array iteration performance.
 Use `untracked()` when you want to **completely skip reactive proxying** for an object:
 
 ```javascript
-import { defineComponent, Component, html, untracked } from './lib/framework.js';
+import { defineComponent, Component, html, untracked } from './vdx/lib/framework.js';
 
 defineComponent('song-library', class extends Component {
     constructor(props) {
@@ -1633,7 +1638,7 @@ defineComponent('song-library', class extends Component {
 For large lists or expensive item rendering, use `memoEach()` to cache rendered templates:
 
 ```javascript
-import { defineComponent, Component, html, memoEach } from './lib/framework.js';
+import { defineComponent, Component, html, memoEach } from './vdx/lib/framework.js';
 
 defineComponent('playlist-view', class extends Component {
     constructor(props) {
@@ -1672,7 +1677,7 @@ defineComponent('playlist-view', class extends Component {
 For very large lists (1000+ items), use the `cl-virtual-list` component:
 
 ```javascript
-import { defineComponent, Component, html } from './lib/framework.js';
+import { defineComponent, Component, html } from './vdx/lib/framework.js';
 
 defineComponent('song-list', class extends Component {
     constructor(props) {
@@ -1780,8 +1785,8 @@ ${memoEach(this.state.songs, ...)}  // Not affected by player-time's updates
 Instead of manually wrapping each expression with `contain()`, you can use `opt()` to automatically wrap ALL template expressions:
 
 ```javascript
-import { defineComponent, Component, html, when, each } from './lib/framework.js';
-import { opt } from './lib/opt.js';
+import { defineComponent, Component, html, when, each } from './vdx/lib/framework.js';
+import { opt } from './vdx/lib/opt.js';
 
 class MusicPlayer extends Component {
     static stores = { player: playerStore };
@@ -1833,13 +1838,13 @@ For production builds, use `optimize.js` to apply opt() transformations at build
 
 ```bash
 # Copy and optimize all files
-node optimize.js --input ./src --output ./dist
+node vdx/tools/optimize.js --input ./src --output ./dist
 
 # With minification and source maps
-node optimize.js -i ./src -o ./dist --minify --sourcemap
+node vdx/tools/optimize.js -i ./src -o ./dist --minify --sourcemap
 
 # Only optimize templates wrapped in eval(opt())
-node optimize.js -i ./src -o ./dist --wrapped-only
+node vdx/tools/optimize.js -i ./src -o ./dist --wrapped-only
 ```
 
 **What the optimizer does:**
@@ -1856,13 +1861,13 @@ The optimizer includes lint and auto-fix modes to detect and fix early dereferen
 
 ```bash
 # Lint-only mode - check for issues without modifying files
-node optimize.js --lint-only -i ./src
+node vdx/tools/optimize.js --lint-only -i ./src
 
 # Auto-fix simple issues in-place
-node optimize.js --auto-fix -i ./src
+node vdx/tools/optimize.js --auto-fix -i ./src
 
 # Preview auto-fix changes without writing (dry-run)
-node optimize.js --auto-fix --dry-run -i ./src
+node vdx/tools/optimize.js --auto-fix --dry-run -i ./src
 ```
 
 **Issue categories:**
@@ -2113,9 +2118,9 @@ These are not style preferences — each one either **throws** or produces DOM
 that is silently wrong. The template lint catches every one of them statically:
 
 ```bash
-node tools/template-lint.js ./src
+node vdx/tools/template-lint.js ./src
 # or, as part of the optimizer
-node tools/optimize.js -i ./src --lint-only
+node vdx/tools/optimize.js -i ./src --lint-only
 ```
 
 | Pattern | What actually happens | Write instead | Lint |
@@ -2162,7 +2167,7 @@ internally - so you'll encounter it in older code and examples. It's worth being
 The same counter from [Your First Component](#your-first-component), written the old way:
 
 ```javascript
-import { defineComponent, html } from './lib/framework.js';
+import { defineComponent, html } from './vdx/lib/framework.js';
 
 export default defineComponent('my-counter', {
     data() {                       // -> constructor(props) { super(props); this.state = ... }

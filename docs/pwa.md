@@ -30,10 +30,10 @@ cache.
 `cache-manifest.json`:
 
 ```bash
-# node tools/spider-deps.js [appDir] [webRoot]
+# node vdx/tools/spider-deps.js [appDir] [webRoot]
 #   appDir  - directory containing the entry index.html
 #   webRoot - your served document root (URLs are computed relative to it)
-node tools/spider-deps.js path/to/app .
+node vdx/tools/spider-deps.js path/to/app .
 ```
 
 Output (`path/to/app/cache-manifest.json`):

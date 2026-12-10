@@ -514,7 +514,7 @@ caret to the end; save `e.target.selectionEnd` first and restore it if that matt
 **Example: Creating a reusable input component**
 
 ```javascript
-import { linked } from './lib/utils.js';
+import { linked } from './vdx/lib/utils.js';
 
 class MyInput extends Component {
     static props = {
@@ -750,7 +750,7 @@ a moved row is the browser's: Chromium keeps it, Firefox and the insert reset it
 opt the list in:
 
 ```javascript
-import { keepScroll } from './lib/utils.js';
+import { keepScroll } from './vdx/lib/utils.js';
 
 ${each(this.state.rows, row => html`<div class="row">...</div>`, row => row.id, { onReorder: keepScroll })}
 ```
@@ -885,7 +885,7 @@ ${memoEach(items, (item, idx) => {
 Use `contain()` to isolate high-frequency state updates from the rest of the template. This prevents expensive parent re-renders when only a small part of the UI changes rapidly.
 
 ```javascript
-import { defineComponent, html, contain } from './lib/framework.js';
+import { defineComponent, html, contain } from './vdx/lib/framework.js';
 
 template() {
     return html`
@@ -938,8 +938,8 @@ Use `contain()` when you just need isolation without the overhead of defining a 
 The `opt()` function enables Solid-style fine-grained reactivity by automatically wrapping ALL template expressions in `html.contain()`. This gives you the benefits of `contain()` without manually wrapping each expression.
 
 ```javascript
-import { defineComponent, Component, html, when } from './lib/framework.js';
-import { opt } from './lib/opt.js';
+import { defineComponent, Component, html, when } from './vdx/lib/framework.js';
+import { opt } from './vdx/lib/opt.js';
 
 class Counter extends Component {
     state = { count: 0, name: 'Counter' };
@@ -1002,13 +1002,13 @@ For production builds, use the `optimize.js` script to apply opt() transformatio
 
 ```bash
 # Basic usage - optimize all templates
-node optimize.js --input ./src --output ./dist
+node vdx/tools/optimize.js --input ./src --output ./dist
 
 # With minification and source maps
-node optimize.js -i ./src -o ./dist --minify --sourcemap
+node vdx/tools/optimize.js -i ./src -o ./dist --minify --sourcemap
 
 # Only optimize templates wrapped in eval(opt())
-node optimize.js -i ./src -o ./dist --wrapped-only
+node vdx/tools/optimize.js -i ./src -o ./dist --wrapped-only
 ```
 
 This transforms ALL `html`` ` templates to use fine-grained reactivity, and strips any existing `eval(opt())` calls since they become redundant.
@@ -1019,13 +1019,13 @@ The optimizer can detect "early dereference" patterns that would break reactivit
 
 ```bash
 # Lint-only mode - check for issues without transforming
-node optimize.js --lint-only -i ./src
+node vdx/tools/optimize.js --lint-only -i ./src
 
 # Auto-fix simple issues (replaces captured variables with reactive paths)
-node optimize.js --auto-fix -i ./src
+node vdx/tools/optimize.js --auto-fix -i ./src
 
 # Preview auto-fix changes without writing (dry-run)
-node optimize.js --auto-fix --dry-run -i ./src
+node vdx/tools/optimize.js --auto-fix --dry-run -i ./src
 ```
 
 The linter categorizes issues as:

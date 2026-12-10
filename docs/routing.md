@@ -20,7 +20,7 @@ Complete guide to client-side routing with the framework.
 ## Basic Setup
 
 ```javascript
-import { enableRouting } from './lib/router.js';
+import { enableRouting } from './vdx/lib/router.js';
 
 // Get the router outlet element
 const outlet = document.querySelector('router-outlet');
@@ -346,7 +346,7 @@ Each lazy-loaded component should import its own dependencies:
 
 ```javascript
 // In home.js
-import { defineComponent, Component } from './lib/framework.js';
+import { defineComponent, Component } from './vdx/lib/framework.js';
 import './components/tiles.js';     // Component imports what it needs
 import './auth/user-tools.js';
 
@@ -382,7 +382,7 @@ button and the link ignores it.
 Navigate via JavaScript:
 
 ```javascript
-import { Router } from './lib/router.js';
+import { Router } from './vdx/lib/router.js';
 
 // Assuming router is accessible (e.g., global or imported)
 goToProfile(userId) {
@@ -433,13 +433,8 @@ location / {
 }
 ```
 
-**Python test server** (for development):
-
-```bash
-python3 tools/test-server.py
-```
-
-This serves the app with proper routing support on http://localhost:9000/
+**For development**, any static server works in hash mode (`python3 -m http.server 8000`). HTML5
+mode needs one that serves `index.html` for unknown paths, like the rules above.
 
 ## Route Guards
 

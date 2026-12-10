@@ -28,7 +28,7 @@ python3 tools/test-server.py
 
 ### Framework Unit Tests (Browser)
 
-Open in browser: http://localhost:9000/tests/framework/framework/
+Open in browser: http://localhost:9000/tests/framework/
 
 Tests will run automatically and display results in a clean UI.
 
@@ -184,7 +184,7 @@ Tests use a simple describe/it API similar to Jest/Mocha:
 
 ```javascript
 import { describe, assert } from './test-runner.js';
-import { myFunction } from '../core/mymodule.js';
+import { myFunction } from '../../lib/core/mymodule.js';
 
 describe('My Module', function(it) {
     it('does something', () => {
@@ -208,7 +208,7 @@ describe('My Module', function(it) {
 Renders are batched, so force them before asserting on the DOM. `flushRenders()` (or `flushSync(() => {...})`) commits synchronously; `await nextRender()` is the async equivalent. Both leave newly shown branches mounted (see [What flushSync guarantees](reactivity.md#what-flushsync-guarantees)):
 
 ```javascript
-import { nextRender } from '../core/reactivity.js';
+import { nextRender } from '../../lib/core/reactivity.js';
 
 it('shows the panel', async () => {
     el.state.showPanel = true;
@@ -355,7 +355,7 @@ Headless runs go through `tests/e2e/run-framework-tests.js` (Puppeteer).
    });
    ```
 
-2. Import it in `tests/index.html`:
+2. Import it in `tests/framework/index.html`:
    ```html
    <script type="module">
        import './test-runner.js';
@@ -374,7 +374,7 @@ Headless runs go through `tests/e2e/run-framework-tests.js` (Puppeteer).
 
 ```javascript
 import { describe, assert } from './test-runner.js';
-import { reactive } from '../core/reactivity.js';
+import { reactive } from '../../lib/core/reactivity.js';
 
 describe('Reactivity', function(it) {
     it('creates reactive proxy', () => {
@@ -398,7 +398,7 @@ describe('Reactivity', function(it) {
 
 ```javascript
 import { describe, assert } from './test-runner.js';
-import { defineComponent, Component } from '../core/component.js';
+import { defineComponent, Component } from '../../lib/core/component.js';
 
 describe('Component', function(it) {
     it('defines custom element', () => {
@@ -422,7 +422,7 @@ describe('Component', function(it) {
 
 ```javascript
 import { describe, assert } from './test-runner.js';
-import { html, raw } from '../core/template.js';
+import { html, raw } from '../../lib/core/template.js';
 
 describe('Template', function(it) {
     it('escapes HTML', () => {

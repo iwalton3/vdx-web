@@ -80,8 +80,8 @@ TypeScript has zero npm dependencies for end users - only development dependenci
 2. Import with types:
 
 ```typescript
-import { defineComponent, html, reactive } from './lib/framework.js';
-import type { ComponentOptions, Reactive } from './lib/framework.js';
+import { defineComponent, html, reactive } from './vdx/lib/framework.js';
+import type { ComponentOptions, Reactive } from './vdx/lib/framework.js';
 ```
 
 ### For Existing JavaScript Projects
@@ -107,7 +107,7 @@ Add type checking without changing any code:
 
 ```javascript
 // @ts-check
-import { defineComponent, html } from './lib/framework.js';
+import { defineComponent, html } from './vdx/lib/framework.js';
 
 // Now this file is type-checked!
 ```
@@ -140,7 +140,7 @@ own properties (e.g. a field `title = 5`) surface as type errors.
 generic and TypeScript infers everything:
 
 ```typescript
-import { defineComponent, Component, html } from './lib/framework.js';
+import { defineComponent, Component, html } from './vdx/lib/framework.js';
 
 class TaskList extends Component {
     static props = { title: 'Tasks' };
@@ -197,8 +197,8 @@ an error (`template` is abstract), and JS files with `// @ts-check` get the same
 ### Options Components (Legacy)
 
 ```typescript
-import { defineComponent, html } from './lib/framework.js';
-import type { ComponentOptions } from './lib/framework.js';
+import { defineComponent, html } from './vdx/lib/framework.js';
+import type { ComponentOptions } from './vdx/lib/framework.js';
 
 interface CounterProps {
   title: string;
@@ -248,7 +248,7 @@ surface a consumer sees on `this.stores.auth` — reactive fields plus methods a
 getters — because the framework unwraps `Store<T>` to `T` (see below).
 
 ```typescript
-import { defineComponent, html, Store } from './lib/framework.js';
+import { defineComponent, html, Store } from './vdx/lib/framework.js';
 
 interface Auth {
   user: { name: string; email: string } | null;
@@ -283,7 +283,7 @@ export default authStore;
 When using the `stores` option, store states are accessed directly via `this.stores.storeName` (not `this.stores.storeName.state`). The framework automatically unwraps `Store<T>` to `T`.
 
 ```typescript
-import { defineComponent, Component, html } from './lib/framework.js';
+import { defineComponent, Component, html } from './vdx/lib/framework.js';
 import authStore from './stores/auth.js';
 
 // Define stores as a const - TypeScript infers the unwrapped types
@@ -314,7 +314,7 @@ defineComponent('user-profile', UserProfile);
 
 **Alternative - explicit typing:**
 ```typescript
-import type { UnwrapStores } from './lib/framework.js';
+import type { UnwrapStores } from './vdx/lib/framework.js';
 
 // If you need explicit type annotation
 const stores = { auth: authStore, theme: themeStore };
@@ -325,8 +325,8 @@ type MyStores = UnwrapStores<typeof stores>;
 ### With Router
 
 ```typescript
-import { enableRouting, Router } from './lib/router.js';
-import type { RouteConfig, RouteParams } from './lib/router.js';
+import { enableRouting, Router } from './vdx/lib/router.js';
+import type { RouteConfig, RouteParams } from './vdx/lib/router.js';
 
 const routes: Record<string, RouteConfig> = {
   '/': {
@@ -510,7 +510,7 @@ A string such as `renderitem="renderItem"` does not name a method here: only `on
 A getter is a cached computed: it re-runs only when the state or props it read change.
 
 ```typescript
-import { defineComponent, Component, html } from './lib/framework.js';
+import { defineComponent, Component, html } from './vdx/lib/framework.js';
 
 interface Item {
   id: string;
@@ -546,7 +546,7 @@ defineComponent('product-list', ProductList);
 Create components that work with `x-model` using `emitChange`:
 
 ```typescript
-import { defineComponent, Component, html, each } from './lib/framework.js';
+import { defineComponent, Component, html, each } from './vdx/lib/framework.js';
 
 interface RatingProps {
   value: number;
@@ -591,7 +591,7 @@ defineComponent('star-rating', StarRating);
 ### Watch for Side Effects
 
 ```typescript
-import { defineComponent, Component, watch } from './lib/framework.js';
+import { defineComponent, Component, watch } from './vdx/lib/framework.js';
 
 class UserLoader extends Component {
   state = {

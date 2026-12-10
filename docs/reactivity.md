@@ -86,7 +86,7 @@ This batching happens automatically via `queueMicrotask`, so renders are deferre
 When you need to touch the DOM your state change just produced - focus an element that was just made visible, scroll to a row that was just added, measure something after an update - the default tool is `await nextRender()`. It resolves after the effect flush AND the DOM commit, **including newly mounted conditional branches**:
 
 ```javascript
-import { defineComponent, Component, html, when, nextRender } from './lib/framework.js';
+import { defineComponent, Component, html, when, nextRender } from './vdx/lib/framework.js';
 
 class MyComponent extends Component {
     state = {
@@ -125,7 +125,7 @@ defineComponent('my-component', MyComponent);
 `flushSync()` forces the pending render to commit before it returns. Use it for genuinely **synchronous** needs - code that must read the result before it returns, such as measure-after-write sequences or a scroll handler that measures the rows it just rendered. For ordinary "update then touch the DOM" flows, prefer `await nextRender()`.
 
 ```javascript
-import { defineComponent, Component, html, flushSync } from './lib/framework.js';
+import { defineComponent, Component, html, flushSync } from './vdx/lib/framework.js';
 
 class MyList extends Component {
     state = { items: [] };
@@ -354,7 +354,7 @@ visible). **Wait for a render with `await nextRender()`**, not a bare `requestAn
 In tests, you may need to verify DOM state immediately after state changes. Use `flushRenders()`:
 
 ```javascript
-import { flushRenders } from './lib/framework.js';
+import { flushRenders } from './vdx/lib/framework.js';
 
 // In a test:
 component.state.count = 5;
@@ -373,7 +373,7 @@ The framework uses a fine-grained effect system for reactive updates. Effects tr
 Effects can return a cleanup function that runs before the effect re-runs or when it's disposed:
 
 ```javascript
-import { createEffect, reactive } from './lib/framework.js';
+import { createEffect, reactive } from './vdx/lib/framework.js';
 
 const state = reactive({ count: 0 });
 
@@ -426,7 +426,7 @@ disposeParent();  // Both effects are cleaned up
 Use `createRoot()` to create an isolated scope for effects. All effects created inside the callback become children of the root and are disposed together:
 
 ```javascript
-import { createRoot, createEffect, reactive } from './lib/framework.js';
+import { createRoot, createEffect, reactive } from './vdx/lib/framework.js';
 
 const state = reactive({ count: 0 });
 
@@ -457,7 +457,7 @@ disposeAll();
 Effects catch errors and report them without breaking other effects. You can set a global error handler:
 
 ```javascript
-import { setEffectErrorHandler, createEffect, reactive } from './lib/framework.js';
+import { setEffectErrorHandler, createEffect, reactive } from './vdx/lib/framework.js';
 
 // Set global error handler
 setEffectErrorHandler((error, context) => {
@@ -529,7 +529,7 @@ The framework automatically copies, sorts, and commits back in a single operatio
 **Sets and Maps are automatically reactive!** When you use a Set or Map in reactive state, the framework automatically wraps them to trigger updates on mutations:
 
 ```javascript
-import { defineComponent, Component, html } from './lib/framework.js';
+import { defineComponent, Component, html } from './vdx/lib/framework.js';
 
 class MyComponent extends Component {
     state = {
@@ -591,7 +591,7 @@ this.state.userScores.deleteAll(['alice', 'bob']);
 If you have a large Set/Map that doesn't need reactivity, wrap it with `untracked()`:
 
 ```javascript
-import { defineComponent, Component, html, untracked } from './lib/framework.js';
+import { defineComponent, Component, html, untracked } from './vdx/lib/framework.js';
 
 class MyComponent extends Component {
     state = {
@@ -613,7 +613,7 @@ defineComponent('my-component', MyComponent);
 These explicit functions are available for advanced use cases (e.g., creating reactive collections outside of component state):
 
 ```javascript
-import { reactiveSet, reactiveMap, createEffect } from './lib/framework.js';
+import { reactiveSet, reactiveMap, createEffect } from './vdx/lib/framework.js';
 
 // Create reactive collections outside components
 const globalSelectedIds = reactiveSet([1, 2, 3]);
@@ -671,7 +671,7 @@ You no longer need `untracked()` just for array iteration performance.
 Use `untracked()` when you want to **completely skip reactive proxying** for an object:
 
 ```javascript
-import { defineComponent, Component, html, untracked } from './lib/framework.js';
+import { defineComponent, Component, html, untracked } from './vdx/lib/framework.js';
 
 class PlaylistView extends Component {
     state = {
@@ -714,7 +714,7 @@ defineComponent('playlist-view', PlaylistView);
 For large arrays you mutate **in place**, `versionedList()` is the preferred middle ground between full reactivity and `untracked()`. It wraps a raw array in a thin proxy: structural edits (mutating methods like `push`/`splice`/`sort`, index or length writes, `delete`) bump a single reactive version, and reads of `length`, numeric indices, and iteration subscribe to it. Items are returned **raw** - item fields are not proxied or tracked, which is the same performance contract as `untracked()`:
 
 ```javascript
-import { defineComponent, Component, html, versionedList } from './lib/framework.js';
+import { defineComponent, Component, html, versionedList } from './vdx/lib/framework.js';
 
 class PlaylistView extends Component {
     state = {
@@ -760,7 +760,7 @@ This packages the older hand-rolled "untracked array + manual version counter" p
 For large lists, use `memoEach()` to cache rendered items:
 
 ```javascript
-import { defineComponent, Component, html, memoEach } from './lib/framework.js';
+import { defineComponent, Component, html, memoEach } from './vdx/lib/framework.js';
 
 class SongList extends Component {
     state = {
@@ -793,7 +793,7 @@ defineComponent('song-list', SongList);
 Use `withoutTracking()` to read reactive state without creating a dependency. The effect won't re-run when those values change.
 
 ```javascript
-import { defineComponent, Component, withoutTracking } from './lib/framework.js';
+import { defineComponent, Component, withoutTracking } from './vdx/lib/framework.js';
 
 class MyComponent extends Component {
     state = { count: 0, name: '' };
@@ -850,7 +850,7 @@ Stores hold reactive state shared across components, with pub/sub and optional l
 Author stores as classes: methods on the instance, reactive data in `this.state`, ordinary fields for non-reactive internals (audio nodes, sockets):
 
 ```javascript
-import { Store } from './lib/framework.js';
+import { Store } from './vdx/lib/framework.js';
 
 class UserStore extends Store {
     constructor() {
@@ -922,7 +922,7 @@ Class stores keep the full store API: `subscribe(fn)` returns an unsubscribe fun
 The older factory form. It still works unchanged and coexists with class stores; the key practical difference is that its methods are defined in the initial state object, so they live on `.state`:
 
 ```javascript
-import { createStore } from './lib/framework.js';
+import { createStore } from './vdx/lib/framework.js';
 
 const counterStore = createStore({
     count: 0
@@ -982,7 +982,7 @@ myStore.update(state => ({
 ### localStorage Persistence
 
 ```javascript
-import { localStore } from './lib/utils.js';
+import { localStore } from './vdx/lib/utils.js';
 
 // Create persistent store (automatically syncs to localStorage)
 const userPrefs = localStore('user-prefs', { theme: 'light' });
@@ -1006,7 +1006,7 @@ userPrefs.state.theme = 'dark';
 The framework provides `computed()` for creating reactive computed values that automatically track dependencies:
 
 ```javascript
-import { computed, reactive } from './lib/framework.js';
+import { computed, reactive } from './vdx/lib/framework.js';
 
 const state = reactive({ a: 1, b: 2 });
 
@@ -1041,7 +1041,7 @@ again. It is the writable counterpart of a getter; see
 The easiest way is a `get` accessor - lifecycle (creation, disposal) is handled automatically and values are exposed as plain instance properties:
 
 ```javascript
-import { defineComponent, Component, html } from './lib/framework.js';
+import { defineComponent, Component, html } from './vdx/lib/framework.js';
 
 class CounterSum extends Component {
     state = { a: 1, b: 2 };
@@ -1069,7 +1069,7 @@ Computed properties are lazy and cached (the getter only re-runs when a dependen
 The `memo()` function memoizes a function result based on explicit dependencies. Pass a **function returning the dependency array** - it is re-evaluated on every call, so current state is compared each time:
 
 ```javascript
-import { memo } from './lib/framework.js';
+import { memo } from './vdx/lib/framework.js';
 
 // Memoize based on explicit dependencies
 const expensiveRender = memo(() => {
@@ -1092,7 +1092,7 @@ expensiveRender(); // Logs "Computing..." - dependency changed
 For memoization based on function arguments (not reactive dependencies), use `memoize()` from utils:
 
 ```javascript
-import { memoize } from './lib/utils.js';
+import { memoize } from './vdx/lib/utils.js';
 
 class ProductList extends Component {
     state = {
@@ -1143,7 +1143,7 @@ defineComponent('product-list', ProductList);
 
 **Example with sorting:**
 ```javascript
-import { memoize } from './lib/utils.js';
+import { memoize } from './vdx/lib/utils.js';
 
 state = {
     items: [...],  // 1000 items
@@ -1197,7 +1197,7 @@ template() {
 The `watch()` function monitors reactive values and executes a callback when they change:
 
 ```javascript
-import { watch, reactive } from './lib/framework.js';
+import { watch, reactive } from './vdx/lib/framework.js';
 
 const state = reactive({ count: 0 });
 
@@ -1288,7 +1288,7 @@ A global theme store, `darkTheme` (`{ mode: 'auto' | 'light' | 'dark' }`), and
 `startThemeSync()`, which keeps `<body>`'s `dark` class in step with it:
 
 ```javascript
-import { cycleThemeMode, startThemeSync } from './lib/utils.js';
+import { cycleThemeMode, startThemeSync } from './vdx/lib/utils.js';
 
 mounted() { this._stopTheme = startThemeSync(); }
 unmounted() { this._stopTheme(); }
@@ -1323,7 +1323,7 @@ static styles = /*css*/`
 Toast notification system with severity levels:
 
 ```javascript
-import { notify } from './lib/utils.js';
+import { notify } from './vdx/lib/utils.js';
 
 async save() {
     try {
@@ -1348,7 +1348,7 @@ async save() {
 
 **Accessing notifications store:**
 ```javascript
-import { notifications } from './lib/utils.js';
+import { notifications } from './vdx/lib/utils.js';
 
 // Subscribe to all notifications
 notifications.subscribe(({ list }) => {

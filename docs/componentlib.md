@@ -146,12 +146,13 @@ surface is expected to become firmer after 1.4.
 
 ### Viewing the Showcase
 
+The showcase is part of the repository's site, not the zips. From a checkout:
+
 ```bash
-cd app
-python3 test-server.py
+python3 tools/test-server.py
 ```
 
-Then open: **http://localhost:9000/componentlib/**
+Then open: **http://localhost:9000/site/showcase/**
 
 ### Importing Components
 
@@ -159,9 +160,9 @@ Import individual components as needed:
 
 ```javascript
 // Import specific components
-import './componentlib/form/input-text.js';
-import './componentlib/button/button.js';
-import './componentlib/overlay/dialog.js';
+import './vdx/ui/form/input-text.js';
+import './vdx/ui/button/button.js';
+import './vdx/ui/overlay/dialog.js';
 ```
 
 All components use the `cl-` prefix (Component Library).

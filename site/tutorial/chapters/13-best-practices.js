@@ -23,8 +23,9 @@ class BestPracticesChapter extends TutChapter {
             // No `language` - the highlighter knows auto/js/html/css only, and
             // 'auto' falls through to JS, which leaves a shell line alone.
             lintCmd: [
-                'node tools/template-lint.js ./src',
-                'node tools/optimize.js -i ./src --lint-only'
+                '# from vdx-tools.zip',
+                'node vdx/tools/template-lint.js ./src',
+                'node vdx/tools/optimize.js -i ./src --lint-only'
             ].join('\n'),
             cleanup: [
                 'mounted() {',

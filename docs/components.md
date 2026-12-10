@@ -31,7 +31,7 @@ IDE support: `this.state.` and method names autocomplete, and TypeScript/JSDoc c
 without annotations (see [typescript.md](typescript.md)).
 
 ```javascript
-import { defineComponent, Component, html } from '../lib/framework.js';
+import { defineComponent, Component, html } from './vdx/lib/framework.js';
 import { authStore } from './stores/auth.js';
 
 export class UserCard extends Component {
@@ -80,7 +80,7 @@ export default defineComponent('user-card', UserCard);
 
 - **Never declare a prop as a class field.** Props get generated accessors; a same-named field
   shadows them. The framework deletes the field at mount and warns, and
-  `node optimize.js --lint-only` flags it statically. Ditto fields named `children`, `slots`,
+  `node vdx/tools/optimize.js --lint-only` flags it statically. Ditto fields named `children`, `slots`,
   or `style`.
 - **The constructor runs once per element; `mounted()` runs on every connect.** Reconnection
   (moving the element in the DOM) does not re-run the constructor, and `mounted()`/`unmounted()`
@@ -274,7 +274,7 @@ written. Parse where you read: a getter with its own name for a value you read i
 `boolProp(this.props.x)` for a flag (it is `false` for `"false"`, `null`, `undefined` and `false`).
 
 ```javascript
-import { Component, defineComponent, html, boolProp } from 'vdx/lib/framework.js';
+import { Component, defineComponent, html, boolProp } from './vdx/lib/framework.js';
 
 class MyTabs extends Component {
     static props = { activeindex: 0, disabled: false };
@@ -292,8 +292,8 @@ The user changes them, and the page may set them too - or may not care at all. K
 `linked()` state field (`lib/utils.js`):
 
 ```javascript
-import { Component, defineComponent, html, each } from 'vdx/lib/framework.js';
-import { linked, resetLinked } from 'vdx/lib/utils.js';
+import { Component, defineComponent, html, each } from './vdx/lib/framework.js';
+import { linked, resetLinked } from './vdx/lib/utils.js';
 
 class MyTabs extends Component {
     static props = { tabs: [], activeindex: 0 };
@@ -413,7 +413,7 @@ history, so it is remembered state checked against the last index seen, not a ge
 ### Complete Example
 
 ```javascript
-import { Component, defineComponent, html, boolProp } from './lib/framework.js';
+import { Component, defineComponent, html, boolProp } from './vdx/lib/framework.js';
 
 // Define component with props
 class ProductCard extends Component {

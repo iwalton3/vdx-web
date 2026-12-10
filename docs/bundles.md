@@ -24,7 +24,7 @@ Complete framework bundle including:
 **Usage:**
 ```html
 <script type="module">
-  import { defineComponent, Component, html, when } from './dist/framework.js';
+  import { defineComponent, Component, html, when } from './vdx/dist/framework.js';
 
   class MyApp extends Component {
     state = { count: 0 };
@@ -56,7 +56,7 @@ Router library for client-side routing:
 **Usage:**
 ```html
 <script type="module">
-  import { enableRouting } from './dist/router.js';
+  import { enableRouting } from './vdx/dist/router.js';
 
   const outlet = document.querySelector('router-outlet');
   const router = enableRouting(outlet, {
@@ -78,7 +78,7 @@ Utility functions for common tasks:
 **Usage:**
 ```html
 <script type="module">
-  import { notify, darkTheme, cycleThemeMode, startThemeSync, localStore } from './dist/utils.js';
+  import { notify, darkTheme, cycleThemeMode, startThemeSync, localStore } from './vdx/dist/utils.js';
 
   // Show notification
   notify('Hello!', 'info', 3);
@@ -119,7 +119,7 @@ Runtime `opt()` transformer for fine-grained reactivity (`eval(opt(...))` patter
     <my-counter></my-counter>
 
     <script type="module">
-        import { defineComponent, Component, html } from './dist/framework.js';
+        import { defineComponent, Component, html } from './vdx/dist/framework.js';
 
         class MyCounter extends Component {
             static styles = /*css*/`
@@ -169,7 +169,7 @@ Runtime `opt()` transformer for fine-grained reactivity (`eval(opt(...))` patter
     <user-form></user-form>
 
     <script type="module">
-        import { defineComponent, Component, html } from './dist/framework.js';
+        import { defineComponent, Component, html } from './vdx/dist/framework.js';
 
         class UserForm extends Component {
             state = {
@@ -233,7 +233,7 @@ Runtime `opt()` transformer for fine-grained reactivity (`eval(opt(...))` patter
 
 ```html
 <script type="module">
-    import { defineComponent, Component, html, when, each } from './dist/framework.js';
+    import { defineComponent, Component, html, when, each } from './vdx/dist/framework.js';
 
     class TodoList extends Component {
         state = {
@@ -310,10 +310,10 @@ Runtime `opt()` transformer for fine-grained reactivity (`eval(opt(...))` patter
 Bundles are generated with a single command from the repo root:
 
 ```bash
-node tools/bundler-esm.js
+node vdx/tools/bundler-esm.js
 ```
 
-Default mode (no arguments) generates all minified bundles in `dist/` with source maps: `framework.js` (tree-shaken), `router.js`, and `utils.js`. Run `node tools/bundler-esm.js --help` for custom single-file bundling options.
+Default mode (no arguments) generates all minified bundles in `dist/` with source maps: `framework.js` (tree-shaken), `router.js`, and `utils.js`. Run `node vdx/tools/bundler-esm.js --help` for custom single-file bundling options.
 
 ## Bundle Demo
 
@@ -323,12 +323,12 @@ See `/site/embedding/` for complete examples:
 - **jellyfin-modal-demo.html** - Complete POC of a Jellyfin settings modal
 - **index.html** - Overview of bundle demos
 
-**To run demos:**
+**To run demos** (they are in the repository's `site/embedding/`, not the zips), from a checkout:
 ```bash
 python3 tools/test-server.py
 ```
 
-Then open: http://localhost:9000/bundle-demo/
+Then open: http://localhost:9000/site/embedding/
 
 ## Notes
 

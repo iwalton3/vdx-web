@@ -9,7 +9,7 @@ Components are ES classes extending `Component`, registered with `defineComponen
 for `this.state` and methods. (A legacy options-object format is also supported - see below.)
 
 ```javascript
-import { defineComponent, Component, html } from 'vdx/lib/framework.js';
+import { defineComponent, Component, html } from './vdx/lib/framework.js';
 
 export class TodoList extends Component {
     static props = { title: 'Todos' };      // Observed attributes - NEVER declare props as class fields
@@ -165,7 +165,7 @@ ${raw(trustedHtml)}
 
 // Fine-grained reactivity (auto-contain all expressions) - opt() is DEPRECATED (still works in
 // 1.x): use the build-time optimizer, tools/optimize.js (docs/optimization.md)
-import { opt } from './lib/opt.js';
+import { opt } from './vdx/lib/opt.js';
 template: eval(opt(function() {
     return html`<p>${this.state.count}</p>`;  // Each ${} is isolated
 }))
@@ -235,7 +235,7 @@ directions. `props.x === true` is false for *every* literal form, and a bare
 `if (props.x)` treats `"false"` as true. Read flags through `boolProp()`:
 
 ```javascript
-import { defineComponent, html, when, Component, boolProp } from './lib/framework.js';
+import { defineComponent, html, when, Component, boolProp } from './vdx/lib/framework.js';
 
 class ClToggle extends Component {
     static props = { checked: false, disabled: false };
@@ -280,7 +280,7 @@ HTML says they should. It is exported from both `lib/framework.js` and
 Declaring the prop's default as `true`/`false` is what marks it a flag, and the
 `t13-bool-false` lint check reads that declaration: it flags `flag="false"` on
 your component while leaving a string prop that happens to hold `"false"` alone.
-Run `node tools/template-lint.js` to catch these before they ship.
+Run `node vdx/tools/template-lint.js` to catch these before they ship.
 
 ## Children & Slots
 
@@ -393,7 +393,7 @@ ${when(this.state.user, () => html`<p>${this.state.user.name}</p>`)}
 
 **Optional: untracked() / versionedList() to skip per-item proxying:**
 ```javascript
-import { untracked, versionedList } from 'vdx/lib/framework.js';
+import { untracked, versionedList } from './vdx/lib/framework.js';
 state = { raw: untracked([]) };           // fully inert: reassign to update
 state = { songs: versionedList([]) };     // items raw, but push/splice/index
                                           // writes auto-notify (preferred)
@@ -409,7 +409,7 @@ this.emitChange(null, this.total);  // computed `total` is already fresh
 
 **Waiting for the DOM (prefer async):**
 ```javascript
-import { nextRender } from 'vdx/lib/framework.js';
+import { nextRender } from './vdx/lib/framework.js';
 this.state.showInput = true;
 await nextRender();            // effects flushed, DOM committed, new branches mounted
 this.querySelector('input').focus();
@@ -429,7 +429,7 @@ Author stores as classes - methods on the instance, reactive data in `this.state
 fields for non-reactive internals (audio nodes, sockets):
 
 ```javascript
-import { Store } from 'vdx/lib/framework.js';
+import { Store } from './vdx/lib/framework.js';
 
 class UserStore extends Store {
     constructor() {
@@ -497,7 +497,7 @@ class SearchPage extends Component {
 ## Router
 
 ```javascript
-import { enableRouting } from 'vdx/lib/router.js';
+import { enableRouting } from './vdx/lib/router.js';
 
 // A second enableRouting call warns and merges routes into the existing router
 enableRouting(outlet, {
@@ -553,7 +553,7 @@ Common components from `vdx/ui/`:
 ## Virtual Scrolling (createWindowing)
 
 ```javascript
-import { createWindowing } from 'vdx/lib/windowing.js';
+import { createWindowing } from './vdx/lib/windowing.js';
 
 constructor(props) {
     super(props);
@@ -590,7 +590,7 @@ scroll. Or just use `<cl-virtual-list>`. Full guide: [docs/performance.md](docs/
 Drag-reorder, long-press, and touch-drag for list rows - composes with windowing:
 
 ```javascript
-import { createRowGestures } from 'vdx/lib/gestures.js';
+import { createRowGestures } from './vdx/lib/gestures.js';
 
 constructor(props) {
     super(props);
@@ -617,7 +617,7 @@ keep working. Used by every popover-style cl-* component - `cl-dropdown`, `cl-mu
 (the last anchored to a pointer point `{ x, y }` rather than an element).
 
 ```javascript
-import { createAnchoredOverlay } from 'vdx/lib/overlay.js';
+import { createAnchoredOverlay } from './vdx/lib/overlay.js';
 
 constructor(props) {
     super(props);
@@ -708,10 +708,10 @@ The optimizer applies fine-grained reactivity transformations at build time:
 
 ```bash
 # Optimize for production
-node optimize.js -i ./app -o ./dist
+node vdx/tools/optimize.js -i ./app -o ./dist
 
 # Check for issues the optimizer CAN'T fix (CI integration)
-node optimize.js -i ./app --lint-only
+node vdx/tools/optimize.js -i ./app --lint-only
 ```
 
 **Lint mode (`--lint-only`)** - Detects patterns that break reactivity inside `contain()`:
@@ -736,7 +736,7 @@ Every pattern below either THROWS or silently renders the wrong thing. The
 template lint catches all of them statically - run it in CI:
 
 ```bash
-node tools/template-lint.js ./src     # or: node tools/optimize.js -i ./src --lint-only
+node vdx/tools/template-lint.js ./src     # or: node vdx/tools/optimize.js -i ./src --lint-only
 ```
 
 The lint id is named on each entry; suppress a deliberate one with

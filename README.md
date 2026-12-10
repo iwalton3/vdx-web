@@ -18,10 +18,14 @@ A modern web framework with **ZERO npm dependencies**. Reactive state, component
 ## Quick Start
 
 ```bash
-python3 tools/test-server.py
+curl -LO https://github.com/iwalton3/vdx-web/releases/latest/download/vdx-full.zip
+unzip vdx-full.zip -d my-app/      # everything lands in my-app/vdx/
+cd my-app && python3 -m http.server 8000
 ```
 
-Then open: **http://localhost:9000/**
+Write `my-app/index.html` with a module script that imports from `./vdx/lib/framework.js`, then open
+**http://localhost:8000/**. Smaller cuts: `vdx-core.zip`, `vdx-framework.zip`, `vdx-ui.zip`; the
+optional build tools are `vdx-tools.zip`.
 
 That's it! No `npm install`, no build process, no dependencies to install.
 
@@ -55,7 +59,7 @@ static styles = /*css*/`
     <my-counter></my-counter>
 
     <script type="module">
-        import { defineComponent, Component, html } from './lib/framework.js';
+        import { defineComponent, Component, html } from './vdx/lib/framework.js';
 
         class MyCounter extends Component {
             state = { count: 0 };
@@ -266,14 +270,14 @@ vdx-web/
 
 **1. Library imports (development):**
 ```javascript
-import { defineComponent, html, reactive } from './lib/framework.js';
-import { Router } from './lib/router.js';
-import { notify, darkTheme } from './lib/utils.js';
+import { defineComponent, html, reactive } from './vdx/lib/framework.js';
+import { Router } from './vdx/lib/router.js';
+import { notify, darkTheme } from './vdx/lib/utils.js';
 ```
 
 **2. Pre-bundled (embedding/simple projects):**
 ```javascript
-import { defineComponent, html, reactive } from './dist/framework.js';
+import { defineComponent, html, reactive } from './vdx/dist/framework.js';
 // Everything in one file - sizes in docs/bundles.md
 ```
 
@@ -299,6 +303,8 @@ html`<div>${raw(trustedApiHtml)}</div>`
 
 ## Running Tests
 
+The framework's own tests are in the repository, not the zips. From a checkout:
+
 ```bash
 python3 tools/test-server.py
 ```
@@ -321,14 +327,14 @@ on syntax or an API above it.
 
 Since there's no build step required, deployment is simple:
 
-1. Copy the `app/` directory to your web server
+1. Copy your app, with its `vdx/` folder, to your web server
 2. Configure server routing if using HTML5 mode (see [docs/routing.md](docs/routing.md))
 
 That's it!
 
 ## Optional Build Step
 
-While VDX runs directly in the browser with no build step, there's an **optional** optimizer and bundler for production deployments. Unlike typical JavaScript tooling, these tools have **zero npm dependencies** - they're pure Node.js scripts.
+While VDX runs directly in the browser with no build step, there's an **optional** optimizer and bundler for production deployments, in `vdx-tools.zip` (run them as `node vdx/tools/<script>.js`). Unlike typical JavaScript tooling, these tools have **zero npm dependencies** - they're pure Node.js scripts.
 
 ### Benefits
 
@@ -343,16 +349,16 @@ While VDX runs directly in the browser with no build step, there's an **optional
 
 ```bash
 # Lint for reactivity issues (catches bugs that break fine-grained updates)
-node optimize.js -i ./src -l
+node vdx/tools/optimize.js -i ./src -l
 
 # Lint in strict mode (for CI - fail on unfixable issues)
-node optimize.js -i ./src -l --strict
+node vdx/tools/optimize.js -i ./src -l --strict
 
 # Build with minification and source maps
-node tools/optimize.js -i ./src -o ./dist -m -s
+node vdx/tools/optimize.js -i ./src -o ./dist -m -s
 
 # Bundle framework files
-node tools/bundler-esm.js
+node vdx/tools/bundler-esm.js
 ```
 
 ### What the Optimizer Does
@@ -393,7 +399,7 @@ You can use a service worker with vdx-web, which retains the caching and update 
 
 ```bash
 # Before deploying, generate the manifest (script lives in the PWA demo)
-node tools/spider-deps.js site/embedding/pwa-offline .
+node vdx/tools/spider-deps.js site/embedding/pwa-offline .
 ```
 
 See the [PWA Offline Demo](https://vanilladx.dev/site/embedding/pwa-offline/) for a working example, or check out the [source code](/site/embedding/pwa-offline/).
