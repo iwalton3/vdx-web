@@ -304,7 +304,7 @@ defineComponent('my-form', class extends Component {
 });
 ```
 
-There is also a synchronous variant, `flushSync(() => { ... })`, for code that can't yield to the event loop (e.g. scroll handlers) - but it does not mount new conditional branches like the one above, so prefer `await nextRender()`. Use `flushSync()` sparingly - it bypasses batching and can hurt performance if overused.
+There is also a synchronous variant, `flushSync(() => { ... })`, for code that can't yield to the event loop (e.g. scroll handlers); it mounts branches like the one above too ([what it guarantees](reactivity.md#what-flushsync-guarantees)), but prefer `await nextRender()`. Use `flushSync()` sparingly - it bypasses batching and can hurt performance if overused.
 
 ---
 

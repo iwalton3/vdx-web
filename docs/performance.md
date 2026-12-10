@@ -262,7 +262,7 @@ Understanding the pipeline explains when you need `flushSync`:
 1. **State write** → dependent effects are queued; computed invalidation runs immediately (computed reads are never stale).
 2. **Microtask** → all queued effects run once, batched (multiple writes in one handler = one flush). This uses a microtask, not rAF, so **effects keep running in background tabs** - which is why audio state keeps flowing when the tab is hidden.
 3. **DOM commit** → the attribute/prop writes the flush queued are committed on the next microtask (a flush that created components commits at its own end, so their `mounted()` sees it), drained until nothing is pending - before the browser paints, and in hidden tabs too. There is about one commit per microtask turn the writes span: a page that writes props from many tasks in one frame (5 or more), or between `await`s in one task, renders more than once a frame; see [Heavy readers](#heavy-readers-a-lagging-copy).
-4. **`flushSync(fn)`** → runs `fn`, then forces steps 2-3 synchronously. Use it before reading layout (measure after write). It does NOT mount a whole-template switch.
+4. **`flushSync(fn)`** → runs `fn`, then forces steps 2-3 synchronously. Use it before reading layout (measure after write). What it guarantees: [reactivity.md](reactivity.md#what-flushsync-guarantees).
 5. **`await nextRender()`** → the async counterpart: resolves once steps 2-3 have settled, including newly mounted conditional branches. Prefer it whenever you do not need the result synchronously.
 
 ## Optimizer Interactions

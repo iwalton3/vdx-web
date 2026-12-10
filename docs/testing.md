@@ -205,7 +205,7 @@ describe('My Module', function(it) {
 
 ### Asserting on the DOM
 
-Renders are batched, so force them before asserting on the DOM. `flushRenders()` (or `flushSync(() => {...})`) commits synchronously; `await nextRender()` is the async equivalent, with one advantage - it also waits for **newly mounted conditional branches** (`when()` content shown this tick), which the synchronous flush does not mount:
+Renders are batched, so force them before asserting on the DOM. `flushRenders()` (or `flushSync(() => {...})`) commits synchronously; `await nextRender()` is the async equivalent. Both leave newly shown branches mounted (see [What flushSync guarantees](reactivity.md#what-flushsync-guarantees)):
 
 ```javascript
 import { nextRender } from '../core/reactivity.js';

@@ -115,9 +115,9 @@ class ReactivityChapter extends TutChapter {
             <cl-code-block code="${this.state.flushEx}" language="js" copyable="${false}"></cl-code-block>
             <div class="callout">
                 <code>flushSync(() =&gt; { … })</code> is the synchronous variant for the rare
-                case that can't await (tests, same-frame scroll handoff) — but it does
-                <em>not</em> mount new conditional branches, and it bypasses batching, so hot
-                paths pay for it. Reach for <code>nextRender()</code> first.
+                case that can't await (tests, same-frame scroll handoff). It mounts new
+                branches too, but it bypasses batching, so hot paths pay for it. Reach for
+                <code>nextRender()</code> first.
             </div>
 
             <div class="callout tip">

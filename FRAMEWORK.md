@@ -68,10 +68,8 @@ export default defineComponent('todo-list', TodoList);   // import the class to 
   the DOM is current, every component level deep (unless a loop was stopped first: see
   reactivity.md, **The loop stop**). Commits run on a microtask, before paint - unless the task
   has yielded (past 1,000 flushes or a second of rendering): then on the next task.
-  `flushSync()` is current too, except in such a task, across a whole-template switch
-  (`return a ? html\`...\` : html\`...\``), which mounts on a microtask, and - called from
-  `propsChanged` during a commit - for waiting components it did not write, which follow when
-  the handler returns. Wait for a render with `await nextRender()`, not a bare
+  `flushSync()` is current too, new branches and their `mounted()` included
+  (docs/reactivity.md, **What flushSync guarantees**, for its two exceptions). Wait for a render with `await nextRender()`, not a bare
   `requestAnimationFrame`. See docs/reactivity.md#what-flushsync-guarantees.
 - **Derived values and drafts**: a value computed from props and state is a getter; what the user
   is in the middle of (typed text) is a *draft*: another `linked()` field following the derived
@@ -316,8 +314,7 @@ focus() { this.refs.myInput.focus(); }
 
 **Refs are for already-mounted nodes.** A `ref` on a node that is *conditionally shown this
 tick* is populated once the branch mounts. `await this.nextRender()` waits through branch
-mounting in every case; `flushSync()` covers `when()` branches but not a `template()` that
-switches to a different whole template (see [docs/reactivity.md](docs/reactivity.md#flushsync---synchronous-rendering)):
+mounting; so does `flushSync()` (see [docs/reactivity.md](docs/reactivity.md#what-flushsync-guarantees)):
 
 ```javascript
 async startEdit() {
@@ -416,8 +413,8 @@ this.state.showInput = true;
 await nextRender();            // effects flushed, DOM committed, new branches mounted
 this.querySelector('input').focus();
 ```
-`flushSync(() => { ... })` still exists for genuinely synchronous needs (tests, synchronous
-scroll handoff), but it does NOT mount new conditional branches - `await nextRender()` does.
+`flushSync(() => { ... })` is for genuinely synchronous needs (tests, synchronous scroll handoff);
+what it guarantees is in [docs/reactivity.md](docs/reactivity.md#what-flushsync-guarantees).
 
 **Large lists (versionedList):** for arrays too big to deep-proxy, `versionedList([])` wraps a
 raw array so structural edits (`push`/`splice`/index writes) auto-notify while items stay

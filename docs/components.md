@@ -765,7 +765,7 @@ defineComponent('my-form', MyForm);
 - Ref names must be unique within the component
 - Refs are automatically cleaned up when elements unmount
 - Use refs for imperative DOM operations (focus, play, scroll, etc.)
-- **Refs are for already-mounted nodes.** A `ref` on a node that is *conditionally shown this tick* is not populated synchronously - even right after `flushSync(() => this.state.editing = true)`, `this.refs.myInput` can still be empty. `await this.nextRender()` waits through branch mounting, and prefer `this.querySelector(...)` over `this.refs` for nodes in a freshly-swapped template branch (see the next section)
+- **Refs are for already-mounted nodes.** A `ref` on a node that is *conditionally shown this tick* is populated once the branch mounts: right after `flushSync(() => this.state.editing = true)` or `await this.nextRender()` (see [What flushSync guarantees](reactivity.md#what-flushsync-guarantees)). Prefer `this.querySelector(...)` over `this.refs` for nodes in a freshly-swapped template branch (see the next section)
 
 **When to use refs:**
 - Focusing form inputs
@@ -797,7 +797,7 @@ async startEdit() {
 - If no flush is pending, one is scheduled - `mutate; await this.nextRender()` always works
 - Waits through `mounted()` hooks of newly mounted children: state they write during `mounted()` is rendered by the time the promise resolves
 - Delegates to the global `nextRender()` export (rendering is globally batched - there is no per-component variant)
-- `flushSync()` still exists for genuinely synchronous needs (tests, synchronous scroll handoff), but it does **not** mount new conditional branches - `await nextRender()` does. See [reactivity.md](reactivity.md#nextrender---waiting-for-the-dom)
+- `flushSync()` is for genuinely synchronous needs (tests, synchronous scroll handoff); it mounts new branches too (see [What flushSync guarantees](reactivity.md#what-flushsync-guarantees))
 
 ### this.whenMounted(selectorOrElement)
 
