@@ -45,8 +45,17 @@ export function followsIncrementDecrement(source, slashIdx) {
  * @returns {boolean}
  */
 export function startsRegexLiteral(source, slashIdx, lastSig, lastWord) {
-    return (REGEX_PREV_CHARS.has(lastSig) || KEYWORDS_BEFORE_REGEX.has(lastWord))
+    return (REGEX_PREV_CHARS.has(lastSig) || (KEYWORDS_BEFORE_REGEX.has(lastWord) && !followsMemberName(source, slashIdx)))
         && !followsIncrementDecrement(source, slashIdx);
+}
+
+/** `x.of / 2`: a keyword spelled as a property name is an operand, so the '/' divides. */
+export function followsMemberName(source, slashIdx) {
+    let k = slashIdx - 1;
+    while (k >= 0 && /\s/.test(source[k])) k--;
+    while (k >= 0 && /[\w$]/.test(source[k])) k--;
+    while (k >= 0 && /\s/.test(source[k])) k--;
+    return k >= 0 && source[k] === '.' && source[k - 1] !== '.';
 }
 
 /**

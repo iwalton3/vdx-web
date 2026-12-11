@@ -21,6 +21,22 @@ class ScannerRegex extends Component {
         return html`<button onclick="b()">b</button>`; // LINT-EXPECT: t10-inline-events
     }
 
+    // A keyword spelled as a property name is an operand: `x.of / 2` divides (BL21).
+    member() {
+        const x = this.state;
+        x.of / 2; return html`<button onclick="d()">d</button>`; // LINT-EXPECT: t10-inline-events
+    }
+
+    memberIn() {
+        const x = this.state;
+        x.in / 2; return html`<button onclick="e()">e</button>`; // LINT-EXPECT: t10-inline-events
+    }
+
+    // A keyword itself still opens a regex.
+    keywordRegex() {
+        return /<button onclick="f()">/.test(this.state.n);
+    }
+
     // Real regex literals must still be skipped, not scanned as markup.
     clean() {
         const re = /<button onclick="c()">/g;
