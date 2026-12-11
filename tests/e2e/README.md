@@ -133,10 +133,12 @@ runTests().catch(error => {
 
 ## Environment Variables
 
-- `TEST_URL` - Base URL for tests (default: `http://localhost:9000/componentlib/`)
+- `E2E_ORIGIN` - the server every runner here loads from (default: `http://localhost:9000`)
+- `TEST_URL` - `run-framework-tests.js` only: the framework test page, if it is not
+  `$E2E_ORIGIN/tests/framework/`
 
 ```bash
-TEST_URL=http://localhost:8080/componentlib/ ./test-runner.js
+E2E_ORIGIN=http://localhost:8080 node test-runner.js --only-errors
 ```
 
 ## CI/CD Integration

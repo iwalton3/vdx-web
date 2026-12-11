@@ -14,7 +14,7 @@ const puppeteer = require('puppeteer');
 const { spawnSync } = require('child_process');
 const path = require('path');
 
-const TEST_URL = process.env.TEST_URL || 'http://localhost:9000/tests/framework/';
+const TEST_URL = process.env.TEST_URL || ((process.env.E2E_ORIGIN || 'http://localhost:9000') + '/tests/framework/');
 const VIEWPORT = { width: 1400, height: 900 };
 // The whole page in one wait: ~95 s on one machine (early Dec 2026); the loop-stop files then
 // added about 100 s (each loop must run over a second to be stopped)
