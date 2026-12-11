@@ -1058,7 +1058,8 @@ export interface MemoEachOptions extends ListOptions {
   deps?: unknown[];
   /**
    * Per-row value, called with (item, index) each render and compared with Object.is:
-   * a row whose value changed re-renders, keeping its DOM node. Return a primitive.
+   * a row whose value changed re-renders, keeping its DOM node in an ordinary slot with the
+   * same template shape (not inside contain(): docs/performance.md). Return a primitive.
    * Runs deferred like mapFn: read component state outside and close over it.
    */
   memo?: (item: any, index: number) => unknown;

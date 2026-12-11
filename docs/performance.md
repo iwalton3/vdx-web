@@ -48,7 +48,7 @@ move is worth avoiding on a 10k-row list.
 | External state affects ALL items (display mode, edit mode, theme) | `{ deps: [...] }` |
 | In-place structural edits at scale (drag-reorder, splice) | `versionedList` - fold `.version` into the key |
 
-**`memo`** - a per-row value; a row re-renders when its value changes, and only that row. When selection moves, only the newly-selected and newly-deselected rows recompute, and each keeps its DOM node (focus, scroll position and in-row state survive):
+**`memo`** - a per-row value; a row re-renders when its value changes, and only that row. When selection moves, only the newly-selected and newly-deselected rows recompute, and in an ordinary slot, with the same template shape, each keeps its DOM node (focus, scroll position and in-row state survive). Inside `contain()` a re-run renders the list whole - `contain()` has no keyed reconciliation of its own - so unchanged rows get new DOM nodes too:
 
 ```javascript
 const selectedKey = this.state.selectedKey;  // read OUTSIDE mapFn and memo: both run deferred
