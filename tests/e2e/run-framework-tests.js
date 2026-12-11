@@ -42,6 +42,14 @@ async function runFrameworkTests() {
         }
     }
 
+    // The framework's internal element names: INTERNAL_NAMES must match the code.
+    const internalNames = spawnSync(process.execPath,
+        [path.join(__dirname, '..', 'node', 'internal-names.mjs')], { stdio: 'inherit' });
+    if (internalNames.status !== 0) {
+        console.error('\n💥 internal-names check failed - see above\n');
+        return 1;
+    }
+
     console.log('🧪 Running Framework Unit Tests...\n');
 
     const browser = await puppeteer.launch({
