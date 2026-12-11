@@ -18,7 +18,7 @@
 
 import { defineComponent, html, Component, flushSync } from '/lib/framework.js';
 import { kebabToCamel } from '/lib/core/constants.js';
-import { renderCell, cellTemplate, updateCell, readIdl, same, sameFor } from './matrix.js';
+import { renderCell, cellTemplate, updateCell, readIdl, same, sameFor, turn } from './matrix.js';
 
 /* ---------------------------------------------------------------- snapshot */
 
@@ -91,7 +91,7 @@ function shape(job) {
  * and stale from another is exactly the kebab defect (delivered once, never
  * again) wearing a different attribute.
  */
-function relUpdate(jobs, seqFor, rows, counts) {
+async function relUpdate(jobs, seqFor, rows, counts) {
     for (const job of jobs) {
         const { open, close, sel } = shape(job);
         const seq = seqFor(job);
@@ -105,6 +105,7 @@ function relUpdate(jobs, seqFor, rows, counts) {
         });
 
         for (const from of seq) {
+            await turn();
             for (let j = 0; j < seq.length; j++) {
                 counts.update++;
                 const host = renderCell(cellTemplate(open, close, true), from.value);
@@ -128,7 +129,7 @@ function relUpdate(jobs, seqFor, rows, counts) {
  * says so). The snapshot is joined by what propsChanged saw, since that is the
  * only observable that tells a batch apart from a single write.
  */
-function relIngress(jobs, seqFor, rows, counts) {
+async function relIngress(jobs, seqFor, rows, counts) {
     for (const job of jobs) {
         if (!job.registered) continue;
         const { open, close, sel } = shape(job);
@@ -136,6 +137,7 @@ function relIngress(jobs, seqFor, rows, counts) {
         const propKey = job.attr.includes('-') ? kebabToCamel(job.attr) : job.attr;
 
         for (const from of seq) {
+            await turn();
             for (const to of seq) {
                 counts.ingress++;
                 const hosts = [0, 1].map(() => renderCell(cellTemplate(open, close, true), from.value));
@@ -197,12 +199,13 @@ const OUTLET = (self) => html`<div class="out">${self.props.children}</div>`;
  * arrived correctly at upgrade and never moved again is the failure this
  * transport is most likely to produce.
  */
-function relTiming(attrs, seqFor, rows, counts) {
+async function relTiming(attrs, seqFor, rows, counts) {
     for (const declared of [true, false]) {
         const kindId = declared ? 'component' : 'component-bare';
         for (const attr of attrs) {
             const job = { kindId, tag: kindId, attr, class: 'timing' };
             const seq = seqFor(job);
+            await turn();
             for (const v of seq) {
                 counts.timing++;
                 const tags = freshTags();
@@ -261,11 +264,12 @@ const CHILD_VALUES = [
  * or as light DOM (registered later); the parent's bindings and handlers on it
  * must survive either way.
  */
-function relChildren(rows, counts) {
+async function relChildren(rows, counts) {
     // Two shapes: the value wrapped in an element that carries a handler, and
     // the value BARE between the tags - a slot whose only anchor is the
     // placeholder comment the parent's effect owns.
     for (const v of CHILD_VALUES) {
+        await turn();
         for (const shape of ['wrapped', 'bare']) {
             counts.children++;
             const tags = freshTags();
@@ -325,12 +329,12 @@ function relChildren(rows, counts) {
  * @param attrs   the attribute names tried on every non-native kind
  * @param seqFor  job -> the interpolated value sequence for that attribute
  */
-export function runRelations(jobs, attrs, seqFor) {
+export async function runRelations(jobs, attrs, seqFor) {
     const rows = [];
     const counts = { update: 0, ingress: 0, timing: 0, children: 0 };
-    relUpdate(jobs, seqFor, rows, counts);
-    relIngress(jobs, seqFor, rows, counts);
-    relTiming(attrs, seqFor, rows, counts);
-    relChildren(rows, counts);
+    await relUpdate(jobs, seqFor, rows, counts);
+    await relIngress(jobs, seqFor, rows, counts);
+    await relTiming(attrs, seqFor, rows, counts);
+    await relChildren(rows, counts);
     return { rows, counts };
 }

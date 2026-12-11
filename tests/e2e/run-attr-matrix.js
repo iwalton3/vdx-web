@@ -30,6 +30,12 @@ const URL = process.env.MATRIX_URL || 'http://localhost:9000/tests/attr-matrix/'
     const covEntries = await page.coverage.stopJSCoverage();
     await browser.close();
 
+    // A yield means every flushSync() after it returned with the DOM not yet
+    // current, so the rows that follow measure the loop breaker, not the sinks.
+    if (!r.error && logs.some(l => l.includes('without the browser getting a turn'))) {
+        r.error = 'the walk ran past the per-task render budget and the framework yielded: rows after that point are not measurements';
+        r.stack = logs.find(l => l.includes('without the browser getting a turn'));
+    }
     if (r.error) {
         console.error('HARNESS ERROR:', r.error);
         console.error(r.stack);

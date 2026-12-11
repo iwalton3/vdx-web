@@ -6,7 +6,7 @@
 <script type="module">
     import { runMatrix } from './run-matrix.js';
     try {
-        const result = runMatrix();
+        const result = await runMatrix();
         window.__MATRIX__ = result;
         document.getElementById('out').textContent =
             `${result.cells} cells, ${result.rows.length} disagreements`;

@@ -530,6 +530,17 @@ function updateCell(host, value) {
     flushSync(() => { host.state.v = value; });
 }
 
+/**
+ * Give the browser a turn. Since 1.3 a task that has run 1,000 flushes (or a
+ * second of rendering) yields, and every flushSync() after that returns with
+ * the DOM not yet current (docs/reactivity.md, "What flushSync guarantees").
+ * A walk that never yields measures that boundary in every later cell. A
+ * timer, not a microtask: only a task end closes the framework's window.
+ */
+function turn() {
+    return new Promise(r => setTimeout(r));
+}
+
 /* ------------------------------------------------------------------ oracle */
 
 /** What the HTML parser makes of the identical literal markup. */
@@ -544,4 +555,4 @@ function parserOracle(markup, sel, attr) {
     };
 }
 
-export { classify, ruleFor, renderCell, cellTemplate, updateCell, parserOracle, readIdl, idlName, same, sameFor, probeFn, FN_SENTINEL , COMPONENT_KINDS };
+export { classify, ruleFor, renderCell, cellTemplate, updateCell, parserOracle, readIdl, idlName, same, sameFor, probeFn, FN_SENTINEL , COMPONENT_KINDS, turn };

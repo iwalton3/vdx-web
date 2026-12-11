@@ -7,7 +7,7 @@
  * findings that matter.
  */
 
-import { classify, ruleFor, renderCell, cellTemplate, updateCell, parserOracle, readIdl, same, sameFor, probeFn } from './matrix.js';
+import { classify, ruleFor, renderCell, cellTemplate, updateCell, parserOracle, readIdl, same, sameFor, probeFn, turn } from './matrix.js';
 import { runRelations } from './relations.js';
 // The SAME resolution the renderer uses - reimplementing it here would let the
 // instrument agree with a bug in lib/ by making the identical mistake.
@@ -224,7 +224,7 @@ function show(v) {
 
 /* -------------------------------------------------------------------- run */
 
-export function runMatrix() {
+export async function runMatrix() {
     const rows = [];
     const classifications = [];
     let cells = 0, noOpinion = 0;
@@ -246,6 +246,7 @@ export function runMatrix() {
     }
 
     for (const job of jobs) {
+        await turn();
         const kind = { id: job.kindId, tag: job.tag, wrap: job.wrap, ns: job.ns };
         // Host-applied names must be classified against a NATIVE element. A
         // component declaring `hidden` or `spellcheck` as a prop installs its
@@ -404,7 +405,7 @@ export function runMatrix() {
 
     // The relations need no ruleFor opinion; their rows join the same list so
     // the baseline diff and the exit code treat them as cells.
-    const rel = runRelations(jobs, OTHER_ATTRS,
+    const rel = await runRelations(jobs, OTHER_ATTRS,
         job => job.attr === 'style' ? STYLE_INTERP : INTERP);
     rows.push(...rel.rows);
 
