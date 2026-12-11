@@ -16,10 +16,10 @@ const until = async (pred, ms = 3000) => { const t0 = performance.now(); while (
 const stopLines = (lines) => lines.filter(l => l.startsWith('[VDX] loop stopped')).length;
 // console.error lines and uncaught errors while fn runs (and until the returned stop() is called)
 function capture() {
-    const lines = [], oe = console.error, on = (e) => { lines.push('onerror: ' + e.message); e.preventDefault(); };
+    const lines = [], thrown = [], oe = console.error, on = (e) => { lines.push('onerror: ' + e.message); thrown.push(e.error); e.preventDefault(); };
     console.error = (...a) => { lines.push(String(a[0])); };
     window.addEventListener('error', on);
-    return { lines, stop() { console.error = oe; window.removeEventListener('error', on); return lines; } };
+    return { lines, thrown, stop() { console.error = oe; window.removeEventListener('error', on); return lines; } };
 }
 
 // I1: finite work - a flushSync() called from inside a running effect flush - is not a pass
@@ -214,7 +214,7 @@ function capture() {
             await until(() => stopLines(c.lines) > 0, 10000); await task();   // the Error is on a timer
             const atStop = calls; await frames(3);
             const lines = c.stop(), got = { calls: atStop, later: calls - atStop, overflow: lines.some(l => /call stack/i.test(l)), stops: stopLines(lines),
-                errors: lines.filter(l => l.startsWith('onerror') && l.includes('loop stopped')).length,
+                errors: c.thrown.filter(e => e instanceof Error && e.message.includes('loop stopped')).length,
                 // the escalation is logged once, before the stop (loop-breaker.js defer())
                 settled: lines.filter(l => l.includes('has not settled after')).length,
                 settledFirst: lines.findIndex(l => l.includes('has not settled after')) < lines.findIndex(l => l.includes('loop stopped')) };
