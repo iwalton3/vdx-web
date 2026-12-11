@@ -6,17 +6,16 @@
 import { describe, assert } from './test-runner.js';
 import { compileTemplate } from '../../lib/core/template-compiler.js';
 import { instantiateTemplate } from '../../lib/core/template-renderer.js';
+import { Component, defineComponent, html } from '../../lib/framework.js';
 
 
-// Define a simple test custom element
-if (!customElements.get('x-component')) {
-    class TestComponent extends HTMLElement {
-        constructor() {
-            super();
-        }
-    }
-    customElements.define('x-component', TestComponent);
+// Its own tag: borrowing template-compiler.test.js's x-component made this file pass only
+// in suite order (a plain element has no `data` owner, so the object waits for an upgrade).
+class XDirectRefs extends Component {
+    static props = { data: null };
+    template() { return html`<div></div>`; }
 }
+defineComponent('x-direct-refs', XDirectRefs);
 
 describe('Compiled Templates - Direct References', function(it) {
     it('stores function references directly (no string lookup)', () => {
@@ -55,12 +54,12 @@ describe('Compiled Templates - Direct References', function(it) {
             nested: { value: 42 }
         };
 
-        const strings = ['<x-component data="', '"></x-component>'];
+        const strings = ['<x-direct-refs data="', '"></x-direct-refs>'];
         const compiled = compileTemplate(strings);
         const { fragment } = instantiateTemplate(compiled, [complexData], null);
         container.appendChild(fragment);
 
-        const el = container.querySelector('x-component');
+        const el = container.querySelector('x-direct-refs');
 
         // Wait for custom element to be ready
         await new Promise(resolve => setTimeout(resolve, 10));
