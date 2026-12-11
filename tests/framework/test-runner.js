@@ -4,6 +4,14 @@
  */
 
 import { onLoopStop } from '../../lib/framework.js';
+import { isDeferred } from '../../lib/core/loop-breaker.js';
+import { hasPendingEffects } from '../../lib/core/reactivity.js';
+import { hasPendingDOMUpdates, SETTLE_ALL } from '../../lib/core/template-renderer.js';
+
+// Past the per-task budget the framework yields, and every flushSync() after that returns with
+// the DOM not current: an assert there reads stale DOM. The attribute matrix did, for 25,820 rows
+// (1.4 triage, attrmatrix.md). Await a task (or nextRender()) before asserting.
+export const workHeld = () => isDeferred() && (hasPendingEffects() || hasPendingDOMUpdates(SETTLE_ALL));
 
 // The runner reports through the console.error it loaded with: a test that replaces it and
 // fails before putting it back would otherwise swallow every later failure line
@@ -275,6 +283,14 @@ export const assert = {
         }
     }
 };
+
+for (const k of Object.keys(assert)) {
+    const f = assert[k];
+    assert[k] = function (...a) {
+        if (workHeld()) throw new Error(`assert.${k} while the framework is holding work after a yield: the DOM may be stale; await a task first`);
+        return f.apply(this, a);
+    };
+}
 
 // Global test runner instance
 export const runner = new TestRunner();
