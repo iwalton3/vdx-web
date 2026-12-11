@@ -750,6 +750,15 @@ defineComponent('playlist-view', PlaylistView);
 - `.replace(arr)` - replace all contents in one operation with a single bump (safe at 100k+ items, where spreading `push(...arr)` would overflow the call stack)
 - `.version` - the reactive version integer; rarely read directly (its main use is `memoEach` keys like `item.id + ':' + list.version` - see [performance.md](performance.md#choosing-a-memoeach-invalidation-strategy))
 
+**Differences from a plain array.** The read methods (`map`, `filter`, `slice`, `find`, `values()`, ...) subscribe once and then run `Array.prototype`'s method on the backing array, so:
+- A callback's third argument (`list.map((item, i, arr) => ...)`) is the backing array, not the list.
+- `list.map !== Array.prototype.map` - the read methods are the list's own wrappers.
+- A write through that third argument (`arr.push(x)`, `arr[i] = x`) is not seen: nothing re-renders. Write through the list.
+- An own method assigned on the list (`list.map = ...`) is never called, and `list.map.call(other, fn)` maps the list, not `other`.
+- An index getter you define on the list (`Object.defineProperty(list, '0', { get() { ... } })`) runs with the backing array as `this`.
+
+`versionedList(arr)` copies `arr`: later writes to `arr` itself are not seen.
+
 This packages the older hand-rolled "untracked array + manual version counter" pattern into an object that can't be half-applied - no forgotten bump, no forced version read, no forgotten windowing refresh. Windowing integration is automatic: `count: () => this.state.songs.length` is now a reactive read, so `createWindowing` picks up structural changes with no manual `refresh()` call.
 
 **Choosing between the two escape hatches:**

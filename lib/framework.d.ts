@@ -879,12 +879,13 @@ export type VersionedList<T> = T[] & {
  * length writes) bump one reactive version cell; reads of length, numeric
  * indices, and iteration subscribe to it. Items are returned RAW - the same
  * performance contract as untracked() - so in-place item-field edits are NOT
- * tracked (use `.touch()` for those).
+ * tracked (use `.touch()` for those). Read methods run on the backing array -
+ * see "Differences from a plain array" in docs/reactivity.md.
  *
  * Windowing integration is automatic: `count: () => list.length` becomes a
  * reactive read, so createWindowing refreshes with no manual refresh() call.
  *
- * @param initialArray - Backing array (used directly, not copied)
+ * @param initialArray - Initial items, copied (later writes to it are not seen)
  * @returns The array wrapper with touch()/replace()/version
  *
  * @example

@@ -829,10 +829,10 @@ defineComponent('song-list', SongList);
 
 ### versionedList(initialArray)
 
-Creates a versioned list: a thin reactive proxy over a raw array. Structural edits - mutating methods (`push`, `pop`, `shift`, `unshift`, `splice`, `sort`, `reverse`, `fill`, `copyWithin`), index/length writes, and `delete` - bump a single reactive version; reads of `length`, numeric indices, and iteration subscribe to it. Items are returned **raw** (no per-item proxying - the same performance contract as `untracked()`), so in-place item-field edits are NOT tracked.
+Creates a versioned list: a thin reactive proxy over a raw array. Structural edits - mutating methods (`push`, `pop`, `shift`, `unshift`, `splice`, `sort`, `reverse`, `fill`, `copyWithin`), index/length writes, and `delete` - bump a single reactive version; reads of `length`, numeric indices, and iteration subscribe to it. Items are returned **raw** (no per-item proxying - the same performance contract as `untracked()`), so in-place item-field edits are NOT tracked. Read methods run on the backing array, which a plain array does not do: see [Differences from a plain array](reactivity.md#versionedlist---reactive-structure-raw-items).
 
 **Parameters:**
-- `initialArray` (Array, optional) - The backing array (used directly, not copied; defaults to `[]`)
+- `initialArray` (Array, optional) - The initial items, copied into the backing array (later writes to it are not seen; defaults to `[]`)
 
 **Returns:** A proxy that behaves like the array, plus:
 - `touch()` - Manually bump the version (for in-place item-field edits)
