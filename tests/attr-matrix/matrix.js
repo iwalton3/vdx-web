@@ -144,6 +144,12 @@ function classify(tag, attr, ns) {
 // tell them apart - which is what hid the initial-vs-update difference for
 // ${undefined} (ATTR-CONTRACT-HANDOFF.md, open question 1).
 const PROP_DEFAULT = '(prop-default)';
+// `ratio` defaults to NaN: the one default that is not === itself, which the
+// renderer's "resolves to what is already stored" check compares separately.
+const NAN_DEFAULT = new Set(['ratio']);
+function defaultFor(attr) {
+    return NAN_DEFAULT.has(attr) ? NaN : PROP_DEFAULT;
+}
 
 // Shared by ruleFor (object-form style) and the comparator below.
 const CSS_SCRATCH = document.createElement('div');
@@ -305,8 +311,8 @@ function ruleFor(kind, attr, cls, v, ns) {
             // shows in the DOM where the template said ${undefined}.
             if (val === undefined) {
                 return [
-                    { channel: 'prop', value: PROP_DEFAULT },
-                    { channel: 'attr', value: typeof PROP_DEFAULT === 'string' ? PROP_DEFAULT : null }
+                    { channel: 'prop', value: defaultFor(attr) },
+                    { channel: 'attr', value: typeof defaultFor(attr) === 'string' ? defaultFor(attr) : null }
                 ];
             }
             return [
@@ -468,10 +474,10 @@ defineComponent('am-cell', AmCell);
 // yet, and a kebab name delivered on the first render only. Lowercase
 // deliberately: the guard lowercases before testing, and a camelCase name in
 // SVG measures the HTML parser's foreign-content case folding instead.
-const PROBE_PROPS = ['disabled', 'id', 'value', 'title', 'tabindex', 'onpick', 'fromUnit'];
+const PROBE_PROPS = ['disabled', 'id', 'value', 'title', 'tabindex', 'onpick', 'fromUnit', 'ratio'];
 
 class AmProbe extends Component {
-    static props = PROBE_PROPS.reduce((acc, n) => { acc[n] = PROP_DEFAULT; return acc; }, {});
+    static props = PROBE_PROPS.reduce((acc, n) => { acc[n] = defaultFor(n); return acc; }, {});
     template() { return html`<i></i>`; }
 }
 defineComponent('am-probe', AmProbe);
@@ -555,4 +561,4 @@ function parserOracle(markup, sel, attr) {
     };
 }
 
-export { classify, ruleFor, renderCell, cellTemplate, updateCell, parserOracle, readIdl, idlName, same, sameFor, probeFn, FN_SENTINEL , COMPONENT_KINDS, turn };
+export { classify, ruleFor, renderCell, cellTemplate, updateCell, parserOracle, readIdl, idlName, same, sameFor, probeFn, FN_SENTINEL , COMPONENT_KINDS, turn, defaultFor };

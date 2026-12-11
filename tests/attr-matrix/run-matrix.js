@@ -7,7 +7,7 @@
  * findings that matter.
  */
 
-import { classify, ruleFor, renderCell, cellTemplate, updateCell, parserOracle, readIdl, same, sameFor, probeFn, turn } from './matrix.js';
+import { classify, ruleFor, renderCell, cellTemplate, updateCell, parserOracle, readIdl, same, sameFor, probeFn, turn, defaultFor } from './matrix.js';
 import { runRelations } from './relations.js';
 // The SAME resolution the renderer uses - reimplementing it here would let the
 // instrument agree with a bug in lib/ by making the identical mistake.
@@ -74,7 +74,9 @@ const OTHER_ATTRS = ['disabled', 'hidden', 'spellcheck', 'draggable', 'translate
                      'data-x', 'value',
                      // Name SHAPES the sink branches on, which the HTML
                      // taxonomy has no way to reach.
-                     'onpick', 'from-unit'];
+                     'onpick', 'from-unit',
+                     // Declared with a NaN default (matrix.js defaultFor)
+                     'ratio'];
 
 const INTERP = [
     { label: '${true}',      value: true },
@@ -301,6 +303,15 @@ export async function runMatrix() {
                 { label: '${null}', value: null },
                 { label: '${undefined}', value: undefined }
             ]);
+            // The declared default, then "not provided": the owner resolves
+            // undefined to what it already stores and commits nothing, so the
+            // renderer must leave the mirror alone (applyComponentAttr's
+            // defaulted-prop branch). No value in seq equals the default, so
+            // without these two steps that branch never runs.
+            if (kind.id === 'component' && job.attr !== 'style') {
+                steps.push({ label: '${default}', value: defaultFor(job.attr) },
+                           { label: '${undefined} after ${default}', value: undefined });
+            }
             for (const v of steps) {
                 cells++;
                 transitions++;
