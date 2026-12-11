@@ -5,7 +5,7 @@
 
 const puppeteer = require('puppeteer');
 
-const BENCHMARK_URL = 'http://localhost:9000/tools/benchmarks/';
+const BENCHMARK_URL = (process.env.E2E_ORIGIN || 'http://localhost:9000') + '/tools/benchmarks/';
 
 async function runBenchmarks() {
     console.log('🚀 Running Fine-Grained Benchmarks via Puppeteer...\n');

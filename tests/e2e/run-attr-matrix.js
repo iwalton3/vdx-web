@@ -5,7 +5,7 @@
 const puppeteer = require('puppeteer');
 const coverage = require('./sink-coverage');
 
-const URL = process.env.MATRIX_URL || 'http://localhost:9000/tests/attr-matrix/';
+const URL = process.env.MATRIX_URL || (process.env.E2E_ORIGIN || 'http://localhost:9000') + '/tests/attr-matrix/';
 
 (async () => {
     const browser = await puppeteer.launch({

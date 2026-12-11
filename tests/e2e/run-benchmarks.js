@@ -7,7 +7,7 @@
 const puppeteer = require('puppeteer');
 const fs = require('fs');
 
-const BENCHMARK_URL = 'http://localhost:9000/tools/benchmarks/';
+const BENCHMARK_URL = (process.env.E2E_ORIGIN || 'http://localhost:9000') + '/tools/benchmarks/';
 const TIMEOUT = 10 * 60 * 1000; // 10 minutes max
 
 async function runBenchmarks() {

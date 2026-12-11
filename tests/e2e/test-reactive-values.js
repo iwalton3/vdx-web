@@ -14,7 +14,7 @@ async function test() {
     });
     page.on('pageerror', err => console.log('[PAGE ERROR]', err.message));
 
-    await page.goto('http://localhost:9000/site/showcase/', { waitUntil: 'networkidle2', timeout: 15000 });
+    await page.goto((process.env.E2E_ORIGIN || 'http://localhost:9000') + '/site/showcase/', { waitUntil: 'networkidle2', timeout: 15000 });
 
     // Run all tests
     const results = await page.evaluate(async () => {

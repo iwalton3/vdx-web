@@ -6,7 +6,7 @@
 
 const puppeteer = require('puppeteer');
 
-const TEST_URL = 'http://localhost:9000/tests/framework/fine-grained.html';
+const TEST_URL = (process.env.E2E_ORIGIN || 'http://localhost:9000') + '/tests/framework/fine-grained.html';
 
 async function runTests() {
     console.log('🧪 Running Fine-Grained Renderer Tests...\n');
