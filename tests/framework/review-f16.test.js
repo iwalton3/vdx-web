@@ -207,16 +207,20 @@ function capture() {
     describe('f16 I4: an echo through x-model is stopped', function (it) {
         // Waits for the stop, never a fixed time: the "has not settled" console.error comes first
         // (the 10th yield), so a count of [VDX] lines after a fixed wait is 0, 1 or 2 by CPU speed
-        it('no stack overflow; one [VDX] stop line; no emit after it', async () => {
+        it('no stack overflow; one "has not settled" line, then one [VDX] stop line; no emit after it', async () => {
             const p = mount('f16-xm'); await settle();
             const c = capture(); calls = 0;
             p.state.n = 1;
             await until(() => stopLines(c.lines) > 0, 10000); await task();   // the Error is on a timer
             const atStop = calls; await frames(3);
             const lines = c.stop(), got = { calls: atStop, later: calls - atStop, overflow: lines.some(l => /call stack/i.test(l)), stops: stopLines(lines),
-                errors: lines.filter(l => l.startsWith('onerror') && l.includes('loop stopped')).length };
+                errors: lines.filter(l => l.startsWith('onerror') && l.includes('loop stopped')).length,
+                // the escalation is logged once, before the stop (loop-breaker.js defer())
+                settled: lines.filter(l => l.includes('has not settled after')).length,
+                settledFirst: lines.findIndex(l => l.includes('has not settled after')) < lines.findIndex(l => l.includes('loop stopped')) };
             calls = 3e6; p.remove(); await settle();
-            assert.deepEqual({ later: got.later, overflow: got.overflow, stops: got.stops, errors: got.errors }, { later: 0, overflow: false, stops: 1, errors: 1 },
+            assert.deepEqual({ later: got.later, overflow: got.overflow, stops: got.stops, errors: got.errors, settled: got.settled, settledFirst: got.settledFirst },
+                { later: 0, overflow: false, stops: 1, errors: 1, settled: 1, settledFirst: true },
                 JSON.stringify(got) + ' ' + JSON.stringify(lines.map(l => l.slice(0, 60))));
             assert.ok(got.calls < 2e6, `calls: ${got.calls}`);
         });
