@@ -13,8 +13,8 @@ const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'te
 p.on('request', r => { const u = new URL(r.url());
   if (u.hostname !== 'vdx.test') return r.respond({ status: 204, body: '' });
   if (u.pathname === '/') return r.respond({ contentType: 'text/html', body: `<!doctype html><meta charset=utf-8><body><script type=module>
-    import { runner } from '/tests/framework/test-runner.js';
-    try { await import('/${file}'); await runner.run(); window.done = runner.results; }
+    try { const { runner } = await import('/tests/framework/test-runner.js');
+      await import('/${file}'); await runner.run(); window.done = runner.results; }
     catch (e) { console.log('Error: ' + e); window.done = { passed: 0, total: 0, failed: 1 }; }</script>` });
   const f = path.join(tree, u.pathname); if (fs.existsSync(f) && fs.statSync(f).isFile()) return r.respond({ contentType: types[path.extname(f)] || 'text/plain', body: fs.readFileSync(f) });
   r.respond({ status: 404, body: '' }); });
