@@ -44,11 +44,24 @@ move is worth avoiding on a 10k-row list.
 |-----------|------|
 | Immutable updates - editing an item replaces it | Plain `keyFn`; nothing extra needed |
 | Same logical items, fresh object references each render (slices, wrappers, refetches) | `{ trustKey: true }` |
-| External state affects a FEW items (selection, now-playing highlight) | Composite key |
+| External state affects a FEW items (selection, now-playing highlight) | `{ memo: item => ... }` |
 | External state affects ALL items (display mode, edit mode, theme) | `{ deps: [...] }` |
 | In-place structural edits at scale (drag-reorder, splice) | `versionedList` - fold `.version` into the key |
 
-**Composite key** - fold the per-item flag into the key so exactly the affected rows re-render (when selection moves, only the newly-selected and newly-deselected rows recompute):
+**`memo`** - a per-row value; a row re-renders when its value changes, and only that row. When selection moves, only the newly-selected and newly-deselected rows recompute, and each keeps its DOM node (focus, scroll position and in-row state survive):
+
+```javascript
+const selectedKey = this.state.selectedKey;  // read OUTSIDE mapFn and memo: both run deferred
+
+${memoEach(visibleItems, item => html`
+    <div class="${keyFn(item) === selectedKey ? 'selected' : ''}">...</div>`,
+    keyFn,
+    { trustKey: true, memo: item => keyFn(item) === selectedKey })}
+```
+
+`memo` is called with `(item, index)` on every render and compared with `Object.is`, so return a primitive (or a stable reference): a fresh object or array each call re-renders the row every time.
+
+**Composite key** - the older form of the same thing: fold the per-item flag into the key. It works, but a changed key is a different row, so the row's DOM is replaced rather than updated:
 
 ```javascript
 const selectedKey = this.state.selectedKey;  // read OUTSIDE mapFn
@@ -90,9 +103,9 @@ This is the sanctioned pattern for this case, not a hack: a windowed, drag-edita
 
 **Keep version bumps for STRUCTURAL changes only.** It is tempting to
 `touch()` the list for every list-adjacent change (selection, highlight, mode)
-because it always works - but each bump replaces every rendered row. Fold
-per-row state into the key instead (composite key, above) so a selection
-toggle re-renders one row, not the whole window. This is not just wasted work:
+because it always works - but each bump replaces every rendered row. Use
+`memo` for per-row state instead (above) so a selection toggle re-renders one
+row, not the whole window. This is not just wasted work:
 replacing every rendered row in a scroll container triggers **browser scroll
 anchoring** adjustments (worst on Android Chrome), which can walk the scroll
 position up by the entire rendered window per toggle. A real bug: a playlist
@@ -100,7 +113,7 @@ page keyed rows as `uuid-index-version` and bumped the version on selection
 toggles - on Android, each checkbox tap scrolled the view up by ~55 rows
 (visible + buffer, i.e. exactly the rows that were torn down).
 
-**The mapFn tracking rule** (worth repeating): `memoEach` defers `mapFn`, so reactive state read inside the callback does NOT become a dependency of the component. Read external state into a local *before* the `memoEach` call and use the captured value inside - that read is what makes the template re-evaluate.
+**The mapFn tracking rule** (worth repeating): `memoEach` defers `mapFn`, so reactive state read inside the callback does NOT become a dependency of the component. Read external state into a local *before* the `memoEach` call and use the captured value inside - that read is what makes the template re-evaluate. The same holds for `memo`.
 
 ## Windowed (Virtual) Scrolling
 

@@ -1056,6 +1056,12 @@ export interface MemoEachOptions extends ListOptions {
    */
   deps?: unknown[];
   /**
+   * Per-row value, called with (item, index) each render and compared with Object.is:
+   * a row whose value changed re-renders, keeping its DOM node. Return a primitive.
+   * Runs deferred like mapFn: read component state outside and close over it.
+   */
+  memo?: (item: any, index: number) => unknown;
+  /**
    * Explicit cache Map (for advanced use cases).
    * @deprecated Not needed: memoEach() manages its cache. Kept for all of 1.x.
    */
