@@ -199,3 +199,36 @@ describe('versionedList: adversarial-review regressions', function(it) {
         assert.equal(Object.getOwnPropertySymbols(orig).length, 0, 'no markers stamped on caller data');
     });
 });
+
+describe('versionedList: iterators', function(it) {
+    // An iterator made outside an effect subscribes the effect that consumes it (docs/reactivity.md)
+    for (const make of ['values', 'keys', 'entries', 'Symbol.iterator']) {
+        it(`${make}(): made outside an effect, consumed inside one, re-runs it on push`, () => {
+            const list = versionedList([1]);
+            const iter = make === 'Symbol.iterator' ? list[Symbol.iterator]() : list[make]();
+            let runs = 0;
+            const effect = createEffect(() => { runs++; iter.next(); });
+            list.push(2);
+            flushEffects();
+            effect.dispose();
+            assert.equal(runs, 2, 'the effect re-ran after the push');
+        });
+    }
+
+    it('keeps the iterator helpers an Array Iterator has', () => {
+        // Chrome 121 (the bundled browser) has no iterator helpers: both sides undefined there
+        const iter = versionedList([1, 2]).values();
+        assert.equal(typeof iter.map, typeof [].values().map, 'map helper');
+        assert.equal(typeof iter.toArray, typeof [].values().toArray, 'toArray helper');
+        if (typeof iter.toArray === 'function') {
+            assert.deepEqual(iter.toArray(), [1, 2], 'toArray gives the items');
+        }
+    });
+
+    it('spreads and Array.from(entries()) still give the items', () => {
+        const list = versionedList(['a', 'b']);
+        assert.deepEqual([...list], ['a', 'b'], 'spread');
+        assert.deepEqual(Array.from(list.entries()), [[0, 'a'], [1, 'b']], 'entries');
+        assert.deepEqual(Array.from(list.keys()), [0, 1], 'keys');
+    });
+});
