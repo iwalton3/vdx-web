@@ -28,7 +28,7 @@ try {
         const min = build('class-asi', ...flags);
         const f = path.join(tmp, 'class-asi-check.mjs'); fs.writeFileSync(f, min);
         const r2 = spawnSync(process.execPath, ['--check', f], { encoding: 'utf8' });
-        check(`minify ${flags.join(' ')}: class fields separated by comments still parse`, r2.status === 0, (r2.stderr || '').split('\n').slice(0, 4).join(' | '));
+        check(`minify ${flags.join(' ')}: class fields and line-separated statements still parse`, r2.status === 0, (r2.stderr || '').split('\n').slice(0, 4).join(' | '));
     }
     // --dry-run writes nothing and creates no output directory; the parse check must not need it.
     const dry = spawnSync(process.execPath, [OPT, '-i', path.join(FIX, 'class-asi'), '-o', path.join(tmp, 'never-created'), '--dry-run', '-m'], { encoding: 'utf8' });

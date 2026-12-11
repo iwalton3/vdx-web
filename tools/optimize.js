@@ -2694,18 +2694,18 @@ function minifyCode(code, generateMap = false, filename = 'source.js') {
                     // Keep space after 'from' before quote (for import/export from syntax)
                     (endsWithFrom && (nextChar === '"' || nextChar === "'"));
 
-                if (needsSpace) {
-                    emit(' ');
-                    lastChar = ' ';
-                } else if (hadNewline && /[}\]`'"]/.test(lastChar) && /[a-zA-Z_$#]/.test(nextChar)) {
-                    // Preserve an ASI-significant line break. A class field initializer
-                    // (`static props = {...}`, `static styles = ` + backtick template) ends
-                    // without a semicolon and relies on the newline to separate it from the
-                    // next class member (e.g. constructor). Collapsing it away would glue
-                    // `}constructor` into a syntax error. A newline (not `;`) is safe here even
-                    // before else/while/catch/finally.
+                // Where the source broke the line, the separator stays a line break: it may be
+                // ASI-significant (`x = 1` / `y = 2` -> `x=1 y=2` does not parse; `x` / `++y`
+                // must not become `x++y`), and it costs the same byte as a space. A class field
+                // initializer ending in } ] ` ' " needs no space but does need the break
+                // (`}constructor`). A newline (not `;`) is safe even before else/while/catch.
+                const postfixHazard = /[a-zA-Z0-9_$)\]]/.test(lastChar) && (code.startsWith('++', i) || code.startsWith('--', i));
+                if (hadNewline && (needsSpace || postfixHazard || (/[}\]`'"]/.test(lastChar) && /[a-zA-Z_$#]/.test(nextChar)))) {
                     emit('\n');
                     lastChar = '\n';
+                } else if (needsSpace) {
+                    emit(' ');
+                    lastChar = ' ';
                 }
             }
             continue;

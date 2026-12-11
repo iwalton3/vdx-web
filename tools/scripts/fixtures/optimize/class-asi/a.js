@@ -20,3 +20,10 @@ export class A extends Component {
     template() { return html`<b>${this.props.value}</b>`; }
 }
 defineComponent('x-a', A);
+// statements whose only separator is a line break (BL39): `x=1 y=2` and `x++z` do not parse
+let x, y = 0, z = 0
+x = 1
+y = 2
+x
+++z
+export { x, y, z };

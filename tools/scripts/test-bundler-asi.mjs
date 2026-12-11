@@ -24,7 +24,7 @@ for (const flags of [['-c'], ['-s']]) {
         const r = fs.existsSync(out) ? spawnSync(process.execPath, ['--check', out], { encoding: 'utf8' }) : { status: 1, stderr: 'no output: ' + (b.stderr || b.stdout || '').split('\n').slice(-4).join(' | ') };
         const ok = b.status === 0 && r.status === 0;
         ok ? pass++ : fail++;
-        console.log(`${ok ? '✓' : '✗'} bundler ${flags.join(' ')}: class fields separated by comments still parse${ok ? '' : '  -- ' + (r.stderr || '').split('\n').slice(0, 4).join(' | ')}`);
+        console.log(`${ok ? '✓' : '✗'} bundler ${flags.join(' ')}: class fields and line-separated statements still parse${ok ? '' : '  -- ' + (r.stderr || '').split('\n').slice(0, 4).join(' | ')}`);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 console.log(`\n${pass} passed, ${fail} failed (${BUNDLER})`);
