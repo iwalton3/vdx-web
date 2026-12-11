@@ -34,6 +34,12 @@ try {
     const dry = spawnSync(process.execPath, [OPT, '-i', path.join(FIX, 'class-asi'), '-o', path.join(tmp, 'never-created'), '--dry-run', '-m'], { encoding: 'utf8' });
     check('--dry-run into a directory that does not exist: exit 0, nothing written',
         dry.status === 0 && !fs.existsSync(path.join(tmp, 'never-created')), `exit ${dry.status} ${(dry.stderr || '').split('\n').slice(0, 2).join(' | ')}`);
+    // F3: a reassigned local is left as written (the rewrite dropped the write, exit 0);
+    // a plain local is still rewritten.
+    const re = build('reassigned-local');
+    check('a reassigned local (=, +=, ++) is not rewritten to its initial path',
+        re.includes('<p>${label}</p><p>${count}</p><p>${k}</p>') && !/contain\(\(\) => \(this\.state\.(q|n)\)\)/.test(re), re.split('\n').slice(5, 12).join(' | '));
+    check('a plain local is still rewritten', /contain\(\(\) => \(this\.state\.r\)\)/.test(re), re.split('\n').slice(5, 12).join(' | '));
     // A constructor write to a linked() key makes it plain state (review r5, D4): the direct
     // write and the one-hop write (a method the constructor calls) report; a write in
     // mounted(), in a method the constructor does not call, or to a plain key does not.

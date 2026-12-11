@@ -666,6 +666,19 @@ function detectNestedCallbackDereferences(templateBody, result, sourceOffset = 0
     }
 }
 
+/** A write to `varName` other than its declaration: `x = `, `x += `, `x++`, `--x`. */
+function isReassigned(source, varName) {
+    const write = new RegExp(`(?<![\\w$.])${varName}\\s*(?:(?:\\*\\*|<<|>>>?|&&|\\|\\||\\?\\?|[-+*/%&|^])?=(?!=)|\\+\\+|--)|(?:\\+\\+|--)\\s*${varName}(?![\\w$])`, 'g');
+    let m;
+    while ((m = write.exec(source)) !== null) {
+        const before = source.slice(Math.max(0, m.index - 200), m.index);
+        if (/\b(?:const|let|var)\s+$/.test(before)) continue;            // the declaration
+        if (/\b(?:const|let|var)\s*\{[^{}]*$/.test(before)) continue;    // a destructuring default
+        return true;
+    }
+    return false;
+}
+
 /**
  * Helper: detect dereferences in a source string.
  * Returns { fixable: Map, unfixable: Map }
@@ -730,6 +743,16 @@ function detectDereferencesInSource(source) {
             if (varName && /^\w+$/.test(varName) && propName && /^\w+$/.test(propName)) {
                 fixable.set(varName, `${basePath}.${propName}`);
             }
+        }
+    }
+
+    // A local written again after its declaration is not its initial path: rewriting
+    // `let label = this.state.q; if (!label) label = 'empty'` to the path drops the write
+    // (F3, 1.4 triage). Left as written, the template re-renders whole and stays correct.
+    for (const varName of [...fixable.keys()]) {
+        if (isReassigned(source, varName)) {
+            unfixable.set(varName, { path: fixable.get(varName), reason: 'reassigned after its declaration' });
+            fixable.delete(varName);
         }
     }
 
