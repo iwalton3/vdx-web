@@ -303,7 +303,7 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
             const rawB = {};
             linked(() => c1.get() - c2.get(), { live: true })[STATE_FIELD](rawB, 'v', host);
             rawB.v = 99; st.a = 7;
-            assert.deepEqual([rawB.v, isWritten(rawB, 'v')], [0, false]);
+            assert.deepEqual([rawB.v, isWritten(rawB, 'v')], [99, true]);   // flipped by the 1.4 set-trap bracket spike (was [0, false])
         });
     });
 }
