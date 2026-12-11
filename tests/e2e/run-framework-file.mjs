@@ -4,6 +4,7 @@
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
 const pos = process.argv.slice(2).filter((a, i, all) => a !== '--browser' && all[i - 1] !== '--browser');
 const [tree, file] = pos.length > 1 ? [path.resolve(pos[0]), pos[1]] : [path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..'), pos[0]]; const bi = process.argv.indexOf('--browser');
+if (!file || !fs.statSync(path.join(tree, file), { throwIfNoEntry: false })?.isFile()) { console.error(`no test file: ${path.join(tree, file || '')}`); process.exit(2); }
 const puppeteer = createRequire(new URL('./package.json', import.meta.url).pathname)('puppeteer');
 const b = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox'], executablePath: bi > 0 ? process.argv[bi + 1] : undefined });
 const p = await b.newPage();
@@ -12,8 +13,9 @@ const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'te
 p.on('request', r => { const u = new URL(r.url());
   if (u.hostname !== 'vdx.test') return r.respond({ status: 204, body: '' });
   if (u.pathname === '/') return r.respond({ contentType: 'text/html', body: `<!doctype html><meta charset=utf-8><body><script type=module>
-    import { runner } from '/tests/framework/test-runner.js'; await import('/${file}');
-    await runner.run(); window.done = runner.results;</script>` });
+    import { runner } from '/tests/framework/test-runner.js';
+    try { await import('/${file}'); await runner.run(); window.done = runner.results; }
+    catch (e) { console.log('Error: ' + e); window.done = { passed: 0, total: 0, failed: 1 }; }</script>` });
   const f = path.join(tree, u.pathname); if (fs.existsSync(f) && fs.statSync(f).isFile()) return r.respond({ contentType: types[path.extname(f)] || 'text/plain', body: fs.readFileSync(f) });
   r.respond({ status: 404, body: '' }); });
 p.on('console', m => { const t = m.text(); if (process.env.ALL || /✅|❌|FAIL|Error|passed|failed|DBG/i.test(t)) console.log(t); });
