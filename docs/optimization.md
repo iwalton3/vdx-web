@@ -194,12 +194,12 @@ Checks (design spec: `docs/proposals/template-lint-spec.md`). Severities:
   `setAttribute('?disabled', …)` and the DOM throws at render. Use
   `attr="${x}"` (booleans set/removed by value), `on-event="handler"`, and
   plain attribute binding instead. Applies to every element.
-- **t8-list-control** (error/warn) — a raw `.map()` returning html`` in a
-  content slot (error), or a ternary / `&&` / `||` returning html`` (warn).
-  Neither builds the keyed placeholders the renderer needs, so the DOM desyncs
-  the moment the list or branch changes — the runtime throws for a raw template
-  array. Use `each(items, item => html\`…\`)` and
-  `when(cond, html\`…\`[, html\`…\`])`.
+- **t8-list-control** (error/warn) — what a content slot returns html`` through.
+  A raw `.map()` (error) builds no keyed placeholders, and the runtime throws:
+  use `each(items, item => html\`…\`)`. An inline ternary or `||` (warn) renders
+  correctly but re-runs the whole template; `&&` (warn) also prints its left side
+  when that is `0` or `NaN`. Use `when(cond, () => html\`…\`[, () => html\`…\`])`
+  ([performance.md](performance.md#inline-ternaries)).
 - **t9-list-item** (error) — an `each()` / `memoEach()` item template that
   returns `contain()` or `memoEach()` directly, or a bare string. Those
   directives keep their state on the slot they occupy and a list item root is

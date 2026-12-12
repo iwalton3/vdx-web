@@ -21,7 +21,7 @@ class HelpersChapter extends TutChapter {
             <h1>Lists &amp; conditionals</h1>
             <p class="lead">
                 Render conditionally with <code>when()</code> and render lists with
-                <code>each()</code> — instead of ternaries and manual <code>.map()</code>.
+                <code>each()</code>.
             </p>
 
             <h2>when()</h2>
@@ -42,13 +42,17 @@ class HelpersChapter extends TutChapter {
             </p>
 
             <div class="callout banned">
-                <strong>Banned:</strong> building lists or branches any other way.
+                <strong>Banned:</strong> building a list with <code>.map()</code>.
                 <code>\${items.map(i =&gt; html\`…\`)}</code> <strong>throws</strong> — a raw
                 template array builds no keyed placeholders, so the DOM desyncs the moment the
-                list changes — and <code>\${cond ? html\`a\` : html\`b\`}</code> is
-                unsupported: <code>when()</code> is the form the renderer guarantees. Use <code>each()</code> and
-                <code>when()</code>.
+                list changes. Use <code>each()</code>.
                 <span class="lint">Caught statically by <code>t8-list-control</code>.</span>
+            </div>
+
+            <div class="callout tip">
+                A ternary, <code>\${cond ? html\`a\` : html\`b\`}</code>, renders correctly, but
+                state read in its branches re-runs the whole template. The function form of
+                <code>when()</code> re-runs only its slot, so the lint suggests it.
             </div>
 
             <tut-live-example

@@ -36,9 +36,10 @@ let checked = 0;
 for (const entry of entries) {
     const rel = path.basename(entry.path);
     const expected = new Map(); // "line" -> checkId
+    const wording = new Map();  // "line" -> what the message must say, when the marker ends in /regex/
     entry.content.split('\n').forEach((text, i) => {
-        const m = /LINT-EXPECT:\s*([\w-]+)/.exec(text);
-        if (m) expected.set(i + 1, m[1]);
+        const m = /LINT-EXPECT:\s*([\w-]+)(?:\s+\/(.+)\/)?/.exec(text);
+        if (m) { expected.set(i + 1, m[1]); if (m[2]) wording.set(i + 1, new RegExp(m[2])); }
     });
 
     const actual = lintTemplates(entry.content, entry.path, registry);
@@ -55,6 +56,9 @@ for (const entry of entries) {
             failures++;
         } else if (hit.checkId !== checkId) {
             console.log(`\x1b[31m✗ ${rel}:${line} expected ${checkId}, got ${hit.checkId}\x1b[0m`);
+            failures++;
+        } else if (wording.has(line) && !wording.get(line).test(hit.message)) {
+            console.log(`\x1b[31m✗ ${rel}:${line} ${checkId} says "${hit.message}", expected ${wording.get(line)}\x1b[0m`);
             failures++;
         } else if (countByLine.get(line) > 1) {
             console.log(`\x1b[31m✗ ${rel}:${line} ${checkId} reported ${countByLine.get(line)} times (duplicate)\x1b[0m`);

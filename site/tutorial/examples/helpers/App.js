@@ -1,7 +1,7 @@
 import { defineComponent, Component, html, when, each } from 'vdx/lib/framework.js';
 
-// Use when() for conditionals and each() for lists instead of ternaries and
-// manual .map(). each()'s third argument is a key function - it keeps DOM state
+// when() for conditionals (an inline ternary would re-run the whole template) and
+// each() for lists (a raw .map() throws). each()'s third argument is a key function - it keeps DOM state
 // (like focus or animations) attached to the right item across reorders.
 class TaskBoard extends Component {
     constructor(props) {

@@ -778,11 +778,11 @@ dismiss() { ... }       // CORRECT
 <input .value="${v}">       // WRONG -> value="${v}"
 <a :href="${u}">            // WRONG -> href="${u}"
 
-// DON'T put a raw array / .map() of templates or an inline ternary in a slot -
-// they build no keyed placeholder and the renderer THROWS on a template array.
-// [t8-list-control]
+// DON'T put a raw array / .map() of templates in a slot - it builds no keyed
+// placeholder and the renderer THROWS. [t8-list-control]
+// (An inline ternary renders correctly, but re-runs the whole template - the same
+// lint warns; see docs/performance.md, "Inline ternaries".)
 ${items.map(i => html`<li>${i}</li>`)}          // WRONG -> each(items, ...)
-${cond ? html`<a>` : html`<b>`}                 // WRONG -> when(cond, ..., ...)
 
 // DON'T return contain()/memoEach(), or a non-template value, as a whole
 // each() item - contain/memoEach keep their state on the slot they occupy and

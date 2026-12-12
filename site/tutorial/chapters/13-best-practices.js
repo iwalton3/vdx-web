@@ -59,8 +59,9 @@ class BestPracticesChapter extends TutChapter {
             </div>
 
             <h2>Render lists with each()</h2>
-            <p>Use <code>when()</code> and <code>each()</code> instead of ternaries and
-               <code>.map().join()</code> — and give <code>each()</code> a key.</p>
+            <p>Use <code>each()</code> instead of <code>.map().join()</code>, and give it a key.
+               For branches, prefer <code>when(cond, () =&gt; …)</code>: an inline ternary works,
+               but re-runs the whole template.</p>
             <div class="dd">
                 <div class="dont"><span class="tag">Avoid</span>
                     <cl-code-block code="${this.state.listBad}" language="js" copyable="${false}"></cl-code-block>
@@ -125,9 +126,8 @@ class BestPracticesChapter extends TutChapter {
 
             <h2>None of this is on the honour system</h2>
             <p>
-                Most banned patterns above <strong>throw</strong> or render silently wrong DOM; the
-                inline ternary is unsupported (<code>when()</code> is the form the renderer
-                guarantees). The table linked below says what each one does and what catches it.
+                Most banned patterns above <strong>throw</strong> or render silently wrong DOM.
+                The table linked below says what each one does and what catches it.
                 Run the template lint in CI:
             </p>
             <cl-code-block code="${this.state.lintCmd}" copyable="${true}"></cl-code-block>

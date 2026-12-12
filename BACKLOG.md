@@ -254,7 +254,7 @@ Records for each, in the git dir: `triage/2026-12-09-v13-rc1-fable-pass/` (`owne
       releases its `nextRender()` also resets the yield streak. Keeping the streak across the
       release hung the "echo 1 hop + loop" row in the Fable reader's try (`fable-arch.md` finding
       1), so it needs its own design.
-- [ ] **Why does an inline ternary over component templates work?** The docs call it broken
+- [x] **Why does an inline ternary over component templates work?** The docs call it broken
       ("throws or renders silently wrong DOM"); it does not reproduce on 1.2.0 or 1.3-rc1 - 7
       shapes (`zz-plan-d7-ternary.test.js`) and the owner's own
       `<div>${x ? html`<cc-1/><cc-2/>` : html`<cc-3/>`}</div>`, self-closing and explicit-close
@@ -272,7 +272,8 @@ Records for each, in the git dir: `triage/2026-12-09-v13-rc1-fable-pass/` (`owne
       not working in the past is a pre-1.0 memory but them being discouraged is real. So it should
       stay a performance lint but not be banned." To do: move the ternary out of the banned lists
       (CLAUDE.md, docs/tutorial.md) into a performance note, and make t8's ternary message say
-      why (it re-runs the template); keep `&&` flagged for the `0`/`NaN` output.
+      why (it re-runs the template); keep `&&` flagged for the `0`/`NaN` output. **Done
+      (2026-12-12):** docs/performance.md, "Inline ternaries"; t8 gives the true reason.
 
 ## 1.4: deferred from the 1.3.0 final review (2026-12-10)
 

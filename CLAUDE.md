@@ -139,7 +139,7 @@ that does not parse, and `node tests/node/dist-check.mjs` fails on a stale one.
 1. **New components are classes** - `class X extends Component` + `defineComponent('tag', X)`. The options-object format is legacy: fully supported, but don't write new code in it. Props go in `static props`, NEVER class fields; getters are cached computeds (read only state/stores/props)
 2. **Use `on-*` for ALL events** - Never use inline `onclick` or `addEventListener`
 3. **Use `x-model` for form inputs** - Two-way binding
-4. **Use `when()` and `each()`** - Not ternaries or manual loops
+4. **Use `when()` and `each()`** - Not manual loops; an inline ternary works, but re-runs the whole template ([docs/performance.md](docs/performance.md#inline-ternaries))
 5. **Call factory-store methods on `.state`** (`store.state.method()`); a class store's methods are on the store.
 6. **Clean up in `unmounted()`** - Unsubscribe from stores, clear timers
 7. **Windowed lists**: use `createWindowing` (or `<cl-virtual-list>`) - never hand-roll spacer/range math
@@ -148,13 +148,11 @@ that does not parse, and `node tests/node/dist-check.mjs` fails on a stale one.
 
 ## Banned Patterns
 
-Not style preferences, though not all of them break: most throw or render silently wrong DOM,
-the inline ternary is unsupported and lint-enforced (`when()` is the form the renderer
-guarantees), and the full table with fixes in
-[docs/tutorial.md](docs/tutorial.md#banned-patterns) says what each one does and what catches
-it. The static check is `node tools/template-lint.js <dirs>`.
+Not style preferences, though not all of them break: most throw or render silently wrong DOM. The
+full table with fixes in [docs/tutorial.md](docs/tutorial.md#banned-patterns) says what each one
+does and what catches it. The static check is `node tools/template-lint.js <dirs>`.
 
-- `items.map(i => html\`...\`)` / inline ternary in a slot -> `each()` / `when()` (`t8-list-control`)
+- `items.map(i => html\`...\`)` in a slot -> `each()` (`t8-list-control`)
 - `contain()` / `memoEach()` / a plain value as a whole `each()` item -> wrap in `html\`<li>...</li>\`` (`t9-list-item`).
   `when()` as a whole item is fine.
 - `onclick="..."` -> `on-click="handler"` (`t10-inline-events`). Both the static and the `${fn}`

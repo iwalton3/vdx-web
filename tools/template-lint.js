@@ -13,7 +13,7 @@
  *   T5  cross-component props against the child's static props       (v1)
  *   T6  custom-event usage vs @fires / @prop doc drift               (v1)
  *   T7  Lit/Vue binding sigils (?attr .prop @evt :attr) not in VDX   (v1)
- *   T8  raw .map()/ternary returning html`` in a slot (use each/when)(v1)
+ *   T8  raw .map() of html`` in a slot (throws); ternary/&&/|| (cost) (v1)
  *   T9  contain()/memoEach() as a whole each() item template        (v1)
  *   T10 inline DOM handlers (onclick=...) instead of on-*           (v1)
  *   T11 JSON.stringify() into a prop - pass the object              (v1)
@@ -1344,10 +1344,10 @@ export function lintTemplates(source, filePath, registry, options = {}) {
         walk(tree);
 
         // ---- T8: raw .map()/conditional returning html`` in a content slot ----
-        // each()/when() build the keyed placeholder nodes the renderer needs; a
-        // bare `.map()` or `cond ? html`…` : …` in a ${} slot builds none, so the
-        // DOM desyncs when the list/branch changes (the runtime now throws for a
-        // template array). Only content-position ${} whose expression contains a
+        // each() builds the keyed placeholder nodes the renderer needs; a bare
+        // `.map()` in a ${} slot builds none, so the DOM desyncs when the list
+        // changes (the runtime throws for a template array). A ternary renders
+        // correctly and costs a template run. Only content-position ${} whose expression contains a
         // nested html`` literal is flagged - `${this.renderRow()}` has no inline
         // template and is fine. `.map().join('…')` produces a string (no html``)
         // and is likewise ignored.
@@ -1370,9 +1370,13 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                         'raw .map() returning html`` in a slot renders no keyed placeholders and '
                         + 'desyncs the DOM on updates - use each(items, item => html`…`)');
                 } else {
-                    report(line, 't8-list-control', 'warn',
-                        'a ternary/&&/|| returning html`` in a slot bypasses when()\'s stable '
-                        + 'placeholder - VDX convention is when(cond, html`…`[, html`…`])');
+                    // Which operator picks the template: those inside it are its own
+                    const ops = tokenize('(' + text + '\n)').filter(k => k.t === 'p').map(k => k.v);
+                    report(line, 't8-list-control', 'warn', ops.includes('&&') && !ops.includes('?')
+                        ? '&& returning html`` in a slot prints its left side when that is 0 or NaN - '
+                            + 'use when(cond, () => html`…`)'
+                        : 'an inline ternary or || re-runs the whole template when state read in its '
+                            + 'branches changes; when(cond, () => html`…`, () => html`…`) re-runs only its slot');
                 }
             }
         }

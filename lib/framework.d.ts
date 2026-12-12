@@ -977,15 +977,15 @@ export function raw(htmlString: string): { toString(): string };
 
 /**
  * Conditional rendering helper.
- * Use instead of ternaries for cleaner templates.
+ * An inline ternary re-runs the whole template when state read in its branches changes;
+ * the function form of when() re-runs only its slot.
  *
  * @param condition - Condition to evaluate
  * @param thenValue - Value/template to return if true (or function returning it)
  * @param elseValue - Value/template to return if false (optional)
  * @returns The appropriate value based on condition
  *
- * With functions, state read in the branch re-runs only the slot, not the template
- * (docs/templates.md, when()). The condition is still read by the template.
+ * The condition is still read by the template (docs/templates.md, when()).
  *
  * @example
  * when(isLoggedIn,

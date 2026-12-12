@@ -9,6 +9,7 @@ Patterns for large lists, virtual scrolling, and high-frequency updates. The fra
 - [Windowed (Virtual) Scrolling](#windowed-virtual-scrolling)
 - [High-Frequency State](#high-frequency-state)
   - [Heavy readers: a lagging copy](#heavy-readers-a-lagging-copy)
+- [Inline ternaries](#inline-ternaries)
 - [Keeping Large Data Out of the Proxy System](#keeping-large-data-out-of-the-proxy-system)
 - [Events at Scale](#events-at-scale)
 - [How Updates Are Scheduled](#how-updates-are-scheduled)
@@ -250,6 +251,18 @@ class SpectrumThrottle extends Component {
 ```
 
 The copy has to cross a component boundary: a component's `template()` re-runs on any prop change, so reading the copy in the heavy component's own template (or in a `contain()` there) still renders it once per write. The same works on the page side: keep writing `state.level`, update a `state.levelShown` on a timer, and pass `levelShown` to the heavy child. (Measured: 100 writes over 250 ms, 4 renders of the heavy child, ending on the last value.)
+
+## Inline ternaries
+
+`${this.state.open ? html`…` : html`…`}` renders correctly, but the template evaluates it: state read in its branches re-runs the whole template. The function form of `when()` re-runs only its slot ([templates.md](templates.md#when---conditional-rendering)):
+
+```javascript
+${when(this.state.open, () => html`<p>${this.state.time}</p>`, () => html`<p>Closed</p>`)}
+```
+
+The template lint warns about the ternary for this reason (`t8-list-control`). An optimized build isolates a ternary that reads state directly, so the cost is mostly in unoptimized code, and in captured names anywhere.
+
+`${n && html`…`}` is different: when `n` is `0` or `NaN`, it prints that. Use `when(n, () => html`…`)`.
 
 ## Keeping Large Data Out of the Proxy System
 

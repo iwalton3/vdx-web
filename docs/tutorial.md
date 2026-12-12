@@ -467,7 +467,7 @@ Combine `x-model` with event handlers for additional logic:
 
 ### Conditional Rendering with `when()`
 
-Always use `when()` instead of ternary operators:
+Use `when()` to choose between templates. An inline ternary works too, but costs more ([why](performance.md#inline-ternaries)):
 
 ```javascript
 import { defineComponent, html, when } from './vdx/lib/framework.js';
@@ -1964,23 +1964,26 @@ template() {
 }
 ```
 
-### 5. Use `when()` and `each()`, Not Ternaries or `.map()`
+### 5. Use `each()`, Not `.map()`, and Prefer `when()`
 
-`when()` and `each()` build the keyed placeholder nodes the renderer needs to
-patch the DOM. An inline ternary bypasses that placeholder, and a raw array /
-`.map()` of templates in a slot **throws** — it produces no placeholders and
-would desync the DOM as the list changes.
+`each()` builds the keyed placeholder nodes the renderer needs to patch the DOM.
+A raw array / `.map()` of templates in a slot **throws** — it produces no
+placeholders and would desync the DOM as the list changes.
 
 ```javascript
 // GOOD
-${when(this.state.loading, html`<spinner>`, html`<content>`)}
 ${each(this.state.items, item => html`<li>${item.name}</li>`, item => item.id)}
-
-// BAD: bypasses when()'s placeholder
-${this.state.loading ? html`<spinner>` : html`<content>`}
 
 // BAD: throws at render — no keyed placeholders
 ${this.state.items.map(item => html`<li>${item.name}</li>`)}
+```
+
+For a branch, prefer the function form of `when()`: state read in it re-runs only
+its slot. An inline ternary renders correctly but re-runs the whole template
+([performance.md](performance.md#inline-ternaries)).
+
+```javascript
+${when(this.state.loading, () => html`<spinner>`, () => html`<content>`)}
 ```
 
 ### 6. Don't Name Methods After DOM Methods
@@ -2089,7 +2092,6 @@ node vdx/tools/optimize.js -i ./src --lint-only
 | Pattern | What actually happens | Write instead | Lint |
 |---|---|---|---|
 | `${items.map(i => html\`…\`)}` | **Throws.** A raw template array builds no keyed placeholders, so the DOM desyncs the moment the list changes. | `each(items, i => html\`…\`, i => i.id)` | `t8-list-control` |
-| `${cond ? html\`a\` : html\`b\`}` | Unsupported, lint-enforced: `when()` is the form the renderer guarantees. | `when(cond, html\`a\`, html\`b\`)` | `t8-list-control` |
 | `each(rows, r => contain(…))` | **Throws.** `contain()` / `memoEach()` keep their state on the slot they occupy, and a list item root is not a slot. | `each(rows, r => html\`<li>${contain(…)}</li>\`, …)` | `t9-list-item` |
 | `each(rows, r => r.name)` | **Throws.** A value with no compiled template has no keyed placeholder, so the item renders nothing at all. | `each(rows, r => html\`<li>${r.name}</li>\`, …)` | `t9-list-item` |
 | `<button onclick="fn()">` | Refused at render, like the `${}` form below: console warning, handler never binds, button does nothing. | `<button on-click="fn">` | `t10-inline-events` |

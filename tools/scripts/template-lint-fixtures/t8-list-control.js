@@ -12,9 +12,12 @@ class ListControl extends Component {
     template() {
         return html`
             <!-- Footguns - must be flagged -->
-            <ul>${this.state.items.map(i => html`<li>${i}</li>`)}</ul> <!-- LINT-EXPECT: t8-list-control -->
-            <div>${this.state.open ? html`<span>a</span>` : html`<span>b</span>`}</div> <!-- LINT-EXPECT: t8-list-control -->
-            <div>${this.state.open && html`<span>hi</span>`}</div> <!-- LINT-EXPECT: t8-list-control -->
+            <ul>${this.state.items.map(i => html`<li>${i}</li>`)}</ul> <!-- LINT-EXPECT: t8-list-control /raw \.map\(\)/ -->
+            <div>${this.state.open ? html`<span>a</span>` : html`<span>b</span>`}</div> <!-- LINT-EXPECT: t8-list-control /re-runs the whole template/ -->
+            <div>${this.state.name || html`<span>none</span>`}</div> <!-- LINT-EXPECT: t8-list-control /re-runs the whole template/ -->
+            <div>${this.state.open && this.state.name ? html`<b>a</b>` : ''}</div> <!-- LINT-EXPECT: t8-list-control /re-runs the whole template/ -->
+            <div>${this.state.open && html`<span>hi</span>`}</div> <!-- LINT-EXPECT: t8-list-control /0 or NaN/ -->
+            <div>${this.state.open && html`<span title="${this.state.name ? 'a' : 'b'}">Sure? yes: no</span>`}</div> <!-- LINT-EXPECT: t8-list-control /0 or NaN/ -->
 
             <!-- Correct idioms and non-template expressions - must stay silent -->
             <ul>${each(this.state.items, i => html`<li>${i}</li>`, i => i)}</ul>

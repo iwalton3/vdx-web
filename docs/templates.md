@@ -599,24 +599,23 @@ So a component whose `change` the page rewrites gets two `propsChanged('value')`
 
 ### when() - Conditional Rendering
 
-**Always use `when()` instead of ternaries:**
+Use `when()` to choose between templates:
 
 ```javascript
-// ✅ CORRECT
+// Value form
 ${when(this.state.isLoggedIn,
     html`<p>Welcome!</p>`,
     html`<p>Please log in</p>`
 )}
 
-// ✅ CORRECT - Function form (preferred for performance)
+// Function form (preferred for performance)
 ${when(this.state.isLoggedIn,
     () => html`<p>Welcome!</p>`,
     () => html`<p>Please log in</p>`
 )}
-
-// ❌ WRONG
-${this.state.isLoggedIn ? html`<p>Welcome!</p>` : html`<p>Log in</p>`}
 ```
+
+An inline ternary (`${cond ? html`…` : html`…`}`) renders correctly too, but state read in its branches re-runs the whole template. See [Inline ternaries](performance.md#inline-ternaries).
 
 **The function form isolates its branch.** `when(cond, () => html`…`)` is evaluated by the slot it sits in. State you read in the branch re-runs only that slot, not the template, and a name captured outside the branch still updates. Three things are still read by the template: the condition, the branches of the value form (`when(cond, html`…`)`), and an `each()` callback, including a `when()` that is a whole `each()` item.
 
