@@ -51,50 +51,19 @@ const FLOOR_REGEX = [
 // file:line of a deliberate match (a user's own variable named like an API), relative to the repo
 const FLOOR_ALLOW = new Set([]);
 
-import { startsRegexLiteral, skipRegex } from '../../tools/js-scan.js';
+import { tokenize, allTokens } from '../../tools/js-tokens.js';
 
-/** The code of `source` with strings, comments, regex bodies and template text blanked, keeping
- *  ${...} expressions (walked as code, nested templates included); and the regex literals. */
+/** The code of `source` with strings, comments, regex literals and template text blanked, keeping
+ *  ${...} expressions (nested templates included); and the regex literals. Throws on a source the
+ *  tokenizer refuses. */
 function codeOnly(source) {
     const out = source.split(''), regexes = [];
     const blank = (a, b) => { for (let k = a; k < b; k++) if (out[k] !== '\n') out[k] = ' '; };
-    // walk code from i until an unmatched '}' at depth 0 (inside ${...}) or the end; returns that index
-    const walk = (i, inExpr) => {
-        let depth = 0, lastSig = '(', lastWord = '';
-        while (i < source.length) {
-            const c = source[i];
-            if (c === '/' && source[i + 1] === '/') { const e = source.indexOf('\n', i); const end = e === -1 ? source.length : e; blank(i, end); i = end; continue; }
-            if (c === '/' && source[i + 1] === '*') { const e = source.indexOf('*/', i + 2); const end = e === -1 ? source.length : e + 2; blank(i, end); i = end; continue; }
-            if (c === '"' || c === "'") {
-                let j = i + 1;
-                while (j < source.length && source[j] !== c && source[j] !== '\n') j += source[j] === '\\' ? 2 : 1;
-                blank(i, j + 1); i = j + 1; lastSig = c; lastWord = ''; continue;
-            }
-            if (c === '`') {
-                let j = i + 1, textStart = j;
-                while (j < source.length && source[j] !== '`') {
-                    if (source[j] === '\\') { j += 2; continue; }
-                    if (source[j] === '$' && source[j + 1] === '{') { blank(textStart, j); j = walk(j + 2, true) + 1; textStart = j; continue; }
-                    j++;
-                }
-                blank(textStart, j); i = j + 1; lastSig = '`'; lastWord = ''; continue;
-            }
-            if (c === '/' && startsRegexLiteral(source, i, lastSig, lastWord)) {
-                const end = skipRegex(source, i); regexes.push({ at: i, text: source.slice(i, end) }); blank(i, end);
-                i = end; lastSig = '/'; lastWord = ''; continue;
-            }
-            if (c === '{' || c === '(' || c === '[') depth++;
-            if (c === '}' || c === ')' || c === ']') { if (depth === 0 && inExpr && c === '}') return i; depth--; }
-            if (/[A-Za-z_$]/.test(c)) {
-                let j = i; while (j < source.length && /[\w$]/.test(source[j])) j++;
-                lastWord = source.slice(i, j); lastSig = source[j - 1]; i = j; continue;
-            }
-            if (!/\s/.test(c)) { lastSig = c; lastWord = ''; }
-            i++;
-        }
-        return i;
-    };
-    walk(0, false);
+    for (const t of allTokens(tokenize(source, { comments: true }))) {
+        if (t.t === 'com' || t.t === 'str') blank(t.s, t.e);
+        else if (t.t === 're') { regexes.push({ at: t.s, text: source.slice(t.s, t.e) }); blank(t.s, t.e); }
+        else if (t.t === 'tpl') for (const q of t.quasis) blank(q.s, q.e);
+    }
     return { code: out.join(''), regexes };
 }
 
@@ -111,7 +80,9 @@ function floorPin(paths) {
     const found = [];
     for (const p of paths) {
         const source = readFileSync(p, 'utf8');
-        const { code, regexes } = codeOnly(source);
+        let scanned;
+        try { scanned = codeOnly(source); } catch (e) { found.push(`${relative(root, p)}: not tokenized (${e.message}) - the floor check could not read it`); continue; }
+        const { code, regexes } = scanned;
         const lineAt = (i) => source.slice(0, i).split('\n').length;
         const where = (i) => `${relative(root, p)}:${lineAt(i)}`;
         for (const [re, what] of [...FLOOR_SYNTAX, ...FLOOR_API]) {

@@ -29,7 +29,7 @@ mrepo)
         cp "$src/ui/overlay/scroll-lock.js" "$dst/frontend/componentlib/overlay/"
     fi
     # tools: mrepo keeps html-parser.js beside template-lint.js (one-line import divergence)
-    cp "$src/tools/optimize.js" "$src/tools/bundler-esm.js" "$src/tools/js-scan.js" "$src/tools/parse-check.js" "$dst/tools/"
+    cp "$src/tools/optimize.js" "$src/tools/bundler-esm.js" "$src/tools/js-tokens.js" "$src/tools/parse-check.js" "$dst/tools/"
     sed 's#\.\./lib/core/html-parser\.js#./html-parser.js#' "$src/tools/template-lint.js" > "$dst/tools/template-lint.js"
     cp "$src/lib/core/html-parser.js" "$dst/tools/html-parser.js"
     (cd "$dst/frontend" && node spider-deps.js > /dev/null)

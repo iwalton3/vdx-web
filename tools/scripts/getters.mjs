@@ -18,11 +18,15 @@ function walk(p, out) {
     else if (/\.(js|mjs)$/.test(p) && !/\.min\.js$/.test(p)) out.push(p);
     return out;
 }
-let hits = 0, getters = 0;
+let hits = 0, getters = 0, refusedCount = 0;
 const files = process.argv.slice(2).flatMap(a => walk(a, []));
 for (const f of files) {
     const src = fs.readFileSync(f, 'utf8');
-    const masked = maskStringsAndComments(src);
+    let masked;
+    try { masked = maskStringsAndComments(src); } catch (e) {
+        if (e.name !== 'TokenizeError') throw e;
+        console.log(`${f}: refused - could not be tokenized (${e.message})`); refusedCount++; continue;
+    }
     // names of getters and methods declared in the file: reading those is not a raw field read
     const members = new Set([...masked.matchAll(/^\s*(?:static\s+)?(?:async\s+)?(?:get\s+|set\s+)?([A-Za-z_$][\w$]*)\s*\(/gm)].map(m => m[1]));
     const re = /^\s*get\s+([A-Za-z_$][\w$]*)\s*\(\s*\)\s*\{/gm; let m;
@@ -41,4 +45,4 @@ for (const f of files) {
     }
 }
 console.log(`# ${hits} of ${getters} getters in ${files.length} files read a non-reactive field`);
-if (!files.length) process.exit(1);
+if (!files.length || refusedCount) process.exit(1);

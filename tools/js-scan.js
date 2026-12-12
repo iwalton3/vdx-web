@@ -1,6 +1,13 @@
 /**
- * Regex-vs-division classification, shared by the tools that walk JavaScript
- * without a parser (template-lint's three walkers, convert-to-class's two).
+ * Regex-vs-division classification for tools/scripts/convert-to-class.mjs's
+ * two walkers - the only importer left. The lint and dist-check read
+ * tools/js-tokens.js instead, and nothing shipped imports this file.
+ *
+ * It decides from the characters behind the slash, so its known misses stand
+ * (a decimal point read as member access, `1..of`, a comment inside `?.`).
+ * convert-to-class scans fragments from an arbitrary bracket, which a whole-
+ * file tokenizer cannot be asked about; it is a one-shot codemod that
+ * parse-checks what it writes.
  *
  * There is exactly one rule here on purpose. Every copy of it has drifted at
  * least once: the `n++ / 2` guard below was added twice to template-lint and

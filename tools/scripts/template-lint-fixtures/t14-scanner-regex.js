@@ -44,6 +44,12 @@ class ScannerRegex extends Component {
         return html`<button on-click="handleOk">c</button>`;
     }
 
+    // The other direction: a regex read as division. Its quote would open a string that
+    // swallows the violation (or runs off the line, and the file is refused).
+    regexQuote() {
+        const re = /it's `/; void re; return html`<button onclick="g()">g</button>`; // LINT-EXPECT: t10-inline-events
+    }
+
     handleOk() {}
 }
 

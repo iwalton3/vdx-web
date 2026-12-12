@@ -18,6 +18,7 @@
  *   T10 inline DOM handlers (onclick=...) instead of on-*           (v1)
  *   T11 JSON.stringify() into a prop - pass the object              (v1)
  *   T12 manual .bind(this) - methods are auto-bound                 (v1)
+ *   T0  a file the tokenizer refuses (unterminated/unbalanced) is reported
  *
  * Design spec: docs/proposals/template-lint-spec.md. Guiding rule: silence
  * over false positives - every check bails out rather than guessing.
@@ -35,7 +36,7 @@ import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
 import { htmlParse } from '../lib/core/html-parser.js';
-import { startsRegexLiteral, skipRegex } from './js-scan.js';
+import { tokenize, allTokens, templates as templateTokens, TokenizeError } from './js-tokens.js';
 
 // =============================================================================
 // Source scanning utilities
@@ -47,11 +48,9 @@ import { startsRegexLiteral, skipRegex } from './js-scan.js';
  * be fooled by code-looking text. ${...} expression CODE inside templates is
  * kept (recursively), so brace matching stays accurate across templates.
  *
- * This replaces an earlier version (formerly in optimize.js) that lost
- * code/text phase after a template expression containing a string literal -
- * it spliced in a recursive mask of the remainder computed from the wrong
- * starting state, silently blanking real code downstream (e.g. the class
- * declarations after the first such template in a file).
+ * What is a string, a comment or a regex is tools/js-tokens.js's answer, not
+ * decided here. Throws its TokenizeError on a source it refuses (unterminated
+ * or unbalanced): report the file, there is no mask to guess from.
  *
  * `keepStringContents` blanks comments and regex bodies only. The bundler
  * needs it: it scans for imports, and the module specifier it is looking for
@@ -59,81 +58,26 @@ import { startsRegexLiteral, skipRegex } from './js-scan.js';
  * Default off - every other caller wants the full mask.
  */
 export function maskStringsAndComments(source, { keepStringContents = false } = {}) {
-    const chars = source.split('');
+    return maskTokens(source, tokenize(source, { comments: true }), keepStringContents);
+}
 
+function maskTokens(source, tokens, keepStringContents) {
+    const chars = source.split('');
     const blank = (from, to) => {
         for (let k = from; k < to; k++) {
             if (chars[k] !== '\n') chars[k] = ' ';
         }
     };
-
-    const walkCode = (from, to) => {
-        let i = from;
-        let lastSig = '(';
-        let lastWord = '';
-        while (i < to) {
-            const c = source[i];
-            if (c === '/' && source[i + 1] === '/') {
-                const nl = source.indexOf('\n', i);
-                const end = nl === -1 ? to : Math.min(nl, to);
-                blank(i, end);
-                i = end;
-                continue;
-            }
-            if (c === '/' && source[i + 1] === '*') {
-                const e = source.indexOf('*/', i + 2);
-                const end = e === -1 ? to : Math.min(e + 2, to);
-                blank(i, end);
-                i = end;
-                continue;
-            }
-            if (c === '"' || c === "'") {
-                const start = i;
-                i++;
-                while (i < to) {
-                    if (source[i] === '\\') { i += 2; continue; }
-                    if (source[i] === c) { i++; break; }
-                    i++;
-                }
-                if (!keepStringContents) blank(start + 1, i - 1);
-                lastSig = c; lastWord = '';
-                continue;
-            }
-            if (c === '`') {
-                const t = scanTemplateLiteral(source, i);
-                if (!t) { blank(i + 1, to); return; } // unterminated
-                if (!keepStringContents) for (const p of t.parts) blank(p.start, p.end);
-                for (const ex of t.exprs) walkCode(ex.start + 2, ex.end - 1);
-                i = t.end + 1;
-                lastSig = '`'; lastWord = '';
-                continue;
-            }
-            if (c === '/') {
-                if (startsRegexLiteral(source, i, lastSig, lastWord)) {
-                    const end = skipRegex(source, i);
-                    blank(i + 1, end - 1);
-                    i = end;
-                } else {
-                    i++;
-                }
-                lastSig = '/'; lastWord = '';
-                continue;
-            }
-            if (/\s/.test(c)) { i++; continue; }
-            if (/[A-Za-z_$]/.test(c)) {
-                let j = i;
-                while (j < to && /[\w$]/.test(source[j])) j++;
-                lastWord = source.slice(i, j);
-                lastSig = source[j - 1];
-                i = j;
-                continue;
-            }
-            lastSig = c; lastWord = '';
-            i++;
-        }
-    };
-
-    walkCode(0, source.length);
+    for (const t of allTokens(tokens)) {
+        if (t.t === 'com') blank(t.s, t.e);
+        // The opening slash and the literal's last character stay (the closing
+        // slash, or the last flag): what the hand-written mask left, and the
+        // optimizer and bundler read this output.
+        else if (t.t === 're') blank(t.s + 1, t.e - 1);
+        else if (keepStringContents) continue;
+        else if (t.t === 'str') blank(t.s + 1, t.e - 1);
+        else if (t.t === 'tpl') for (const q of t.quasis) blank(q.s, q.e);
+    }
     return chars.join('');
 }
 
@@ -219,192 +163,41 @@ function makeLineLookup(source) {
 }
 
 // =============================================================================
-// Template discovery (raw-source walk)
+// Template discovery
 // =============================================================================
-// NOTE: maskStringsAndComments blanks template contents ENTIRELY (including
-// ${...} expression code) - fine for the registry pass, useless for template
-// structure. Templates are therefore discovered with a raw-source code walker
-// that understands strings, comments, regex literals, and nested templates
-// (same approach as scripts/convert-to-class.mjs scan()).
-
 
 /**
- * Scan a template literal starting at its backtick. Returns
- * { end, parts: [{start,end}], exprs: [{start,end,inTag}] } (end = closing
- * backtick index; expr end is past the closing brace), or null if
- * unterminated.
+ * Every html`` template in a token list, nested ones included (inside ${...}
+ * and inside other template literals), in source order. start is the `html`
+ * tag (which a comment or a line break may separate from the backtick), end
+ * the closing backtick; an expr runs from its `$` to just past its `}`.
  */
-function scanTemplateLiteral(source, backtickIdx) {
-    const parts = [];
-    const exprs = [];
-    let i = backtickIdx + 1;
-    let partStart = i;
-    while (i < source.length) {
-        const c = source[i];
-        if (c === '\\') { i += 2; continue; }
-        if (c === '`') {
-            parts.push({ start: partStart, end: i });
-            return { end: i, parts, exprs };
-        }
-        if (c === '$' && source[i + 1] === '{') {
-            parts.push({ start: partStart, end: i });
-            const close = scanExprBrace(source, i + 1);
-            if (close === -1) return null;
-            exprs.push({ start: i, end: close + 1, inTag: false });
-            i = close + 1;
-            partStart = i;
-            continue;
-        }
-        i++;
-    }
-    return null;
-}
-
-/** Matching close brace for the '{' at openIdx, over RAW source. */
-function scanExprBrace(source, openIdx) {
-    let depth = 0;
-    let i = openIdx;
-    let lastSig = '(';
-    let lastWord = '';
-    while (i < source.length) {
-        const c = source[i];
-        if (c === '/' && source[i + 1] === '/') {
-            const nl = source.indexOf('\n', i);
-            i = nl === -1 ? source.length : nl;
-            continue;
-        }
-        if (c === '/' && source[i + 1] === '*') {
-            const e = source.indexOf('*/', i + 2);
-            i = e === -1 ? source.length : e + 2;
-            continue;
-        }
-        if (c === '"' || c === "'") {
-            i++;
-            while (i < source.length) {
-                if (source[i] === '\\') { i += 2; continue; }
-                if (source[i] === c) { i++; break; }
-                i++;
-            }
-            lastSig = c; lastWord = '';
-            continue;
-        }
-        if (c === '`') {
-            const t = scanTemplateLiteral(source, i);
-            if (!t) return -1;
-            i = t.end + 1;
-            lastSig = '`'; lastWord = '';
-            continue;
-        }
-        if (c === '/') {
-            if (startsRegexLiteral(source, i, lastSig, lastWord)) {
-                i = skipRegex(source, i);
-            } else {
-                i++;
-            }
-            lastSig = '/'; lastWord = '';
-            continue;
-        }
-        if (c === '{' || c === '(' || c === '[') { depth++; lastSig = c; lastWord = ''; i++; continue; }
-        if (c === '}' || c === ')' || c === ']') {
-            depth--;
-            if (depth === 0) return c === '}' ? i : -1;
-            lastSig = c; lastWord = '';
-            i++;
-            continue;
-        }
-        if (/\s/.test(c)) { i++; continue; }
-        if (/[A-Za-z_$]/.test(c)) {
-            let j = i;
-            while (j < source.length && /[\w$]/.test(source[j])) j++;
-            lastWord = source.slice(i, j);
-            lastSig = source[j - 1];
-            i = j;
-            continue;
-        }
-        lastSig = c; lastWord = '';
-        i++;
-    }
-    return -1;
-}
-
-/**
- * Walk a code region collecting every html`` template (including templates
- * nested inside ${...} expressions and inside other template literals).
- */
-function collectTemplates(source, from, to, out) {
-    let i = from;
-    let lastSig = '(';
-    let lastWord = '';
-    while (i < to) {
-        const c = source[i];
-        if (c === '/' && source[i + 1] === '/') {
-            const nl = source.indexOf('\n', i);
-            i = nl === -1 ? to : Math.min(nl, to);
-            continue;
-        }
-        if (c === '/' && source[i + 1] === '*') {
-            const e = source.indexOf('*/', i + 2);
-            i = e === -1 ? to : Math.min(e + 2, to);
-            continue;
-        }
-        if (c === '"' || c === "'") {
-            i++;
-            while (i < to) {
-                if (source[i] === '\\') { i += 2; continue; }
-                if (source[i] === c) { i++; break; }
-                i++;
-            }
-            lastSig = c; lastWord = '';
-            continue;
-        }
-        if (c === '`') {
-            const isHtml = i >= 4 && source.slice(i - 4, i) === 'html'
-                && !/[\w$.]/.test(i >= 5 ? source[i - 5] : '');
-            const t = scanTemplateLiteral(source, i);
-            if (!t) return; // unterminated - stop scanning this region
-            if (isHtml) {
-                // Mark attribute-position expressions: an unclosed '<' in the
-                // static text seen so far means the expression sits inside a tag
-                let textSoFar = '';
-                for (let k = 0; k < t.exprs.length; k++) {
-                    textSoFar += source.slice(t.parts[k].start, t.parts[k].end);
-                    t.exprs[k].inTag = textSoFar.lastIndexOf('<') > textSoFar.lastIndexOf('>');
-                }
-                out.push({ start: i - 4, end: t.end, parts: t.parts, exprs: t.exprs });
-            }
-            for (const ex of t.exprs) collectTemplates(source, ex.start + 2, ex.end - 1, out);
-            i = t.end + 1;
-            lastSig = '`'; lastWord = '';
-            continue;
-        }
-        if (c === '/') {
-            if (startsRegexLiteral(source, i, lastSig, lastWord)) {
-                i = skipRegex(source, i);
-            } else {
-                i++;
-            }
-            lastSig = '/'; lastWord = '';
-            continue;
-        }
-        if (/\s/.test(c)) { i++; continue; }
-        if (/[A-Za-z_$]/.test(c)) {
-            let j = i;
-            while (j < to && /[\w$]/.test(source[j])) j++;
-            lastWord = source.slice(i, j);
-            lastSig = source[j - 1];
-            i = j;
-            continue;
-        }
-        lastSig = c; lastWord = '';
-        i++;
-    }
-}
-
-function findTemplates(source) {
+function findTemplates(source, tokens) {
     const out = [];
-    collectTemplates(source, 0, source.length, out);
+    for (const t of templateTokens(tokens)) {
+        if (t.tag !== 'html') continue;
+        const parts = t.quasis.map(q => ({ start: q.s, end: q.e }));
+        const exprs = t.exprs.map(x => ({ start: x.s - 2, end: x.e + 1, inTag: false }));
+        // Mark attribute-position expressions: an unclosed '<' in the
+        // static text seen so far means the expression sits inside a tag
+        let textSoFar = '';
+        for (let k = 0; k < exprs.length; k++) {
+            textSoFar += source.slice(parts[k].start, parts[k].end);
+            exprs[k].inTag = textSoFar.lastIndexOf('<') > textSoFar.lastIndexOf('>');
+        }
+        out.push({ start: t.tagStart, end: t.e - 1, parts, exprs });
+    }
     out.sort((a, b) => a.start - b.start);
     return out;
+}
+
+/**
+ * One tokenizer pass over a file: its mask and its html`` templates. Throws
+ * TokenizeError when the tokenizer refuses the source.
+ */
+function scanFile(source) {
+    const tokens = tokenize(source, { comments: true });
+    return { source, masked: maskTokens(source, tokens, false), templates: findTemplates(source, tokens) };
 }
 
 // =============================================================================
@@ -776,11 +569,17 @@ export function buildRegistry(fileEntries) {
     // --- Phase 1: per-file parse ---
     const fileInfo = new Map();
     const normToKey = new Map();
+    const scans = new Map(); // filePath -> { source, masked, templates } | { source, error }
     for (const { path: filePath, content: source } of fileEntries) {
         let masked;
         try {
-            masked = maskStringsAndComments(source);
-        } catch {
+            const scan = scanFile(source);
+            scans.set(filePath, scan);
+            masked = scan.masked;
+        } catch (e) {
+            if (!(e instanceof TokenizeError)) throw e;
+            // Refused, not skipped: lintTemplates reports it for this file
+            scans.set(filePath, { source, error: e });
             continue;
         }
 
@@ -974,7 +773,7 @@ export function buildRegistry(fileEntries) {
         byFile.set(filePath, components);
     }
 
-    return { byTag, byFile };
+    return { byTag, byFile, scans };
 }
 
 // =============================================================================
@@ -1115,28 +914,42 @@ export function lintTemplates(source, filePath, registry, options = {}) {
     const on = (id) => !disabled.has(id);
 
     const components = registry.byFile.get(filePath) || [];
-    const templates = findTemplates(source);
-    if (templates.length === 0) return [];
+    // The registry pass already scanned this file, unless the caller changed
+    // the text since (the optimizer re-lints after its fixes)
+    let scan = registry.scans && registry.scans.get(filePath);
+    if (!scan || scan.source !== source) {
+        try { scan = scanFile(source); } catch (e) { scan = { source, error: e }; }
+    }
 
     const lineOf = makeLineLookup(source);
     const sourceLines = source.split('\n');
     const issues = [];
 
-    // Strings/comments blanked, ${} expression code kept - safe for structural
-    // scanning (bracket matching, identifier lookups). Computed once per file;
-    // null means the file could not be masked and those checks stay silent.
-    let maskedSource;
-    const masked = () => {
-        if (maskedSource === undefined) {
-            try { maskedSource = maskStringsAndComments(source); } catch { maskedSource = null; }
-        }
-        return maskedSource;
-    };
-
     const report = (line, checkId, severity, message) => {
         if (isSuppressed(sourceLines, line, checkId)) return;
         issues.push({ line, checkId, severity, message, fixable: false, path: '' });
     };
+
+    // A file the tokenizer refuses has no templates to find and no mask to
+    // check against. Say so: a clean report here would be a file nobody read.
+    if (scan.error) {
+        if (!(scan.error instanceof TokenizeError)) throw scan.error;
+        if (on('t0-scan')) {
+            // Not through report(): this is about the whole file, and a
+            // vdx-lint-disable-next-line that happens to sit above the offending
+            // line must not turn "nothing was checked" into a clean result.
+            issues.push({ line: lineOf(scan.error.pos), checkId: 't0-scan', severity: 'error', fixable: false, path: '',
+                message: `this file could not be tokenized (${scan.error.message}) - none of its templates were checked, `
+                    + 'and its components are missing from the registry' });
+        }
+        return issues;
+    }
+    const templates = scan.templates;
+    if (templates.length === 0) return [];
+
+    // Strings/comments blanked, ${} expression code kept - safe for structural
+    // scanning (bracket matching, identifier lookups).
+    const masked = () => scan.masked;
 
     // Innermost enclosing component per template
     const enclosing = (pos) => {
@@ -1732,7 +1545,8 @@ export function isDefaultExcluded(relativePath) {
  * Run the template lint over directories. Registry is built over ALL files
  * (so cross-file tags resolve); template checks skip excluded paths.
  *
- * The returned array carries `filesScanned` and `filesChecked` as properties.
+ * The returned array carries `filesScanned`, `filesChecked` and `refusedUnchecked`
+ * (excluded files the tokenizer refused - a checked one gets a t0-scan issue) as properties.
  * An array keeps every existing consumer working - length, iteration and
  * JSON.stringify all ignore them - and the counts are what let a caller tell
  * "nothing is wrong" from "nothing was looked at".
@@ -1749,16 +1563,23 @@ export function runTemplateLint(dirs, options = {}) {
         fs.writeFileSync(options.emitRegistry, JSON.stringify(serializeRegistry(registry), null, 2) + '\n');
     }
     const results = [];
+    const refusedUnchecked = [];
     let checked = 0;
     for (const f of files) {
         const rel = path.relative(f.root, f.path);
-        if (!options.includeTests && isDefaultExcluded(rel)) continue;
+        if (!options.includeTests && isDefaultExcluded(rel)) {
+            // Not linted, but its components feed the registry the linted files are checked against
+            const scan = registry.scans.get(f.path);
+            if (scan && scan.error) refusedUnchecked.push({ file: f.path, relative: rel, message: scan.error.message });
+            continue;
+        }
         checked++;
         const issues = lintTemplates(f.content, f.path, registry, options);
         if (issues.length > 0) results.push({ file: f.path, relative: rel, issues });
     }
     results.filesScanned = files.length;
     results.filesChecked = checked;
+    results.refusedUnchecked = refusedUnchecked;
     return results;
 }
 
@@ -1796,6 +1617,10 @@ function cliMain() {
     }
 
     const results = runTemplateLint(dirs, options);
+    for (const r of results.refusedUnchecked) {
+        console.error(`Warning: ${r.relative} could not be tokenized (${r.message}) - `
+            + 'it is excluded from the checks, but its components are missing from the registry');
+    }
 
     if (json) {
         console.log(JSON.stringify(results, null, 2));
