@@ -6,7 +6,7 @@
  * It refuses (throws TokenizeError) on anything unterminated or unbalanced: a caller must report
  * the file, never guess at the rest of it.
  *
- * Checked against TypeScript's parser by tools/spike-tokenizer/oracle.mjs (dev-time only).
+ * Checked against TypeScript's parser by tools/scripts/oracle-js-tokens.mjs (dev-time only).
  *
  * Known limits, all outside what the oracle corpus holds:
  * - `await` outside every function is read as the keyword (module code). A classic script that
@@ -20,6 +20,8 @@
  * - minify() keeps a line break it cannot show to be droppable, but one shape needs a parser to
  *   see at all: a binary operator on the line after a declaration with no initialiser (`let x`
  *   newline `+1`) is glued. The output does not parse, so the tools refuse it.
+ * - minify() glues a class field named `async` with no semicolon to a `*method()` on the next line
+ *   (`class C{async` newline `*f(){}}`): the output parses, with an async generator for the two.
  * - Module grammar: a classic script's `<!--` / `-->` line comments are read as operators (the
  *   minifier keeps the line break after them, so the comment still ends where it did).
  */
@@ -369,7 +371,6 @@ export function* templates(tokens) {
 const WORD_CH = /[a-zA-Z0-9_$]/, ID_START_CH = /[a-zA-Z_$]/;
 const RESTRICTED = new Set(['return', 'throw', 'yield']);     // only as keywords (operand false)
 const RESTRICTED_ANY = new Set(['break', 'continue']);
-export const BREAK_RULES = ['compat', 'asi', 'all'];
 
 /** Tokens that would lex as something else if written with nothing between them. */
 function wouldMerge(P, N, a, b) {
@@ -384,7 +385,7 @@ function wouldMerge(P, N, a, b) {
 }
 
 /**
- * A line break between P and N that this rule cannot show to be droppable: the source relied
+ * A line break between P and N that cannot be shown to be droppable: the source relied
  * on automatic semicolon insertion here, or on a restricted production - or it may have, and
  * telling needs grammar that tokens do not carry (see the last arm).
  */
@@ -410,15 +411,11 @@ const CLOSERS = new Set([',', ';', ')', ']', '}', ':']);
 
 /**
  * What goes between two tokens that had whitespace or a comment between them: '', ' ' or '\n'.
- * `rule` decides which source line breaks survive:
- *   compat - the breaks the hand-written minifiers kept, plus every one asi keeps
- *   asi    - a break where a separator is needed anyway, and every break breakIsSignificant()
- *            cannot show to be droppable. Not "exactly the breaks ASI needs": it keeps some
- *            that a parser could drop, and emits a break where a space would parse the same.
- *   all    - a break between two tokens wherever the source had one between them (breaks at
- *            the ends of the file and runs of blank lines are not reproduced)
+ * A source line break survives where a separator is needed anyway, where breakIsSignificant()
+ * cannot show it to be droppable, and where the hand-written minifiers this replaced kept it
+ * (the last two tests). That is more than ASI needs: telling exactly takes a parser.
  */
-export function separator(src, P, N, nl, rule, moduleSpaces = false) {
+function separator(src, P, N, nl, moduleSpaces) {
     const a = src[P.e - 1], b = src[N.s];
     let needs = (WORD_CH.test(a) && WORD_CH.test(b))
         || (a === ')' && ID_START_CH.test(b))          // `) x` and `x (` keep their space: the
@@ -433,14 +430,11 @@ export function separator(src, P, N, nl, rule, moduleSpaces = false) {
             || ((a === '}' || a === '*') && src.startsWith('from', N.s))
             || (pv.endsWith('from') && quote);
     }
-    if (rule === 'all') return nl ? '\n' : needs ? ' ' : '';
     if (needs) return nl ? '\n' : ' ';
     if (!nl) return '';
     if (breakIsSignificant(src, P, N)) return '\n';
-    if (rule === 'compat') {
-        if (/[}\]`'"]/.test(a) && /[a-zA-Z_$#]/.test(b)) return '\n';
-        if (/[a-zA-Z0-9_$)\]]/.test(a) && N.t === 'p' && (N.v === '++' || N.v === '--')) return '\n';
-    }
+    if (/[}\]`'"]/.test(a) && /[a-zA-Z_$#]/.test(b)) return '\n';
+    if (/[a-zA-Z0-9_$)\]]/.test(a) && N.t === 'p' && (N.v === '++' || N.v === '--')) return '\n';
     return '';
 }
 
@@ -453,7 +447,6 @@ export function separator(src, P, N, nl, rule, moduleSpaces = false) {
  *
  * @param {string} src
  * @param {Object} [options]
- * @param {'compat'|'asi'|'all'} [options.breaks] - default: $VDX_MINIFY_BREAKS, else 'compat'
  * @param {boolean} [options.moduleSpaces] - keep the spaces regex-based import scanners need
  * @param {boolean} [options.collapseHtml] - default true
  * @param {(text: string) => void} [options.emit] - receives the output piece by piece
@@ -462,8 +455,6 @@ export function separator(src, P, N, nl, rule, moduleSpaces = false) {
  * @returns {string} the output (also when emit is given)
  */
 export function minify(src, options = {}) {
-    const rule = options.breaks || (typeof process !== 'undefined' && process.env.VDX_MINIFY_BREAKS) || 'compat';
-    if (!BREAK_RULES.includes(rule)) throw new Error(`unknown line-break rule "${rule}" (one of ${BREAK_RULES.join(', ')})`);
     const moduleSpaces = !!options.moduleSpaces;
     const collapseHtml = options.collapseHtml !== false;
     const mark = options.mark || null;
@@ -525,7 +516,7 @@ export function minify(src, options = {}) {
                 // A kept comment already separates the two tokens. It must not add a line break
                 // the source did not have (`return /*!..*/ 7`), nor lose one it had.
                 if (kept) { if (t.nl) emit('\n'); }
-                else emit(separator(src, prev, t, t.nl, rule, moduleSpaces));
+                else emit(separator(src, prev, t, t.nl, moduleSpaces));
             }
             kept = false;
             if (t.t === 'tpl') {

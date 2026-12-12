@@ -1,8 +1,8 @@
-// Tokenizer spike, Step 1: the acceptance fixtures (round 2026-12-11-v1-4-tiers-1-3-codex, Area F).
-//   node tools/spike-tokenizer/run-fixtures.mjs [--tools <dir>]   (default: this tree's tools/)
-// Red against the Area D tip's tools (d041af61), and the bar the spike's tools are held to.
-// Rows: optr = optimizer output, by RUNNING source and output, min = minifier behaviour, by running source and output (optimize.js -m, bundler -c and -s) and
-// comparing the whole stdout and the exit status, parse = the output parses, lint = t10 count.
+// The optimizer, the two minifiers and the lint over tools/scripts/fixtures/tools. No server.
+//   node tools/scripts/test-tool-fixtures.mjs [--tools <dir>]   (default: this tree's tools/)
+// Rows: optr = the optimizer and min = the minifiers (optimize.js -m, bundler -c and -s), both by
+// running source and output and comparing the whole stdout and the exit status; parse = the
+// output parses; lint = t10 count.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const FX = join(HERE, 'fixtures');
+const FX = join(HERE, 'fixtures/tools');
 const ti = process.argv.indexOf('--tools');
 const TOOLS = resolve(ti > 0 ? process.argv[ti + 1] : join(HERE, '..'));
 const tmp = mkdtempSync(join(tmpdir(), 'tok-fx-'));

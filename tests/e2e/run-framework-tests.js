@@ -50,6 +50,21 @@ async function runFrameworkTests() {
         return 1;
     }
 
+    // The tools: tokenizer, lint, optimizer, minifiers, bundler - and what the optimizer's
+    // output shows in a browser against its source.
+    for (const file of ['tools/scripts/test-js-tokens.mjs', 'tools/scripts/test-template-lint.mjs',
+        'tools/scripts/test-optimize.mjs', 'tools/scripts/test-tool-fixtures.mjs',
+        'tools/scripts/test-bundler-asi.mjs', 'tools/scripts/test-bundler-scan.mjs',
+        'tests/e2e/run-optimized-slots.mjs']) {
+        const r = spawnSync(process.execPath, [path.join(__dirname, '..', '..', file)], { encoding: 'utf8' });
+        const out = (r.stdout || '') + (r.stderr || '');
+        if (r.status !== 0) {
+            console.error(`${out}\n💥 ${file} failed - see above\n`);
+            return 1;
+        }
+        console.log(out.trim().split('\n').pop());
+    }
+
     console.log('🧪 Running Framework Unit Tests...\n');
 
     const browser = await puppeteer.launch({

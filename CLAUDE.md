@@ -78,9 +78,16 @@ VDX_BROWSER=/usr/bin/google-chrome node tests/e2e/run-framework-tests.js
 # One framework test file, no server, against any tree (red-first on main)
 node tests/e2e/run-framework-file.mjs [tree] tests/framework/x.test.js
 
-# Entity table, both minifiers' class-field ASI - node, no server
+# Entity table - node, no server
 node tests/node/entities.mjs
-node tools/scripts/test-optimize.mjs && node tools/scripts/test-bundler-asi.mjs
+
+# The tools, no server. run-framework-tests.js runs these, and test-template-lint and
+# test-bundler-scan above, after internal-names
+node tools/scripts/test-js-tokens.mjs       # the tokenizer under the lint, optimizer and bundler
+node tools/scripts/test-optimize.mjs        # optimizer output and its lints
+node tools/scripts/test-tool-fixtures.mjs   # optimizer and minifier output, run against its source
+node tools/scripts/test-bundler-asi.mjs     # the bundler's class-field line breaks
+node tests/e2e/run-optimized-slots.mjs      # in a browser: the optimized build shows what the source shows
 ```
 
 ## Regenerating Bundles

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // tools/js-tokens.js: the shapes context decides, the line-break flag, and the refusals.
 //   node tools/scripts/test-js-tokens.mjs
-// Node only. The wide check is tools/spike-tokenizer/oracle.mjs (needs TypeScript, dev-time).
-import { tokenize, allTokens, templates, TokenizeError, minify, rewriteEmbedded, BREAK_RULES } from '../js-tokens.js';
+// Node only. The wide check is tools/scripts/oracle-js-tokens.mjs (needs TypeScript, dev-time).
+import { tokenize, allTokens, templates, TokenizeError, minify, rewriteEmbedded } from '../js-tokens.js';
 
 let pass = 0, fail = 0;
 const row = (name, ok, detail = '') => { if (ok) pass++; else { fail++; console.log(`FAIL ${name}${detail ? ': ' + detail : ''}`); } };
@@ -216,19 +216,16 @@ const MIN_ROWS = [
 ];
 for (const [name, body] of MIN_ROWS) {
     const want = run(body);
-    for (const rule of BREAK_RULES) {
-        let got, out;
-        try { out = minify(body, { breaks: rule }); got = run(out); } catch (e) { got = 'minify threw ' + e.message; }
-        // the html`` row changes template text by design (whitespace), so it is pinned separately
-        const expected = name.startsWith('html``') ? JSON.stringify('<p> a | b </p>x   y') : want;
-        row(`minify [${rule}] ${name}`, got === expected, `source gives ${expected}, output ${JSON.stringify(out)} gives ${got}`);
-    }
+    let got, out;
+    try { out = minify(body); got = run(out); } catch (e) { got = 'minify threw ' + e.message; }
+    // the html`` row changes template text by design (whitespace), so it is pinned separately
+    const expected = name.startsWith('html``') ? JSON.stringify('<p> a | b </p>x   y') : want;
+    row(`minify ${name}`, got === expected, `source gives ${expected}, output ${JSON.stringify(out)} gives ${got}`);
 }
 {
     const src = "class A {\n  m() {}\n  n() {}\n}\nif (a) {\n  b()\n}\nc()\n";
-    const lines = (rule) => minify(src, { breaks: rule }).split('\n').length - 1;
-    row('minify: all keeps every break, asi only the significant ones, compat sits between',
-        lines('all') === 7 && lines('asi') === 0 && lines('compat') === 3, `all ${lines('all')}, asi ${lines('asi')}, compat ${lines('compat')}`);
+    const lines = minify(src).split('\n').length - 1;
+    row('minify: a break between a } and a name is kept, the others go', lines === 3, `${lines} breaks`);
     const marks = []; let out = '';
     minify('const a = 12 + `x${b}`;', { emit: (s) => { out += s; }, mark: (o, n) => marks.push(n === null ? o : n) });
     row('minify: emit receives the output, mark names identifier runs and not ${} code',
@@ -239,8 +236,6 @@ for (const [name, body] of MIN_ROWS) {
     row('minify: a licence comment and a hashbang stay', minify('#!/usr/bin/env node\n/*! (c) */ a /* b */ = 1') === '#!/usr/bin/env node\n/*! (c) */\na=1');
     let err = null; try { minify('a = `x${'); } catch (e) { err = e; }
     row('minify refuses what the tokenizer refuses', err instanceof TokenizeError);
-    err = null; try { minify('a', { breaks: 'nope' }); } catch (e) { err = e; }
-    row('minify rejects an unknown rule', !!err && !(err instanceof TokenizeError));
 }
 
 // rewriteEmbedded(): only real html`` templates and styles blocks are touched

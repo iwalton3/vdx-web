@@ -1,12 +1,12 @@
-// Tokenizer spike: tools/js-tokens.js against TypeScript's parser. Dev-time only - TypeScript is
+// tools/js-tokens.js against TypeScript's parser. Dev-time only - TypeScript is
 // loaded from another checkout and nothing in the repo may import it.
-//   node tools/spike-tokenizer/oracle.mjs [--tokenizer <file>] [roots...]
+//   node tools/scripts/oracle-js-tokens.mjs [--tokenizer <file>] [roots...]
 // Default roots: lib ui tools tests examples site dist, and /working/mrepo-web/frontend without
-// its vendored lib/ and componentlib/. The fixtures (tools/spike-tokenizer/fixtures) ride in
+// its vendored lib/ and componentlib/. The fixtures (tools/scripts/fixtures/tools) ride in
 // under tools.
 // Compared per file: every leaf token's span and kind, each template's span / quasi count / tag,
 // and each token's nl flag against the text between TypeScript's consecutive tokens.
-// A file TypeScript cannot parse proves nothing and is listed; under fixtures/tok it is a failure.
+// A file TypeScript cannot parse proves nothing and is listed; under fixtures/tools/tok it is a failure.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -111,7 +111,7 @@ for (const r of roots) for (const f of walk(r)) {
         let verdict; try { tokenize(src); verdict = 'tokenizer accepts'; } catch (e) { verdict = 'tokenizer refuses: ' + e.message; }
         const d = sf.parseDiagnostics[0];
         const msg = `TypeScript rejects (${sf.parseDiagnostics.length}; first: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')} @${d.start}); ${verdict}`;
-        if (rel.includes('fixtures/tok/')) { bad.push([rel, [msg]]); mismatches++; } else rejected.push([rel, msg]);
+        if (rel.includes('fixtures/tools/tok/')) { bad.push([rel, [msg]]); mismatches++; } else rejected.push([rel, msg]);
         continue;
     }
     const { want, tpls } = oracle(sf, src);
