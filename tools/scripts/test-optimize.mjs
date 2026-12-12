@@ -57,6 +57,30 @@ try {
     const s = lint('tc-shadow');
     check('TcShadow: a class field shadowing a prop reports in a named class and in an anonymous one', /anon\.js[\s\S]*?\[x-foo\] Class field "title" shadows/.test(s) && /named\.js[\s\S]*?\[FooNamed\] Class field "title" shadows/.test(s), s.slice(0, 600));
     check('t13 through the optimizer: a flag of an anonymous class reports', /anon\.js[\s\S]*?\[t13-bool-false\] on="false"/.test(s), s.slice(0, 600));
+    // A page whose inline script cannot be tokenized is refused by every path that reads it,
+    // not written through a catch (Astra round 1: --wrapped-only -m wrote it, exit 0).
+    for (const flags of [[], ['-m'], ['--wrapped-only', '-m']]) {
+        const out = path.join(tmp, 'html-refused' + flags.join(''));
+        const r = spawnSync(process.execPath, [OPT, '-i', path.join(FIX, 'html-refused'), '-o', out, ...flags], { encoding: 'utf8' });
+        check(`an inline <script> that cannot be tokenized refuses the page (${flags.join(' ') || 'no flags'})`,
+            r.status === 1 && /page\.html: inline <script>/.test(r.stdout) && !fs.existsSync(path.join(out, 'page.html')) && !/\n\s+at /.test(r.stderr),
+            `exit ${r.status}, written: ${fs.existsSync(path.join(out, 'page.html'))}, ${(r.stdout + r.stderr).trim().split('\n').slice(-2).join(' | ').slice(0, 160)}`);
+    }
+    // Source map columns count UTF-16 units: a name after an astral character maps to where it
+    // is in the output string, not one column short.
+    {
+        const out = build('map-astral', '-m', '-s');
+        const map = JSON.parse(fs.readFileSync(path.join(tmp, 'map-astral-m-s', 'a.js.map'), 'utf8'));
+        const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+        let col = 0, name = 0, found = -1;
+        for (const seg of map.mappings.split(';')[0].split(',')) {
+            const v = []; let cur = 0, shift = 0;
+            for (const ch of seg) { const d = B64.indexOf(ch); cur |= (d & 31) << shift; if (d & 32) shift += 5; else { v.push(cur & 1 ? -(cur >> 1) : cur >> 1); cur = 0; shift = 0; } }
+            col += v[0];
+            if (v.length > 4) { name += v[4]; if (map.names[name] === 'afterIcon') found = col; }
+        }
+        check('source map: a name after an astral character maps to its UTF-16 column', found !== -1 && found === out.indexOf('afterIcon'), `mapped column ${found}, the name is at ${out.indexOf('afterIcon')}`);
+    }
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(`\n${pass} passed, ${fail} failed (${OPT})`);
 process.exit(fail ? 1 : 0);
