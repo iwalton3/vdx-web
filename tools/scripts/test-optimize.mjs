@@ -73,6 +73,29 @@ try {
             `${changed.length} of ${files} files changed otherwise (${wraps} wraps): ${changed.slice(0, 5).join(', ')}`);
         console.log(`  ${wraps} wraps in ${files} files`);
     }
+    // The capture lint. --strict is accepted and changes nothing, so every row runs both ways.
+    const lintRun = (dir, ...flags) => { const r = spawnSync(process.execPath, [OPT, '-l', '-i', path.join(FIX, dir), ...flags], { encoding: 'utf8' }); return { status: r.status, out: r.stdout || '' }; };
+    for (const flags of [[], ['--strict']]) {
+        const label = flags.join('') || 'no flags';
+        const cap = lintRun('capture/contain', ...flags);
+        check(`a name captured by a hand-written contain() is an error (${label})`, cap.status === 2
+            && /'label'[^\n]*read this\.state\.q inside the contain\(\)/.test(cap.out) && /'twice'[^\n]*inside the contain\(\)/.test(cap.out) && /'r' \(this\.state\.r with a default\)/.test(cap.out), `exit ${cap.status} ${cap.out.slice(60, 400)}`);
+        const clean = lintRun('capture/clean', ...flags);
+        for (const f of fs.readdirSync(path.join(FIX, 'capture/clean')))
+            check(`capture lint: ${f} is clean (${label})`, !clean.out.includes(f), clean.out.slice(60, 500));
+        check(`capture lint: the clean files exit 0 (${label})`, clean.status === 0, `exit ${clean.status}`);
+        const body = lintRun('capture/body', ...flags), loud = lintRun('capture/body', '--verbose', ...flags);
+        check(`a template-body capture is advice, shown with --verbose only (${label})`, body.status === 0 && loud.status === 0
+            && !body.out.includes('this.state.q') && /Line 3: [^\n]*still re-runs when this\.state\.q changes[^\n]*read this\.state\.q in the slot/.test(loud.out), `exit ${body.status}/${loud.status} ${loud.out.slice(60, 400)}`);
+    }
+    {
+        const copy = path.join(tmp, 'auto-fix'), file = path.join(copy, 'parameter.js');
+        fs.cpSync(path.join(FIX, 'capture/clean'), copy, { recursive: true });
+        const before = fs.readFileSync(file, 'utf8');
+        const r = spawnSync(process.execPath, [OPT, '-i', copy, '--lint-only', '--auto-fix'], { encoding: 'utf8' });
+        check('--auto-fix is refused: exit 1, names -l, the file is not touched',
+            r.status === 1 && /--auto-fix was removed[^\n]*--lint-only/.test(r.stderr) && fs.readFileSync(file, 'utf8') === before, `exit ${r.status}, edited: ${fs.readFileSync(file, 'utf8') !== before}`);
+    }
     // A constructor write to a linked() key makes it plain state (review r5, D4): the direct
     // write and the one-hop write (a method the constructor calls) report; a write in
     // mounted(), in a method the constructor does not call, or to a plain key does not.

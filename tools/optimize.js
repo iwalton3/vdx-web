@@ -20,7 +20,7 @@
  *   --minify, -m      Minify JavaScript
  *   --sourcemap, -s   Generate source maps (implies --minify)
  *   --wrapped-only    Only optimize eval(opt()) wrapped templates (default: optimize all)
- *   --lint-only       Check for early dereference issues without transforming (no output required)
+ *   --lint-only       Run the lints without transforming (no output required)
  *   --verbose, -v     Show processing details
  *   --dry-run         Preview without writing files
  *   --help, -h        Show help
@@ -55,10 +55,8 @@ function parseArgs() {
         sourcemap: false,
         wrappedOnly: false,
         lintOnly: false,
-        autoFix: false,
         verbose: false,
         dryRun: false,
-        strict: false,
         exclude: [],
         templatesOnly: false,
         includeTests: false,
@@ -92,8 +90,8 @@ function parseArgs() {
                 options.lintOnly = true;
                 break;
             case '--auto-fix':
-                options.autoFix = true;
-                options.lintOnly = true;  // Auto-fix implies lint mode
+                console.error('--auto-fix was removed: it edited source by name. Run --lint-only, which names each line and what to write.');
+                process.exit(1);
                 break;
             case '--verbose':
             case '-v':
@@ -103,7 +101,7 @@ function parseArgs() {
                 options.dryRun = true;
                 break;
             case '--strict':
-                options.strict = true;
+                // Accepted for CI lines that still pass it: every check runs without it
                 break;
             case '--templates-only':
                 // Run only the template lint (implies --lint-only)
@@ -156,8 +154,7 @@ Examples:
   node optimize.js -i ./ui -o ./ui-opt
   node optimize.js -i ./src -o ./dist --minify --sourcemap
   node optimize.js -i ./src -o ./dist --wrapped-only
-  node optimize.js -i ./src --lint-only              # Check for issues
-  node optimize.js -i ./src --lint-only --strict     # Fail CI on unfixable
+  node optimize.js -i ./src --lint-only              # Lint (CI: exit 2 on an error)
 
 Options:
   --input, -i       Input directory (required)
@@ -166,12 +163,9 @@ Options:
   --sourcemap, -s   Generate source maps (implies --minify)
   --wrapped-only    Only optimize templates wrapped in eval(opt())
                     Default: optimize ALL html\`\` templates
-  --lint-only, -l   Check ALL files for early dereference issues
-                    Shows both fixable (auto-fixed by optimizer) and unfixable issues
-                    Exit code 1 if fixable issues, 2 if unfixable issues
-  --strict          With --lint-only: only show UNFIXABLE issues (optimizer can't fix)
-                    Use to check code before running optimizer
-                    Exit code 1 if unfixable issues found (for CI)
+  --lint-only, -l   Lint ALL files, writing nothing. Exit code 2 on any error;
+                    warnings and advice do not affect it
+  --strict          Accepted and changes nothing: --lint-only runs every check
   --exclude, -x     Comma-separated path prefixes (relative to input) to copy
                     verbatim, skipping optimization and minification
                     e.g. --exclude bundle-demo,tests
@@ -182,9 +176,7 @@ Options:
                     they contain deliberate error cases)
   --emit-registry   Write the component registry (tag -> props/methods/state/
                     events) as JSON, e.g. --emit-registry registry.json
-  --auto-fix        Fix early dereferences in-place (all files)
-                    Only fixes simple patterns, not computed expressions
-  --verbose, -v     Show detailed processing information
+  --verbose, -v     Show detailed processing information, and the lint's advice
   --dry-run         Preview files that would be processed without writing
   --help, -h        Show this help message
 
@@ -194,24 +186,15 @@ What the optimizer does:
   2. Strips eval(opt()) wrappers (they become redundant)
   3. Optionally minifies, with source maps
 
-Early Dereference Detection:
-  The linter warns about code patterns that break reactivity:
-
-  1. Variables captured in callbacks:
+Captured names:
+  An error - contain() re-runs without the template, so the name freezes:
     const { count } = this.state;
-    \${when(condition, () => html\`\${count}\`)}  // BREAKS - captured value
+    \${contain(() => html\`\${count}\`)}        // read this.state.count in there
 
-  2. Early dereferences in templates:
+  Correct, only coarse (advice, with --verbose) - the template re-runs when
+  count changes; a slot that reads this.state.count itself is isolated:
     const { count } = this.state;
-    return html\`\${count}\`;  // OK with optimizer, but breaks without it
-
-  3. Stale arguments to helpers (UNFIXABLE - optimizer skips these files):
-    const items = data.slice(start, end);  // Computed from state
-    \${memoEach(items, ...)}                // STALE after contain() updates
-
-  Run --lint-only to find issues that would break the deployed codebase.
-  Run --auto-fix to automatically fix simple patterns.
-  Run --lint-only --strict in CI to fail on unfixable patterns.
+    return html\`\${count}\`;
 
 This eliminates the need for 'unsafe-eval' CSP and runtime eval().
 `);
@@ -270,24 +253,17 @@ function shouldSkipWrapping(expr) {
 }
 
 // =============================================================================
-// Early Dereference Detection and Fixing (for optimize.js build-time)
+// Captured names: locals of template() that hold reactive state
 // =============================================================================
 
 /**
- * Detect early dereference patterns in template() functions only.
+ * Detect locals of the file's first template() that hold reactive state.
  *
- * Returns an object with:
- *   - fixable: Map of variable name -> reactive path (optimizer can fix)
- *   - unfixable: Map of variable name -> { path, reason } (optimizer cannot fix)
- *
- * Fixable patterns (simple property access):
- *   const x = this.state.y           → x -> this.state.y
- *   const { x, y } = this.state      → x -> this.state.x, y -> this.state.y
- *
- * Unfixable patterns (computed/chained expressions):
- *   const x = this.state.y + 2       → can't replace x with expression
- *   const x = this.state.y || def    → can't replace x with expression
- *   const x = fn(this.state.y)       → can't replace x with expression
+ * Returns
+ *   - simple: Map of name -> the path it holds (const x = this.state.y, const { x } = this.state)
+ * *   - computed: Map of name -> { path, reason } (const x = this.state.y + 2, { x = 1 } = this.state)
+ *   - range: [start, end] of that template() in the source - a local cannot be captured outside it
+ *   - tokens: the source's tokens
  */
 function detectEarlyDereferences(source) {
     // Find template() function - look for template() { or template: function() {
@@ -297,9 +273,7 @@ function detectEarlyDereferences(source) {
     const starts = codeStarts(tokens);
     if (!templateMatch) {
         // No template function - check the whole source (for test files)
-        const whole = detectDereferencesInSource(source, (i) => starts.has(i));
-        guardFixable(whole, tokens, -1);
-        return whole;
+        return { ...detectDereferencesInSource(source, (i) => starts.has(i)), range: [0, source.length], tokens };
     }
 
     // Extract template function body
@@ -314,10 +288,11 @@ function detectEarlyDereferences(source) {
         i++;
     }
     const templateBody = source.slice(templateMatch.index, i);
+    const range = [templateMatch.index, i];
 
     // Find first html`` in template body
     const firstHtml = templateBody.indexOf('html`');
-    if (firstHtml === -1) return { fixable: new Map(), unfixable: new Map(), spans: [] };
+    if (firstHtml === -1) return { simple: new Map(), computed: new Map(), range, tokens };
 
     // Only look for dereferences BEFORE the first html`` call
     const preHtmlSection = templateBody.slice(0, firstHtml);
@@ -331,22 +306,17 @@ function detectEarlyDereferences(source) {
     const templateBodyOffset = templateMatch.index;
     detectNestedCallbackDereferences(templateBody, result, templateBodyOffset, (i) => starts.has(i));
 
-    // A local written after its declaration is not its initial path: rewriting
-    // `let label = this.state.q; if (!label) label = 'empty'` to the path drops the write
-    // (F3, 1.4 triage). Left as written, the template re-renders whole and stays correct.
-    guardFixable(result, tokens, templateMatch.index);
-
-    return result;
+    return { ...result, range, tokens };
 }
 
 /**
- * Find early dereferences inside callback bodies that have nested html`` calls.
- * Modifies the result in place by adding to fixable/unfixable maps.
+ * Find locals holding reactive state inside callback bodies that have nested html`` calls.
+ * Modifies the result in place by adding to simple/computed maps.
  * Tracks the callback region (bodyStart, bodyEnd) so we can determine if a usage
  * is in the same region as its definition (which is fine) or a nested region (problematic).
  *
  * @param templateBody - The template function body text
- * @param result - Object with fixable/unfixable Maps to update
+ * @param result - Object with simple/computed Maps to update
  * @param sourceOffset - Offset to add to positions to convert from templateBody coords to source coords
  */
 function detectNestedCallbackDereferences(templateBody, result, sourceOffset = 0, isCode = null) {
@@ -416,168 +386,24 @@ function detectNestedCallbackDereferences(templateBody, result, sourceOffset = 0
         // Merge into main result, tracking the callback region for each dereference
         // The region info lets us determine if usage is in same callback (fine) or nested (problematic)
         // Add sourceOffset to convert from templateBody coordinates to source coordinates
-        for (const [varName, pathOrInfo] of nestedResult.fixable) {
-            if (!result.fixable.has(varName)) {
+        for (const [varName, pathOrInfo] of nestedResult.simple) {
+            if (!result.simple.has(varName)) {
                 // Store path with region info (in source coordinates)
-                result.fixable.set(varName, {
+                result.simple.set(varName, {
                     path: typeof pathOrInfo === 'string' ? pathOrInfo : pathOrInfo.path,
                     defRegionStart: bodyStart + sourceOffset,
                     defRegionEnd: bodyEnd + sourceOffset
                 });
             }
         }
-        for (const [varName, info] of nestedResult.unfixable) {
-            if (!result.unfixable.has(varName)) {
-                result.unfixable.set(varName, {
+        for (const [varName, info] of nestedResult.computed) {
+            if (!result.computed.has(varName)) {
+                result.computed.set(varName, {
                     ...info,
                     defRegionStart: bodyStart + sourceOffset,
                     defRegionEnd: bodyEnd + sourceOffset
                 });
             }
-        }
-    }
-}
-
-const ASSIGN_OPS = new Set(['=', '+=', '-=', '*=', '/=', '%=', '**=', '<<=', '>>=', '>>>=', '&=', '|=', '^=', '&&=', '||=', '??=']);
-const DECL_WORDS = new Set(['const', 'let', 'var']);
-const NOT_PARAMS_BEFORE = new Set(['if', 'while', 'for', 'switch', 'with']);    // `(..) {` after these is no parameter list
-const isP = (t, v) => !!t && t.t === 'p' && t.v === v;
-const isWord = (t, set) => !!t && t.t === 'id' && set.has(t.v);
-/** An identifier token's name: `label` is `label`. */
-const identName = (v) => v.includes('\\')
-    ? v.replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})/g, (m, a, b) => String.fromCodePoint(parseInt(a || b, 16)))
-    : v;
-
-/**
- * Per name, how its identifier tokens are used in `tokens[from..to]` (and in the ${} code of any
- * template in that range): { decl, write, plainRead, reads }. A property name (`o.x`, `o?.x`)
- * and an object key (`{ x: 1 }`) are not occurrences.
- *   decl  - a binding of the name: after const/let/var, in a declared destructuring pattern, an
- *           arrow or function parameter, a catch parameter
- *   write - before an assignment operator (through parentheses: `(x) = 1`), beside ++/--, in a
- *           destructuring-assignment target, or as the target of a for-of / for-in
- *   reads - the tokens of every other use inside a template's ${}: the only places a rewrite
- *           may touch
- *   plainRead - every other use outside a template
- * A default expression inside a pattern (`[b = (x = 2)]`) is ordinary code, not part of the pattern.
- */
-function classifyOccurrences(tokens, from, to, names) {
-    const counts = new Map([...names].map(n => [n, { decl: 0, write: 0, plainRead: 0, reads: [] }]));
-    const walk = (toks, lo, hi, inTemplate) => {
-        // Pattern groups: a [ ], { } or ( ) that binds or assigns the names written in it
-        const kind = new Array(toks.length).fill(null);     // per token: 'decl' | 'write' | null
-        const open = [];
-        for (let k = 0; k < toks.length; k++) {
-            const t = toks[k];
-            if (t.t !== 'p') continue;
-            if (t.v === '[' || t.v === '{' || t.v === '(') { open.push(k); continue; }
-            if (t.v !== ']' && t.v !== '}' && t.v !== ')') continue;
-            const o = open.pop();
-            if (o === undefined) continue;
-            const next = toks[k + 1], before = toks[o - 1];
-            let group = null;
-            if (t.v === ')') {
-                // parameters: `(a, b) =>`, `function f(a) {`, `m(a) {`, `catch (e) {`
-                if (isP(next, '=>') || (isP(next, '{') && !isWord(before, NOT_PARAMS_BEFORE))) group = 'decl';
-            } else if (isP(next, '=') || (!!next && next.t === 'id' && (next.v === 'of' || next.v === 'in') && !next.operand)) {
-                if (isWord(before, DECL_WORDS)) group = 'decl';
-                // `a[x] = 1` writes a member, not x: a `[` after an operand is an index
-                else if (toks[o].v === '{' || !(before && before.operand)) group = 'write';
-            }
-            if (!group) continue;
-            // mark the pattern's own positions; a default (`= expr` up to the next `,` of its
-            // bracket) is left unmarked
-            const inDefault = [false];
-            for (let j = o + 1; j < k; j++) {
-                const u = toks[j];
-                const depth = inDefault.length - 1;
-                if (u.t === 'p' && (u.v === '[' || u.v === '{' || u.v === '(')) { inDefault.push(inDefault[depth]); continue; }
-                if (u.t === 'p' && (u.v === ']' || u.v === '}' || u.v === ')')) { inDefault.pop(); continue; }
-                if (isP(u, '=')) { inDefault[depth] = true; continue; }
-                if (isP(u, ',')) { inDefault[depth] = depth > 0 && inDefault[depth - 1]; continue; }
-                if (!inDefault[depth] && kind[j] === null) kind[j] = group;
-            }
-        }
-        for (let k = lo; k <= hi; k++) {
-            const t = toks[k];
-            if (t.t === 'tpl') { for (const ex of t.exprs) walk(ex.tokens, 0, ex.tokens.length - 1, true); continue; }
-            if (t.t !== 'id') continue;
-            const c = counts.get(identName(t.v));
-            if (!c) continue;
-            const prev = toks[k - 1], next = toks[k + 1];
-            if (isP(prev, '.') || isP(prev, '?.')) continue;                         // a property name
-            if (isP(next, ':') && (isP(prev, '{') || isP(prev, ','))) continue;      // an object key
-            // what follows and precedes the name once parentheses around it are set aside
-            let a = k - 1, b = k + 1;
-            while (isP(toks[a], '(') && isP(toks[b], ')')) { a--; b++; }
-            const after = toks[b], ahead = toks[a];
-            if (kind[k] === 'decl' || isWord(prev, DECL_WORDS) || isP(next, '=>')) c.decl++;
-            else if (kind[k] === 'write'
-                || (after && after.t === 'p' && (ASSIGN_OPS.has(after.v) || ((after.v === '++' || after.v === '--') && !after.nl)))
-                || isP(ahead, '++') || isP(ahead, '--')
-                || (next && next.t === 'id' && next.v === 'of' && !next.operand)
-                || (next && next.t === 'id' && next.v === 'in' && isP(prev, '(') && toks[k - 2] && toks[k - 2].v === 'for')) c.write++;
-            else if (inTemplate) c.reads.push(t);
-            else c.plainRead++;
-        }
-    };
-    walk(tokens, from, to, false);
-    return counts;
-}
-
-/** Index range of the body of the `template` method that starts at source offset `at`, or null. */
-function templateBodyRange(tokens, at) {
-    const k = tokens.findIndex(t => t.s === at && t.t === 'id' && t.v === 'template');
-    if (k === -1) return null;
-    let o = k + 1;
-    while (o < tokens.length && !isP(tokens[o], '{')) o++;
-    let depth = 0;
-    for (let j = o; j < tokens.length; j++) {
-        if (isP(tokens[j], '{')) depth++;
-        else if (isP(tokens[j], '}') && --depth === 0) return [o, j];
-    }
-    return null;
-}
-
-export const REASSIGN_RULES = ['writes', 'strict'];
-
-/**
- * The O4 guard, on tokens: decide which locals may be rewritten to their reactive path, and
- * exactly where. Names it refuses move from fixable to unfixable; for the rest, result.spans
- * lists the identifier tokens a rewrite may replace - reads of the name inside a template's ${},
- * within the template() the local is declared in (and within its callback, for a local declared
- * in one). Nothing else is ever replaced: not a regex body or a string that spells the name, not
- * a same-named local of another component.
- *
- * A name is refused when, in that template() (the whole source when there is none):
- *   - anything writes it, or
- *   - it is bound more than once (a parameter or a second declaration shadows it: which
- *     binding a use refers to takes scopes, which tokens do not have)
- *   and, under VDX_OPT_REASSIGN=strict only,
- *   - it is read anywhere outside a template's ${}.
- */
-function guardFixable(result, tokens, templateAt) {
-    result.spans = [];
-    if (result.fixable.size === 0) return;
-    const rule = process.env.VDX_OPT_REASSIGN || 'writes';
-    if (!REASSIGN_RULES.includes(rule)) throw new Error(`unknown VDX_OPT_REASSIGN "${rule}" (one of ${REASSIGN_RULES.join(', ')})`);
-    const range = (templateAt >= 0 && templateBodyRange(tokens, templateAt)) || [0, tokens.length - 1];
-    const counts = classifyOccurrences(tokens, range[0], range[1], new Set(result.fixable.keys()));
-    for (const [varName, pathOrInfo] of [...result.fixable]) {
-        const c = counts.get(varName);
-        const info = typeof pathOrInfo === 'string' ? { path: pathOrInfo } : pathOrInfo;
-        const reason = c.write > 0 ? 'reassigned after its declaration'
-            : c.decl !== 1 ? 'another binding of the same name is in scope somewhere in this template()'
-            : rule === 'strict' && c.plainRead > 0 ? 'used outside a template after its declaration'
-            : null;
-        if (reason) {
-            result.unfixable.set(varName, { ...info, reason });
-            result.fixable.delete(varName);
-            continue;
-        }
-        for (const t of c.reads) {
-            if (info.defRegionStart !== undefined && (t.s < info.defRegionStart || t.e > info.defRegionEnd)) continue;
-            result.spans.push({ s: t.s, e: t.e, name: varName, path: info.path });
         }
     }
 }
@@ -593,11 +419,11 @@ function codeStarts(tokens, into = new Set()) {
 
 /**
  * Helper: detect dereferences in a source string.
- * Returns { fixable: Map, unfixable: Map }
+ * Returns { simple: Map, computed: Map }
  */
 function detectDereferencesInSource(source, isCode = null) {
-    const fixable = new Map();
-    const unfixable = new Map();
+    const simple = new Map();
+    const computed = new Map();
     // isCode(index): the declaration keyword matched at `index` is a real token, not text in a
     // comment, a string or a template. Without it (callers that pass text only) every match counts.
     const real = (m) => !isCode || isCode(m.index);
@@ -615,25 +441,23 @@ function detectDereferencesInSource(source, isCode = null) {
         const nextNonWhitespace = afterPath.match(/^\s*(\S)/);
         const nextChar = nextNonWhitespace ? nextNonWhitespace[1] : '';
 
-        // If followed by operator or ternary, it's a computed expression (unfixable)
+        // If followed by operator or ternary, it's a computed expression
         // Simple assignments end with ; or have nothing but whitespace/newline
         const isComputed = nextChar && !/^[;\n]$/.test(nextChar) && nextChar !== '';
 
         if (isComputed) {
-            // Has additional operations - unfixable
             const snippet = afterPath.slice(0, 20).replace(/\s+/g, ' ');
-            unfixable.set(varName, {
+            computed.set(varName, {
                 path,
                 reason: `computed: ${path}${snippet}...`
             });
         } else {
-            // Simple path access - fixable
-            fixable.set(varName, path);
+            simple.set(varName, path);
         }
     }
 
     // Pattern 2: Destructuring - const { x, y } = this.state or this.stores.foo
-    // These are always fixable (simple property access)
+    // Simple property access, or computed when it has a default
     const destructure = /\b(?:const|let|var)\s*\{([^}]+)\}\s*=\s*(this\.(?:state|stores)(?:\.\w+)*)/g;
     while ((match = destructure.exec(source)) !== null) {
         if (!real(match)) continue;
@@ -643,8 +467,6 @@ function detectDereferencesInSource(source, isCode = null) {
         for (const part of vars.split(',')) {
             const trimmed = part.trim();
             if (!trimmed) continue;
-            // `{ q = 'none' }` is not `this.state.q`: the path has no default
-            if (trimmed.includes('=')) continue;
 
             let propName, varName;
 
@@ -660,7 +482,9 @@ function detectDereferencesInSource(source, isCode = null) {
             }
 
             if (varName && /^\w+$/.test(varName) && propName && /^\w+$/.test(propName)) {
-                fixable.set(varName, `${basePath}.${propName}`);
+                const path = `${basePath}.${propName}`;
+                if (trimmed.includes('=')) computed.set(varName, { path, reason: `${path} with a default` });
+                else simple.set(varName, path);
             }
         }
     }
@@ -670,13 +494,12 @@ function detectDereferencesInSource(source, isCode = null) {
     //   const x = doSomething(this.state.y)
     //   const x = this.doSomething()  (where doSomething might use state)
     //   const x = someFunc(a, b, this.stores.foo)
-    // These are always unfixable
     const funcWithState = /\b(?:const|let|var)\s+(\w+)\s*=\s*([^;\n]*?)\bthis\.(?:state|stores)\b/g;
     while ((match = funcWithState.exec(source)) !== null) {
         if (!real(match)) continue;
         const [fullMatch, varName, prefix] = match;
         // Skip if this is a simple assignment we already handled
-        if (fixable.has(varName) || unfixable.has(varName)) continue;
+        if (simple.has(varName) || computed.has(varName)) continue;
 
         // Extract a snippet of the expression
         const exprStart = source.indexOf('=', match.index) + 1;
@@ -687,7 +510,7 @@ function detectDereferencesInSource(source, isCode = null) {
         if (semicolon > 0) expr = expr.slice(0, semicolon);
         if (newline > 0 && newline < expr.length) expr = expr.slice(0, newline);
 
-        unfixable.set(varName, {
+        computed.set(varName, {
             path: 'derived from state',
             reason: `fn call: ${expr.slice(0, 25)}...`
         });
@@ -701,7 +524,7 @@ function detectDereferencesInSource(source, isCode = null) {
         if (!real(match)) continue;
         const [, varName, methodName] = match;
         // Skip if already handled
-        if (fixable.has(varName) || unfixable.has(varName)) continue;
+        if (simple.has(varName) || computed.has(varName)) continue;
 
         // Find the method definition and check if it accesses state
         // Look for: methodName() { ... } or methodName: function() { ... }
@@ -731,7 +554,7 @@ function detectDereferencesInSource(source, isCode = null) {
 
             // Check if method body accesses this.state or this.stores
             if (/\bthis\.(?:state|stores)\b/.test(methodBody)) {
-                unfixable.set(varName, {
+                computed.set(varName, {
                     path: `this.${methodName}()`,
                     reason: `method accesses state/stores internally`
                 });
@@ -740,395 +563,73 @@ function detectDereferencesInSource(source, isCode = null) {
         }
     }
 
-    return { fixable, unfixable };
+    return { simple, computed };
 }
 
 /**
- * Detect "stale argument" patterns where a computed local variable
- * (derived from state) is passed as an argument to memoEach/each/when.
- *
- * This pattern is UNFIXABLE because:
- * 1. The variable is computed ONCE when the template renders
- * 2. When optimizer wraps other expressions in contain(), the parent template
- *    no longer re-renders on state changes
- * 3. The helper receives the OLD stale value
- *
- * Example:
- *   const visibleItems = items.slice(visibleStart, visibleEnd);  // computed from state
- *   ${memoEach(visibleItems, ...)}  // STALE when contain() effects update
- *
- * Returns { taintedArgs: Map<varName, { line, helper, expression }> }
- */
-function detectStaleArgumentPatterns(source) {
-    const taintedArgs = new Map();
-
-    // First, find template() function to scope our search
-    const templateMatch = source.match(/\btemplate\s*\(\s*\)\s*\{|\btemplate\s*:\s*function\s*\(\s*\)\s*\{/);
-    if (!templateMatch) {
-        return { taintedArgs };
-    }
-
-    // Extract template function body
-    const templateStart = templateMatch.index + templateMatch[0].length;
-    let depth = 1;
-    let i = templateStart;
-    while (i < source.length && depth > 0) {
-        if (source[i] === '{') depth++;
-        else if (source[i] === '}') depth--;
-        i++;
-    }
-    const templateBody = source.slice(templateMatch.index, i);
-
-    // Find first html`` in template body
-    const firstHtml = templateBody.indexOf('html`');
-    if (firstHtml === -1) return { taintedArgs };
-
-    // Get section before html`` - this is where computed locals are defined
-    const preHtmlSection = templateBody.slice(0, firstHtml);
-
-    // Find all local variables computed from state (not simple assignments)
-    // Pattern: const x = <expression> where expression involves state
-    const computedVars = new Map(); // varName -> { expression, line }
-
-    // Get early dereferences first (to know which vars are state-derived)
-    const { fixable, unfixable } = detectDereferencesInSource(preHtmlSection);
-    const stateVars = new Set([...fixable.keys(), ...unfixable.keys()]);
-
-    // Find computed assignments that use state-derived vars or direct state access
-    // Pattern: const x = <anything involving state or state-derived vars>
-    const computedPattern = /\b(?:const|let|var)\s+(\w+)\s*=\s*([^;]+);/g;
-    let match;
-    while ((match = computedPattern.exec(preHtmlSection)) !== null) {
-        const [, varName, expression] = match;
-
-        // Skip if this is a simple state assignment (handled by fixable)
-        if (fixable.has(varName)) continue;
-
-        // Check if expression uses any state-derived vars OR direct state access
-        const usesState = stateVars.size > 0 && Array.from(stateVars).some(sv =>
-            new RegExp(`(?<![.\\-])\\b${sv}\\b(?![\\-]|\\s*:)`).test(expression)
-        );
-        const usesDirectState = /\bthis\.(state|stores)\b/.test(expression);
-
-        if (usesState || usesDirectState) {
-            const linesBefore = preHtmlSection.slice(0, match.index).split('\n').length;
-            // Add templateMatch.index offset for global line number
-            const templateLineOffset = source.slice(0, templateMatch.index).split('\n').length - 1;
-            computedVars.set(varName, {
-                expression: expression.trim().slice(0, 50) + (expression.length > 50 ? '...' : ''),
-                line: templateLineOffset + linesBefore
-            });
-        }
-    }
-
-    if (computedVars.size === 0) {
-        return { taintedArgs };
-    }
-
-    // Now find usages as first argument to memoEach/each/when in the html section
-    const htmlSection = templateBody.slice(firstHtml);
-    const helperPattern = /\b(memoEach|each|when)\s*\(\s*(\w+)\s*[,)]/g;
-
-    while ((match = helperPattern.exec(htmlSection)) !== null) {
-        const [, helper, varName] = match;
-
-        if (computedVars.has(varName)) {
-            const info = computedVars.get(varName);
-            // Avoid duplicates
-            const key = `${varName}:${helper}`;
-            if (!taintedArgs.has(key)) {
-                taintedArgs.set(key, {
-                    variable: varName,
-                    helper,
-                    expression: info.expression,
-                    line: info.line
-                });
-            }
-        }
-    }
-
-    return { taintedArgs };
-}
-
-// =============================================================================
-// Simple Early Dereference Detection (for opt() runtime - just detect, don't fix)
-// =============================================================================
-
-/**
- * Quick check if source has any early dereference patterns.
- * Used by opt() to decide whether to skip transformation entirely.
- */
-function hasEarlyDereferences(source) {
-    // Quick regex test - if no matches, definitely no early dereference
-    return /\b(?:const|let|var)\s+(?:\w+|\{[^}]+\})\s*=\s*this\.(?:state|stores)/.test(source);
-}
-
-/**
- * Lint a source file for early dereference issues.
- *
- * Returns two types of issues:
- * 1. Fixable (warning): Variables in deferred callbacks that optimizer will fix
- * 2. Unfixable (error): Computed expressions that optimizer cannot fix
- *
- * Also detects eval(opt()) which runs at runtime.
+ * Lint the names template() captures from reactive state:
+ *   - captured by a hand-written contain(): an error. The boundary re-runs without the template,
+ *     so the name freezes, in the source and in the build.
+ *   - read in an ordinary slot: advice (severity info). It is correct, only coarse.
  */
 function lintEarlyDereferences(source, filename = '') {
     const issues = [];
-    const { fixable, unfixable } = detectEarlyDereferences(source);
+    const { simple, computed, range, tokens } = detectEarlyDereferences(source);
 
-    if (fixable.size === 0 && unfixable.size === 0) {
+    if (simple.size === 0 && computed.size === 0) {
         return issues;
     }
 
-    // Build patterns for all early-dereferenced variables (both fixable and unfixable)
-    // Pattern excludes: property access (.error), hyphenated names (error-message, my-error)
-    // Also track defRegion info to determine if usage is in same callback (fine) or nested (problematic)
-    const varPatterns = new Map();
-    for (const [varName, pathOrInfo] of fixable) {
-        // pathOrInfo can be a string (template-level) or object with path and region info (inside callback)
-        const isObj = typeof pathOrInfo === 'object';
-        varPatterns.set(varName, {
-            pattern: new RegExp(`(?<![.\\-])\\b${varName}\\b(?![\\-]|\\s*:)`, 'g'),
-            path: isObj ? pathOrInfo.path : pathOrInfo,
-            fixable: true,
-            defRegionStart: isObj ? pathOrInfo.defRegionStart : undefined,
-            defRegionEnd: isObj ? pathOrInfo.defRegionEnd : undefined
-        });
-    }
-    for (const [varName, info] of unfixable) {
-        varPatterns.set(varName, {
-            pattern: new RegExp(`(?<![.\\-])\\b${varName}\\b(?![\\-]|\\s*:)`, 'g'),
-            path: info.path,
-            fixable: false,
-            reason: info.reason,
-            defRegionStart: info.defRegionStart,
-            defRegionEnd: info.defRegionEnd
-        });
-    }
+    const held = new Map();     // name -> { path, reason? (computed), defRegionStart?, defRegionEnd? (declared in a callback) }
+    for (const [name, info] of simple) held.set(name, typeof info === 'string' ? { path: info } : info);
+    for (const [name, info] of computed) held.set(name, info);
 
-    // Check 1: Find eval(opt()) blocks and check for early derefs inside
-    const evalOptPattern = /eval\s*\(\s*opt\s*\(/g;
-    let match;
-    while ((match = evalOptPattern.exec(source)) !== null) {
-        const startPos = match.index;
-        // Find the matching closing ))
-        let depth = 2;  // After eval(opt(
-        let i = match.index + match[0].length;
-        while (i < source.length && depth > 0) {
-            if (source[i] === '(') depth++;
-            else if (source[i] === ')') depth--;
-            i++;
-        }
-        const evalOptContent = source.slice(startPos, i);
+    const isP = (t, ...vs) => !!t && t.t === 'p' && vs.includes(t.v);
+    const seen = new Set();
+    const add = (pos, name, severity, message) => {
+        const line = source.slice(0, pos).split('\n').length;
+        const key = `${severity}:${line}:${name}`;
+        if (!seen.has(key)) issues.push({ line, variable: name, severity, message });
+        seen.add(key);
+    };
 
-        for (const [varName, info] of varPatterns) {
-            if (info.pattern.test(evalOptContent)) {
-                const beforeMatch = source.slice(0, startPos);
-                const lineNumber = (beforeMatch.match(/\n/g) || []).length + 1;
-                issues.push({
-                    line: lineNumber,
-                    variable: varName,
-                    path: info.path,
-                    fixable: false,  // eval(opt()) is always unfixable (runtime)
-                    message: `eval(opt()) uses early-dereferenced '${varName}' - opt() runs at runtime, optimizer can't fix`
-                });
-            }
-        }
-    }
-
-    // Check 2: Find deferred callbacks (when/each/contain with arrow/function callbacks)
-    // These create reactive boundaries where captured variables lose reactivity
-    // IMPORTANT: Only check INSIDE the callback body, not the array/condition arguments
-    //
-    // Collect callback regions first, then check if early-dereferenced variables are used in them
-    const callbackRegions = [];
-    const deferredPattern = /\b(when|each|memoEach|contain)\s*\(/g;
-    while ((match = deferredPattern.exec(source)) !== null) {
-        const helperName = match[1];
-        const callStart = match.index;
-
-        // Parse to find arguments, tracking where each starts
-        // Track all bracket types to avoid false comma detection
-        let i = match.index + match[0].length;
-        let depth = 1;
-        let bracketDepth = 0;
-        let braceDepth = 0;
-        const argStarts = [i];  // Track start of each argument
-
-        while (i < source.length && depth > 0) {
-            const ch = source[i];
-
-            // Skip strings
-            if (ch === '"' || ch === "'" || ch === '`') {
-                const quote = ch;
-                i++;
-                while (i < source.length) {
-                    if (source[i] === '\\') { i += 2; continue; }
-                    if (source[i] === quote) { i++; break; }
-                    if (quote === '`' && source[i] === '$' && source[i+1] === '{') {
-                        i += 2;
-                        let tDepth = 1;
-                        while (i < source.length && tDepth > 0) {
-                            if (source[i] === '{') tDepth++;
-                            else if (source[i] === '}') tDepth--;
-                            i++;
-                        }
-                        continue;
-                    }
-                    i++;
-                }
+    // boundary: the innermost contain( ... ) around these tokens; slot: they are an ordinary ${}
+    const walk = (toks, from, to, boundary, slot) => {
+        for (let k = from; k < to; k++) {
+            const t = toks[k], prev = toks[k - 1], next = toks[k + 1];
+            if (t.t === 'tpl') {
+                t.exprs.forEach((ex, n) => walk(ex.tokens, 0, ex.tokens.length, boundary,
+                    t.tag === 'html' && !isHandlerSlot(source, t, n) && !shouldSkipWrapping(source.slice(ex.s, ex.e))));
                 continue;
             }
-
-            if (ch === '(') { depth++; i++; continue; }
-            if (ch === ')') { depth--; i++; continue; }
-            if (ch === '[') { bracketDepth++; i++; continue; }
-            if (ch === ']') { bracketDepth--; i++; continue; }
-            if (ch === '{') { braceDepth++; i++; continue; }
-            if (ch === '}') { braceDepth--; i++; continue; }
-            if (ch === ',' && depth === 1 && bracketDepth === 0 && braceDepth === 0) {
-                argStarts.push(i + 1);  // Next arg starts after comma
-            }
-            i++;
-        }
-
-        const callEnd = i;
-
-        // Determine which argument contains the callback
-        // Only contain() creates boundaries now - when/each/memoEach no longer do by default
-        // The optimizer wraps when/each in contain(), so their callbacks don't need checking
-        // contain(callback) - arg 0
-        let callbackArgIndices;
-        if (helperName === 'contain') {
-            callbackArgIndices = [0];
-        } else {
-            // Skip when, each, memoEach - they no longer create boundaries by default
-            // and the optimizer wraps the WHOLE expression in contain()
-            continue;
-        }
-
-        // Find callback function bodies and record their regions
-        for (const argIdx of callbackArgIndices) {
-            if (argIdx >= argStarts.length) continue;
-
-            const argStart = argStarts[argIdx];
-            const argEnd = argIdx + 1 < argStarts.length
-                ? argStarts[argIdx + 1] - 1  // Before the comma
-                : callEnd - 1;  // Before closing paren
-
-            const argContent = source.slice(argStart, argEnd);
-            const trimmedArg = argContent.trim();
-
-            let bodyStart = null;
-
-            // Arrow function at start: () => body or () => { body }
-            // Include optional { to match detectNestedCallbackDereferences positioning
-            const arrowMatch = trimmedArg.match(/^(?:\([^)]*\)|[a-zA-Z_$][\w$]*)\s*=>\s*\{?/);
-            if (arrowMatch) {
-                const bodyOffset = argStart + argContent.indexOf(trimmedArg) + arrowMatch[0].length;
-                bodyStart = bodyOffset;
-            }
-
-            // Function expression at start: function(...) { body }
-            const funcMatch = trimmedArg.match(/^function\s*\([^)]*\)\s*\{/);
-            if (funcMatch) {
-                const bodyOffset = argStart + argContent.indexOf(trimmedArg) + funcMatch[0].length;
-                bodyStart = bodyOffset;
-            }
-
-            if (bodyStart !== null) {
-                callbackRegions.push({
-                    start: bodyStart,
-                    end: argEnd,
-                    helperName,
-                    callStart  // For line number calculation
-                });
-            }
-        }
-    }
-
-    // Now check if early-dereferenced variables are used inside callback regions
-    // Only flag if there's a contain() BOUNDARY between definition and usage:
-    // - Template-level def (defRegionStart undefined): any contain() usage has a boundary
-    // - Def inside callback: only flag if usage is in a DIFFERENT contain() callback
-    for (const [varName, info] of varPatterns) {
-        let varMatch;
-        while ((varMatch = info.pattern.exec(source)) !== null) {
-            const matchStart = varMatch.index;
-            const matchEnd = varMatch.index + varMatch[0].length;
-
-            // Check if this match is inside a callback region
-            // Find the INNERMOST region (smallest range) that contains the match
-            // This handles nested callbacks correctly
-            const matchingRegions = callbackRegions.filter(r => matchStart >= r.start && matchEnd <= r.end);
-            const region = matchingRegions.length > 0
-                ? matchingRegions.reduce((a, b) => (b.end - b.start) < (a.end - a.start) ? b : a)
-                : null;
-            if (region) {
-                // Check if def and usage are in the SAME callback
-                // If defRegionStart === region.start, they're in the same callback body → FINE
-                // If defRegionStart is undefined or different, there's a boundary → BAD
-                const sameCallback = info.defRegionStart !== undefined && info.defRegionStart === region.start;
-                if (sameCallback) {
-                    // Variable defined and used in same contain() callback - this is fine
-                    // because the callback re-runs and re-captures the value
-                    continue;
+            if (t.t !== 'id') continue;
+            if (t.v === 'contain' && isP(next, '(')) {
+                let depth = 0, end = k + 1;
+                for (; end < to; end++) {
+                    if (isP(toks[end], '(')) depth++;
+                    else if (isP(toks[end], ')') && --depth === 0) break;
                 }
-
-                const beforeMatch = source.slice(0, region.callStart);
-                const lineNumber = (beforeMatch.match(/\n/g) || []).length + 1;
-
-                if (info.fixable) {
-                    issues.push({
-                        line: lineNumber,
-                        variable: varName,
-                        path: info.path,
-                        fixable: true,
-                        message: `${region.helperName}() callback captures early-dereferenced '${varName}' - callback creates reactive boundary`
-                    });
-                } else {
-                    issues.push({
-                        line: lineNumber,
-                        variable: varName,
-                        path: info.path,
-                        fixable: false,
-                        message: `${region.helperName}() callback captures '${varName}' (${info.reason}) - UNFIXABLE`
-                    });
-                }
+                walk(toks, k + 2, end, { call: t.s, start: next.e }, slot);
+                k = end;
+                continue;
+            }
+            const info = held.get(t.v);
+            if (!info || isP(prev, '.', '?.') || (isP(next, ':') && isP(prev, '{', ','))) continue;
+            const inCallback = info.defRegionStart !== undefined;
+            const [lo, hi] = inCallback ? [info.defRegionStart, info.defRegionEnd] : range;
+            if (t.s < lo || t.e > hi) continue;
+            if (boundary) {
+                // declared inside this contain(): read again whenever it re-runs
+                if (new RegExp(`\\b(?:const|let|var)\\s+(?:${t.v}\\b|\\{[^}]*\\b${t.v}\\b)`).test(source.slice(boundary.start, t.e))) continue;
+                add(boundary.call, t.v, 'error', `contain() captures '${t.v}'${info.reason ? ` (${info.reason})` : ''}, which freezes there: `
+                    + (info.reason ? 'compute it inside the contain()' : `read ${info.path} inside the contain()`));
+            } else if (slot && !info.reason && !inCallback) {
+                add(t.s, t.v, 'info', `'${t.v}' is read in the template body, so the template still re-runs when ${info.path} changes; `
+                    + `to isolate it, read ${info.path} in the slot`);
             }
         }
-        // Reset regex lastIndex for next variable
-        info.pattern.lastIndex = 0;
-    }
-
-    // Deduplicate issues (same variable/line)
-    const seen = new Set();
-    return issues.filter(issue => {
-        const key = `${issue.line}:${issue.variable}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-    });
-}
-
-/**
- * Lint for stale argument patterns only (issues that break AFTER optimization).
- * Used in --strict mode to check if code is ready for optimization.
- */
-function lintStaleArgumentPatterns(source, filename = '') {
-    const issues = [];
-    const { taintedArgs } = detectStaleArgumentPatterns(source);
-
-    for (const [key, info] of taintedArgs) {
-        issues.push({
-            line: info.line,
-            variable: info.variable,
-            path: info.expression,
-            fixable: false,
-            message: `${info.helper}() receives computed '${info.variable}' - will be stale after contain() optimization`
-        });
-    }
-
+    };
+    walk(tokens, 0, tokens.length, null, false);
     return issues;
 }
 
@@ -1418,6 +919,11 @@ function lintLinkedConstructorWrites(source, filename = '') {
     return issues;
 }
 
+/** Is slot `k` of `tpl` the value of an on-* attribute? It is read when the event fires, not rendered. */
+function isHandlerSlot(source, tpl, k) {
+    return /\son-[^\s=]+\s*=\s*["']?$/.test(source.slice(tpl.quasis[k].s, tpl.quasis[k].e));
+}
+
 /** Locals holding a path off this.state/stores/props: `cart.count` is a tracked read of the slot it is in. */
 function stateAliases(source) {
     const names = new Set();
@@ -1440,8 +946,7 @@ function applyOptTransformations(source) {
     for (const tpl of templates(tokenize(source))) {
         if (tpl.tag !== 'html') continue;
         tpl.exprs.forEach((ex, k) => {
-            // an event handler is read when the event fires, not rendered: a marker there is no function
-            if (/\son-[^\s=]+\s*=\s*["']?$/.test(source.slice(tpl.quasis[k].s, tpl.quasis[k].e))) return;
+            if (isHandlerSlot(source, tpl, k)) return;      // a marker there is no function
             const expr = source.slice(ex.s, ex.e);
             if (shouldSkipWrapping(expr)) return;
             if (!/\bthis\.(state|stores|props)\b/.test(expr) && !readsAlias(ex.tokens)) return;
@@ -2177,234 +1682,16 @@ function walkDirectory(dir, baseDir = dir) {
 // =============================================================================
 
 /**
- * Show a simple line-by-line diff between two strings.
- */
-function showDiff(original, modified) {
-    const origLines = original.split('\n');
-    const modLines = modified.split('\n');
-
-    let inChange = false;
-    let changeStart = -1;
-
-    for (let i = 0; i < Math.max(origLines.length, modLines.length); i++) {
-        const orig = origLines[i] || '';
-        const mod = modLines[i] || '';
-
-        if (orig !== mod) {
-            if (!inChange) {
-                inChange = true;
-                changeStart = i;
-                console.log(`\x1b[90m@@ line ${i + 1} @@\x1b[0m`);
-            }
-            if (origLines[i] !== undefined && orig !== mod) {
-                console.log(`\x1b[31m-${orig}\x1b[0m`);
-            }
-            if (modLines[i] !== undefined && orig !== mod) {
-                console.log(`\x1b[32m+${mod}\x1b[0m`);
-            }
-        } else if (inChange) {
-            inChange = false;
-        }
-    }
-}
-
-/**
- * Auto-fix early dereferences in a source file.
- *
- * Fixes variables in two contexts:
- * 1. Inside eval(opt()) blocks: ALL occurrences, because the runtime optimizer
- *    will wrap expressions in contain() - including when() conditions and each() arrays
- * 2. Outside eval(opt()): ONLY inside callback function bodies (when/each/memoEach/contain)
- *    because non-callback args like conditions are evaluated synchronously
- */
-function autoFixSource(source) {
-    const { fixable } = detectEarlyDereferences(source);
-    if (fixable.size === 0) return { code: source, fixedCount: 0 };
-
-    let result = source;
-    let totalFixed = 0;
-
-    // Regions where ALL early-dereferenced variables should be fixed
-    const fixAllRegions = [];
-
-    // Regions where only callback-body variables should be fixed
-    const callbackRegions = [];
-
-    // Find eval(opt()) blocks - everything inside needs fixing
-    const evalOptPattern = /eval\s*\(\s*opt\s*\(/g;
-    let match;
-    while ((match = evalOptPattern.exec(source)) !== null) {
-        const startPos = match.index;
-        let depth = 2;  // After eval(opt(
-        let i = match.index + match[0].length;
-        while (i < source.length && depth > 0) {
-            if (source[i] === '(') depth++;
-            else if (source[i] === ')') depth--;
-            i++;
-        }
-        fixAllRegions.push({ start: startPos, end: i });
-    }
-
-    // Find callback bodies in contain() calls only (outside eval(opt()))
-    // when/each/memoEach no longer create boundaries, so their callbacks don't need fixing
-    // The optimizer wraps the WHOLE when/each expression in contain()
-    const deferredPattern = /\bcontain\s*\(/g;
-    while ((match = deferredPattern.exec(source)) !== null) {
-        const helperStart = match.index;
-
-        // Skip if inside an eval(opt()) region - those are handled by fixAllRegions
-        const insideEvalOpt = fixAllRegions.some(r => helperStart >= r.start && helperStart < r.end);
-        if (insideEvalOpt) continue;
-
-        // Parse to find arguments, tracking all bracket types
-        let i = match.index + match[0].length;
-        let depth = 1;
-        let bracketDepth = 0;
-        let braceDepth = 0;
-        const argStarts = [i];
-
-        while (i < source.length && depth > 0) {
-            const ch = source[i];
-
-            // Skip strings
-            if (ch === '"' || ch === "'" || ch === '`') {
-                const quote = ch;
-                i++;
-                while (i < source.length) {
-                    if (source[i] === '\\') { i += 2; continue; }
-                    if (source[i] === quote) { i++; break; }
-                    if (quote === '`' && source[i] === '$' && source[i+1] === '{') {
-                        i += 2;
-                        let tDepth = 1;
-                        while (i < source.length && tDepth > 0) {
-                            if (source[i] === '{') tDepth++;
-                            else if (source[i] === '}') tDepth--;
-                            i++;
-                        }
-                        continue;
-                    }
-                    i++;
-                }
-                continue;
-            }
-
-            if (ch === '(') { depth++; i++; continue; }
-            if (ch === ')') { depth--; i++; continue; }
-            if (ch === '[') { bracketDepth++; i++; continue; }
-            if (ch === ']') { bracketDepth--; i++; continue; }
-            if (ch === '{') { braceDepth++; i++; continue; }
-            if (ch === '}') { braceDepth--; i++; continue; }
-            if (ch === ',' && depth === 1 && bracketDepth === 0 && braceDepth === 0) {
-                argStarts.push(i + 1);
-            }
-            i++;
-        }
-
-        const callEnd = i;
-
-        // contain(callback) - arg 0 is the callback
-        const callbackArgIndices = [0];
-
-        // Find callback function bodies
-        for (const argIdx of callbackArgIndices) {
-            if (argIdx >= argStarts.length) continue;
-
-            const argStart = argStarts[argIdx];
-            const argEnd = argIdx + 1 < argStarts.length
-                ? argStarts[argIdx + 1] - 1
-                : callEnd - 1;
-
-            const argContent = source.slice(argStart, argEnd);
-            const trimmedArg = argContent.trim();
-
-            let bodyStart = null;
-
-            // Arrow function: () => body or name => body
-            const arrowMatch = trimmedArg.match(/^(?:\([^)]*\)|[a-zA-Z_$][\w$]*)\s*=>\s*/);
-            if (arrowMatch) {
-                const bodyOffset = argStart + argContent.indexOf(trimmedArg) + arrowMatch[0].length;
-                bodyStart = bodyOffset;
-            }
-
-            // Function expression: function(...) { body }
-            const funcMatch = trimmedArg.match(/^function\s*\([^)]*\)\s*\{/);
-            if (funcMatch) {
-                const bodyOffset = argStart + argContent.indexOf(trimmedArg) + funcMatch[0].length;
-                bodyStart = bodyOffset;
-            }
-
-            if (bodyStart !== null) {
-                callbackRegions.push({ start: bodyStart, end: argEnd });
-            }
-        }
-    }
-
-    if (fixAllRegions.length === 0 && callbackRegions.length === 0) {
-        return { code: source, fixedCount: 0 };
-    }
-
-    // Collect all replacements
-    const replacements = [];
-
-    for (const [varName, path] of fixable) {
-        const pattern = new RegExp(`(?<![.\\-])\\b${varName}\\b(?![\\-]|\\s*:)`, 'g');
-
-        let varMatch;
-        while ((varMatch = pattern.exec(source)) !== null) {
-            const matchStart = varMatch.index;
-            const matchEnd = varMatch.index + varMatch[0].length;
-
-            // Skip if this is the variable's own declaration (const/let/var varName = ...)
-            const beforeMatch = source.slice(Math.max(0, matchStart - 100), matchStart);
-            const isSimpleDecl = /\b(?:const|let|var)\s+$/.test(beforeMatch);
-            // For destructuring, check if we're inside { } that follows const/let/var
-            const isDestructuring = /\b(?:const|let|var)\s*\{(?:[^{}])*$/.test(beforeMatch);
-            if (isSimpleDecl || isDestructuring) {
-                continue;
-            }
-
-            // Check if inside a fix-all region (eval(opt()))
-            const insideFixAll = fixAllRegions.some(r => matchStart >= r.start && matchEnd <= r.end);
-
-            // Check if inside a callback region
-            const insideCallback = callbackRegions.some(r => matchStart >= r.start && matchEnd <= r.end);
-
-            if (insideFixAll || insideCallback) {
-                replacements.push({ start: matchStart, end: matchEnd, replacement: path });
-            }
-        }
-    }
-
-    if (replacements.length === 0) {
-        return { code: source, fixedCount: 0 };
-    }
-
-    // Sort by position descending and apply
-    replacements.sort((a, b) => b.start - a.start);
-
-    for (const { start, end, replacement } of replacements) {
-        result = result.slice(0, start) + replacement + result.slice(end);
-        totalFixed++;
-    }
-
-    return { code: result, fixedCount: totalFixed };
-}
-
-/**
  * Lint-only mode: check files for issues without transforming.
  */
 function runLintOnly(inputDir, options) {
-    const mode = options.autoFix ? 'Auto-Fix Mode' : 'Lint Mode';
-    console.log(`VDX Optimizer - ${mode}\n`);
+    console.log(`VDX Optimizer - Lint Mode\n`);
     console.log(`Checking: ${inputDir}\n`);
 
     const files = walkDirectory(inputDir);
-    let fixableCount = 0;
-    let unfixableCount = 0;
+    let errorCount = 0;
     let templateWarnCount = 0;
     let filesWithIssues = 0;
-    let filesFixed = 0;
-    let totalAutoFixed = 0;
 
     // Template lint pass 1: component registry over ALL js files (tags and
     // component shapes may be referenced across files)
@@ -2428,46 +1715,18 @@ function runLintOnly(inputDir, options) {
         if (ext !== '.js' && ext !== '.mjs') continue;
 
         const inputPath = path.join(inputDir, relativePath);
-        let content = fs.readFileSync(inputPath, 'utf-8');
+        const content = fs.readFileSync(inputPath, 'utf-8');
 
-        // Auto-fix if enabled
         // A file the tokenizer refuses gets one t0-scan finding from lintTemplates below;
-        // nothing else is run on it (not the auto-fix either: there is nothing sound to fix from)
+        // nothing else is run on it
         const refused = !!(templateRegistry.scans.get(relativePath) || {}).error;
 
-        if (options.autoFix && !refused) {
-            const { code, fixedCount } = autoFixSource(content);
-            if (fixedCount > 0) {
-                if (options.dryRun) {
-                    // Show diff without writing
-                    console.log(`\x1b[36m--- ${relativePath}\x1b[0m`);
-                    console.log(`\x1b[36m+++ ${relativePath} (auto-fixed)\x1b[0m`);
-                    showDiff(content, code);
-                    console.log('');
-                } else {
-                    fs.writeFileSync(inputPath, code);
-                    console.log(`\x1b[32m✓ Fixed ${relativePath}\x1b[0m (${fixedCount} replacements)`);
-                }
-                filesFixed++;
-                totalAutoFixed += fixedCount;
-                content = code;  // Re-lint with fixed content
-            }
-        }
-
-        // --strict mode: Check for issues that break AFTER optimization (stale arguments)
-        // Normal mode: Check for issues that break deployed code AS-IS (early derefs in callbacks)
         let issues = [];
         if (!options.templatesOnly && !refused) {
-            if (options.strict) {
-                issues = lintStaleArgumentPatterns(content, relativePath);
-            } else {
-                issues = lintEarlyDereferences(content, relativePath);
-            }
-            // Class component checks apply in both modes (always a real defect)
+            issues = lintEarlyDereferences(content, relativePath);
             issues = issues.concat(lintClassComponentFields(content, relativePath));
             issues = issues.concat(lintLinkedConstructorWrites(content, relativePath));
         }
-        // Template binding checks apply in both modes (always a real defect).
         // tests/ trees are skipped by default - they contain deliberate errors.
         if (refused || options.includeTests || !isTemplateLintExcluded(relativePath)) {
             issues = issues.concat(lintTemplates(content, relativePath, templateRegistry, {
@@ -2475,56 +1734,29 @@ function runLintOnly(inputDir, options) {
             }));
         }
 
-        // Template-lint issues carry a severity; warns/infos are advisory and
-        // never affect exit codes. Legacy issues (no severity) keep their
-        // fixable/unfixable semantics.
-        const unfixable = issues.filter(i => !i.fixable && i.severity !== 'warn' && i.severity !== 'info');
-        const fixable = issues.filter(i => i.fixable);
+        // warns and infos are advisory and never affect exit codes; no severity is an error
+        const errors = issues.filter(i => i.severity !== 'warn' && i.severity !== 'info');
         const warns = issues.filter(i => i.severity === 'warn');
         const infos = options.verbose ? issues.filter(i => i.severity === 'info') : [];
 
-        if (unfixable.length + fixable.length + warns.length + infos.length > 0) {
+        if (errors.length + warns.length + infos.length > 0) {
             filesWithIssues++;
             console.log(`\x1b[33m${relativePath}\x1b[0m`);  // Yellow filename
 
             const idTag = (issue) => issue.checkId ? `[${issue.checkId}] ` : '';
-            for (const issue of unfixable) {
+            for (const issue of errors) {
                 console.log(`  \x1b[31m✗\x1b[0m Line ${issue.line}: ${idTag(issue)}${issue.message}`);
-                if (!issue.checkId) {
-                    console.log(`    \x1b[90mThis CANNOT be auto-fixed - refactor the code\x1b[0m`);
-                }
             }
-
             for (const issue of warns) {
                 console.log(`  \x1b[33m⚠\x1b[0m Line ${issue.line}: ${idTag(issue)}${issue.message}`);
             }
             for (const issue of infos) {
                 console.log(`  \x1b[90mℹ Line ${issue.line}: ${idTag(issue)}${issue.message}\x1b[0m`);
             }
-
-            for (const issue of fixable) {
-                console.log(`  \x1b[33m⚠\x1b[0m Line ${issue.line}: ${issue.message}`);
-                if (options.autoFix) {
-                    console.log(`    \x1b[90mCould not auto-fix - manually change to: ${issue.path}\x1b[0m`);
-                } else {
-                    console.log(`    \x1b[90mFix: use ${issue.path} directly (or run --auto-fix)\x1b[0m`);
-                }
-            }
             console.log('');
 
-            fixableCount += fixable.length;
-            unfixableCount += unfixable.length;
+            errorCount += errors.length;
             templateWarnCount += warns.length;
-        }
-    }
-
-    const totalIssues = fixableCount + unfixableCount;
-
-    if (options.autoFix && filesFixed > 0) {
-        if (options.dryRun) {
-            console.log(`\x1b[36mDry run: would fix ${totalAutoFixed} replacement(s) in ${filesFixed} file(s)\x1b[0m\n`);
-        } else {
-            console.log(`\x1b[32m✓ Auto-fixed ${totalAutoFixed} replacement(s) in ${filesFixed} file(s)\x1b[0m\n`);
         }
     }
 
@@ -2532,43 +1764,14 @@ function runLintOnly(inputDir, options) {
         console.log(`\x1b[33m⚠ ${templateWarnCount} template warning(s) - advisory, no effect on exit code\x1b[0m\n`);
     }
 
-    if (totalIssues === 0) {
-        if (options.templatesOnly) {
-            console.log('\x1b[32m✓ No template binding issues found\x1b[0m\n');
-        } else if (options.strict) {
-            console.log('\x1b[32m✓ No stale argument patterns found (ready for optimization)\x1b[0m\n');
-        } else {
-            console.log('\x1b[32m✓ No early dereference issues found (deployed code is safe)\x1b[0m\n');
-        }
+    const what = options.templatesOnly ? 'template binding issue' : 'issue';
+    if (errorCount === 0) {
+        console.log(`\x1b[32m✓ No ${what}s found\x1b[0m\n`);
         return 0;
-    } else {
-        if (options.templatesOnly) {
-            console.log(`\x1b[31m✗ Found ${totalIssues} template binding issue(s)\x1b[0m`);
-            console.log(`\n  Total: ${totalIssues} issue(s) in ${filesWithIssues} file(s)\n`);
-            return unfixableCount > 0 ? 2 : 1;
-        }
-        if (options.strict) {
-            // --strict mode: stale argument patterns
-            console.log(`\x1b[31m✗ Found ${totalIssues} stale argument pattern(s)\x1b[0m`);
-            console.log('   These will break AFTER optimization - fix before running optimizer.');
-            console.log(`\n  Total: ${totalIssues} issue(s) in ${filesWithIssues} file(s)\n`);
-            return 1;  // Exit with error for CI
-        } else {
-            // Normal mode: early dereferences
-            if (unfixableCount > 0) {
-                console.log(`\x1b[31m✗ Found ${unfixableCount} UNFIXABLE issue(s) - these MUST be fixed manually\x1b[0m`);
-            }
-            if (fixableCount > 0) {
-                if (options.autoFix) {
-                    console.log(`\x1b[33m⚠ Found ${fixableCount} issue(s) that could not be auto-fixed - manual fix needed\x1b[0m`);
-                } else {
-                    console.log(`\x1b[33m⚠ Found ${fixableCount} issue(s) - run with --auto-fix or fix manually\x1b[0m`);
-                }
-            }
-            console.log(`\n  Total: ${totalIssues} issue(s) in ${filesWithIssues} file(s)\n`);
-            return unfixableCount > 0 ? 2 : 1;  // Exit 2 for unfixable errors
-        }
     }
+    console.log(`\x1b[31m✗ Found ${errorCount} ${what}(s)\x1b[0m`);
+    console.log(`\n  Total: ${errorCount} issue(s) in ${filesWithIssues} file(s)\n`);
+    return 2;
 }
 
 function main() {
