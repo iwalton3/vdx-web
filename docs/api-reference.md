@@ -297,6 +297,8 @@ ${when(this.state.isLoggedIn,
 )}
 ```
 
+State read in a function-form branch re-runs only the slot, not the template; the condition is still read by the template. See [templates.md](templates.md#when---conditional-rendering).
+
 ### each(array, mapFn, [keyFn], [options])
 
 List rendering helper.
@@ -1486,7 +1488,7 @@ range(1, 10, 2);    // [1, 3, 5, 7, 9]
 ### opt(templateFn)
 
 **Deprecated** (kept for all of 1.x): use the build-time optimizer (`tools/optimize.js`) or write
-`contain()` yourself. Enables fine-grained reactivity by transforming a template function to wrap all expressions in `html.contain()`. Use with `eval()` for runtime transformation.
+`contain()` yourself. Transforms a template function so that each reactive `${}` is evaluated by its own slot: state a slot reads directly no longer re-runs the template. Use with `eval()`.
 
 **Parameters:**
 - `templateFn` (function) - Template function that returns `html\`...\``
@@ -1518,15 +1520,10 @@ MyCounter.prototype.template = eval(opt(function() {
 defineComponent('my-counter', MyCounter);
 ```
 
-**What it does:**
-- Transforms `${this.state.count}` to `${html.contain(() => this.state.count)}`
-- Each expression becomes an isolated reactive boundary
-- Only the affected expression re-renders when its dependencies change
-
-**Expressions NOT wrapped:**
+**Left as written:**
+- In the templates it transforms, event handlers are left alone, so `on-click="${this.inc}"` works, like `on-click="inc"` or an arrow
 - Arrow functions: `${() => handler}`
-- Already contained: `${contain(() => ...)}`
-- Control flow: `${when(...)}`, `${each(...)}`, `${memoEach(...)}`
+- Control flow and boundaries: `${when(...)}`, `${each(...)}`, `${memoEach(...)}`, `${contain(() => ...)}`
 - Raw content: `${raw(...)}`
 - Slots/children: `${this.props.children}`, `${this.props.slots.xxx}`
 
@@ -1555,17 +1552,11 @@ node vdx/tools/optimize.js --input ./src --output ./dist
 # With minification
 node vdx/tools/optimize.js -i ./src -o ./dist --minify --sourcemap
 
-# Lint for early dereference issues
+# Lint: template bindings, class components, names captured by a contain()
 node vdx/tools/optimize.js --lint-only -i ./src
-
-# Auto-fix issues (replaces captured variables with reactive paths)
-node vdx/tools/optimize.js --auto-fix -i ./src
-
-# Preview auto-fix changes
-node vdx/tools/optimize.js --auto-fix --dry-run -i ./src
 ```
 
-This applies opt() transformations at build time to ALL html`` templates, eliminating the need for eval(). The `--lint-only` mode detects early dereference patterns that would break reactivity, and `--auto-fix` can automatically fix simple cases.
+This isolates the reactive slots of every html`` template at build time, with no eval(). What it is for and where a build can differ: [optimization.md](optimization.md).
 
 ## Event Attributes
 

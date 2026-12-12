@@ -181,10 +181,9 @@ non-row content changes near the list can't anchor-shift it.
 - **Bottom-locking** - clamps the window start so the rendered range never extends past the list end (prevents blank space and scroll-height jumps at the bottom).
 - **Passive scroll listeners** and ResizeObserver-driven re-measurement.
 
-Two rules stay on your side:
+One rule stays on your side:
 
 - **`trustKey: true`** - `.slice()` produces fresh wrapper positions each render; trust the key so unchanged rows keep their DOM.
-- **Inline the `slice()` in the `memoEach` call** - do not hoist it to a local variable if you use the build-time optimizer (see [Optimizer Interactions](#optimizer-interactions)).
 
 **Sparse arrays and on-demand loading.** For unbounded lists (a whole music library), don't fetch everything: allocate a sparse array of the known total length, fetch chunks as the window approaches them, and render placeholders for missing rows:
 
@@ -280,10 +279,7 @@ Understanding the pipeline explains when you need `flushSync`:
 
 ## Optimizer Interactions
 
-The build-time optimizer (`optimize.js`) wraps template expressions in `contain()` boundaries. Two rules keep windowed lists safe under optimization:
-
-- **Keep windowing expressions inline.** Write `memoEach(this.state.items.slice(this.state.visibleStart, this.state.visibleEnd), ...)` directly in the template expression. Hoisting the slice into a local `const` outside the expression can become a dead capture after optimization - the boundary re-renders but re-reads the stale local.
-- **Run the linter** (`node vdx/tools/optimize.js -i ./src -l`) - it catches the captured-variable class of bugs before they ship. See [optimization.md](optimization.md).
+The build-time optimizer (`optimize.js`) isolates the slots that read state directly: that state re-runs the slot, not the template. State read in the template body, such as a window's bounds used to slice a list, still re-runs the template, as in the source. It is for a template that is too big to re-run and that you do not want to split; what it changes and where a build can differ is in [optimization.md](optimization.md).
 
 ## See Also
 

@@ -984,6 +984,9 @@ export function raw(htmlString: string): { toString(): string };
  * @param elseValue - Value/template to return if false (optional)
  * @returns The appropriate value based on condition
  *
+ * With functions, state read in the branch re-runs only the slot, not the template
+ * (docs/templates.md, when()). The condition is still read by the template.
+ *
  * @example
  * when(isLoggedIn,
  *   html`<p>Welcome!</p>`,

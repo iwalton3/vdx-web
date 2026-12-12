@@ -77,17 +77,17 @@ class ProductionChapter extends TutChapter {
             <p>
                 For a production build you can run the <strong>optimizer</strong> (in
                 <code>vdx-tools.zip</code>) over your own source.
-                It applies fine-grained reactivity at build time and minifies, emitting a transformed
-                copy — your dev files stay untouched:
+                It isolates the slots that read state directly, so that state re-runs the slot and
+                not the template, and minifies. It writes a copy — your dev files stay untouched:
             </p>
             <pre class="ex"><code># minify + source maps into an output dir
 node vdx/tools/optimize.js -i ./src -o ./dist -m -s
 
-# just lint: catch contain()/getter capture bugs, no output
+# just lint: template bindings and contain() captures, no output
 node vdx/tools/optimize.js -i ./src --lint-only</code></pre>
             <div class="callout">
                 The optimizer is entirely opt-in — the un-optimized modules run fine in production.
-                Reach for it when you want the smallest, fastest build. Details in
+                Reach for it when you want a smaller build, or have a big template you don't want to split into components. Details in
                 <a href="https://github.com/iwalton3/vdx-web/blob/main/docs/optimization.md">docs/optimization.md</a>.
             </div>
 

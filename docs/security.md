@@ -119,7 +119,7 @@ html`<div>${malicious}</div>`
 
 ### Style and Script Sinks
 
-Two additional sinks are refused at render time (with a console warning):
+Three additional sinks are refused at render time (with a console warning):
 
 ```javascript
 // ❌ REFUSED - a string style value containing a dangerous CSS construct
@@ -128,6 +128,10 @@ html`<div style="${userControlledCss}"></div>`
 
 // ✅ SAFE - object-form styles set individual properties, no CSS parsing
 html`<div style="${{ color: userColor }}"></div>`
+
+// ❌ REFUSED - the same check on a string placed in a <style> element, also through contain().
+// An array or a nested html`` template in there is NOT checked: never put untrusted CSS in <style>
+html`<style>${userControlledCss}</style>`
 
 // ❌ REFUSED - interpolation inside an inline <script> would execute as JS.
 // No template value is trusted for this; the slot renders nothing.

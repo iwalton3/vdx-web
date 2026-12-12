@@ -163,11 +163,11 @@ ${awaitThen(promise, data => html`<p>${data}</p>`, html`<p>Loading...</p>`)}
 // Trusted HTML only
 ${raw(trustedHtml)}
 
-// Fine-grained reactivity (auto-contain all expressions) - opt() is DEPRECATED (still works in
-// 1.x): use the build-time optimizer, tools/optimize.js (docs/optimization.md)
+// Isolate every slot of one template - opt() is DEPRECATED (still works in 1.x): split into
+// components, use contain(), or run tools/optimize.js at build time (docs/optimization.md)
 import { opt } from './vdx/lib/opt.js';
 template: eval(opt(function() {
-    return html`<p>${this.state.count}</p>`;  // Each ${} is isolated
+    return html`<p>${this.state.count}</p>`;  // State a ${} reads directly re-runs only it
 }))
 ```
 
@@ -357,37 +357,36 @@ this.state.scores.setAll([['a', 1], ['b', 2]]);
 each(this.state.items, item => html`<div>${item.name}</div>`)
 ```
 
-**contain()/opt() require reactive access INSIDE the closure:**
+**`contain()` requires reactive access INSIDE the closure** - it re-runs without the template:
 ```javascript
-// ❌ BAD - Variable captured before template, won't update
+// ❌ BAD - captured outside the boundary, never updates (--lint-only: error)
 const count = this.state.count;
-return html`<p>${count}</p>`;  // contain(() => count) has no dependencies!
+return html`${contain(() => html`<p>${count}</p>`)}`;
 
-// ✅ GOOD - Reactive access inside template
-return html`<p>${this.state.count}</p>`;  // contain(() => this.state.count) works
+// ✅ GOOD - read inside it
+return html`${contain(() => html`<p>${this.state.count}</p>`)}`;
 
-// ✅ GOOD - Use a getter (computed: lazy, cached, auto-disposed; read as a property)
+// ✅ GOOD - a getter (computed: lazy, cached, auto-disposed; read as a property)
 get doubled() { return this.state.count * 2; }
 template() {
-    return html`<p>${this.doubled}</p>`;  // Tracked inside contain()
+    return html`${contain(() => html`<p>${this.doubled}</p>`)}`;
 }
 
-// ✅ ALSO GOOD - Plain method (recomputed on every call, not cached)
-doubled() { return this.state.count * 2; }
-template() {
-    return html`<p>${this.doubled()}</p>`;  // Called inside contain()
-}
+// ✅ ALSO GOOD - a plain method (recomputed on every call, not cached): ${this.doubled()}
 ```
 
-**when()/each() do NOT create boundaries** — captured variables work fine there (the
-template's own effect re-runs); this rule is specific to `contain()`/`opt()`. Function-form
-`when()` branches exist for lazy evaluation, not tracking:
+**Anywhere else a captured name is fine** - an ordinary slot, a `when()` or `each()` callback: the
+template re-runs and passes the new value. (Exception: a `memoEach()` row keeps the names it
+captured until its key or memo changes.)
+
+**Function-form `when()` isolates its branch** - state read in the branch re-runs only that slot, not
+the template. The condition, the value form and `each()` do not isolate:
 ```javascript
-// ✅ FINE - when/each have no boundary; isAdmin still updates
+// isAdmin still updates: the template reads it
 const isAdmin = this.stores.auth.isAdmin;
 ${when(isAdmin, () => html`<admin-panel></admin-panel>`)}
 
-// Function-form branch: only evaluated when shown, so this is null-safe
+// Only the active branch is evaluated, so this is null-safe; a new name re-runs only this slot
 ${when(this.state.user, () => html`<p>${this.state.user.name}</p>`)}
 ```
 
@@ -695,8 +694,9 @@ template() {
 **When to use reactive boundaries:**
 - `contain()` - Isolate frequently updating values (timers, progress, animations)
 - Child components - Moving content to a child naturally isolates its updates
+- Function-form `when(cond, () => ...)` - Already isolates the state its branch reads, not its condition
 
-**Note:** `when()` and `each()` do NOT create boundaries by default - they work like regular JavaScript.
+The value form of `when()` and `each()` do not isolate.
 
 **The rule:** If a template has both high-frequency updates AND expensive content (large lists, complex rendering), use `contain()` or move content to child components.
 
@@ -704,28 +704,30 @@ For virtual scrolling, memoEach invalidation strategies (composite keys, deps, v
 
 ## Build-Time Optimizer
 
-The optimizer applies fine-grained reactivity transformations at build time:
+Splitting a template into components isolates its parts for free. The optimizer is for a monolithic
+template you do not want to split: in its output, state a slot reads directly re-runs only that slot.
+It inserts wrappers and rewrites nothing. See [docs/optimization.md](docs/optimization.md).
 
 ```bash
 # Optimize for production
 node vdx/tools/optimize.js -i ./app -o ./dist
 
-# Check for issues the optimizer CAN'T fix (CI integration)
+# Lint (CI: exit code 2 on an error)
 node vdx/tools/optimize.js -i ./app --lint-only
 ```
 
-**Lint mode (`--lint-only`)** - Detects patterns that break reactivity inside `contain()`:
+**Lint mode (`--lint-only`)** reports, beside the template checks, a name captured by `contain()`:
 ```javascript
-// ❌ DETECTED: contain() callback captures dead value
+// ❌ ERROR: frozen inside the boundary
 const { count } = this.state;
-${contain(() => html`<p>${count}</p>`)}  // count never updates!
+${contain(() => html`<p>${count}</p>`)}  // count never updates
 
-// ✅ SAFE: Access state inside contain()
+// ✅ Read state inside contain()
 ${contain(() => html`<p>${this.state.count}</p>`)}
 
-// ✅ SAFE: when/each work fine with captured variables (no boundaries)
+// ✅ Captured names are fine in when()/each() callbacks
 const { items } = this.state;
-${each(items, item => html`...`)}  // works - parent re-renders when items change
+${each(items, item => html`...`)}  // the template re-runs when items changes
 ```
 
 **Coding assistants should run lint mode to verify contain() callbacks access state correctly.**

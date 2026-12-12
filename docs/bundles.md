@@ -94,7 +94,7 @@ Utility functions for common tasks:
 ```
 
 ### opt.js (~<span data-measure="opt-raw">4</span> KB)
-Runtime `opt()` transformer for fine-grained reactivity (`eval(opt(...))` pattern). **Deprecated** (kept for all of 1.x); use the build-time optimizer instead.
+Runtime `opt()` transformer, which isolates the slots of one template (`eval(opt(...))` pattern). **Deprecated** (kept for all of 1.x); use the build-time optimizer instead.
 
 ### windowing.js (~<span data-measure="windowing-raw">7</span> KB)
 `createWindowing()` virtual-scroll controller for windowed lists (see [performance.md](performance.md#windowed-virtual-scrolling)).

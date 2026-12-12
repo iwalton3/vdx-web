@@ -345,19 +345,16 @@ While VDX runs directly in the browser with no build step, there's an **optional
 
 | Feature | Benefit |
 |---------|---------|
-| **Linting** | Catch reactivity issues before deployment |
-| **Optimization** | Automatic fine-grained reactivity (wrap expressions in `contain()`) |
+| **Linting** | Catch template and reactivity mistakes before deployment |
+| **Optimization** | State a slot reads directly re-runs that slot, not the template |
 | **Minification** | Smaller file sizes with accurate source maps |
 | **Bundling** | Combine framework files with tree-shaking |
 
 ### Quick Start
 
 ```bash
-# Lint for reactivity issues (catches bugs that break fine-grained updates)
+# Lint (CI: exit code 2 on an error)
 node vdx/tools/optimize.js -i ./src -l
-
-# Lint in strict mode (for CI - fail on unfixable issues)
-node vdx/tools/optimize.js -i ./src -l --strict
 
 # Build with minification and source maps
 node vdx/tools/optimize.js -i ./src -o ./dist -m -s
@@ -368,15 +365,16 @@ node vdx/tools/bundler-esm.js
 
 ### What the Optimizer Does
 
-1. **Wraps reactive expressions** - Transforms `${this.state.x}` in templates to use fine-grained reactivity automatically
-2. **Fixes early dereferences** - Inlines `const { x } = this.state` patterns that would break reactivity
-3. **Strips runtime wrappers** - Removes `eval(opt())` calls (they become redundant after build-time optimization)
-4. **Minifies with source maps** - Full JavaScript minification with accurate debugging support
+Splitting a template into components isolates its parts for free. The optimizer is for a template that is too big to re-run and that you do not want to split:
+
+1. **Isolates slots** - State a `${}` reads directly re-runs that slot, not the whole template. It inserts wrappers and rewrites nothing else
+2. **Strips runtime wrappers** - Removes `eval(opt())` calls (they become redundant)
+3. **Minifies with source maps** - Full JavaScript minification with accurate debugging support
 
 ### Why No Dependencies?
 
-The optimizer and bundler are ~3000 lines of vanilla JavaScript each. They:
-- Parse and transform code using custom parsers
+The optimizer and bundler are about 2,000 lines of vanilla JavaScript each, over a shared tokenizer of about 600. They:
+- Read code as tokens, and refuse a file they cannot read
 - Generate source maps with VLQ encoding
 - Perform tree-shaking and dead code elimination
 

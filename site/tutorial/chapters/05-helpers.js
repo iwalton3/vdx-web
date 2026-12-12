@@ -84,12 +84,13 @@ class HelpersChapter extends TutChapter {
             </div>
 
             <div class="callout tip">
-                Unlike <code>contain()</code> (chapter 11), <code>when()</code> and
-                <code>each()</code> don't create reactive boundaries — variables you captured
-                before the call still update fine. The function forms buy you something else:
-                <code>when(cond, () =&gt; …)</code> only evaluates the branch that's actually
-                shown, so the hidden branch can safely reference data that doesn't exist yet
+                A name you captured before the call still updates inside <code>when()</code> and
+                <code>each()</code>, unlike in <code>contain()</code> (chapter 11). The function
+                form, <code>when(cond, () =&gt; …)</code>, does two more things. It only evaluates
+                the branch that's shown, so the hidden branch can safely reference data that
+                doesn't exist yet
                 (<code>when(this.state.user, () =&gt; html\`\${this.state.user.name}\`)</code>).
+                And state read in the branch re-runs only that slot, not the whole template.
             </div>
         `;
     }

@@ -618,13 +618,13 @@ ${when(this.state.isLoggedIn,
 ${this.state.isLoggedIn ? html`<p>Welcome!</p>` : html`<p>Log in</p>`}
 ```
 
-**Performance tip:** When using function forms (passing `() => html\`...\`` instead of `html\`...\``), the framework can cache branches based on the condition value. This avoids re-evaluating both branches on every render - only the active branch is evaluated.
+**The function form isolates its branch.** `when(cond, () => html`…`)` is evaluated by the slot it sits in. State you read in the branch re-runs only that slot, not the template, and a name captured outside the branch still updates. Three things are still read by the template: the condition, the branches of the value form (`when(cond, html`…`)`), and an `each()` callback, including a `when()` that is a whole `each()` item.
 
 ```javascript
-// Template form - both branches evaluated every render
+// Value form - the template evaluates both branches, every time it runs
 ${when(condition, html`<a>...</a>`, html`<b>...</b>`)}
 
-// Function form - only active branch evaluated, cached by condition
+// Function form - the slot evaluates the active branch only
 ${when(condition, () => html`<a>...</a>`, () => html`<b>...</b>`)}
 ```
 
@@ -915,6 +915,8 @@ template() {
 - Small UI sections that update independently from siblings
 - Avoiding expensive sibling re-renders (e.g., long virtualized lists)
 
+If the hot part is already conditional, `when(cond, () => …)` isolates it without a `contain()`.
+
 **When NOT to use:**
 - For one-off or infrequent updates (overhead not worth it)
 - When you need a proper component with props/state (use a real component)
@@ -935,7 +937,7 @@ Use `contain()` when you just need isolation without the overhead of defining a 
 
 **Deprecated** (still working in all of 1.x): `opt()` needs `eval()` at runtime. Use the build-time optimizer, `tools/optimize.js`, instead ([optimization.md](optimization.md)).
 
-The `opt()` function enables Solid-style fine-grained reactivity by automatically wrapping ALL template expressions in `html.contain()`. This gives you the benefits of `contain()` without manually wrapping each expression.
+The `opt()` function does at runtime, for one template, what the build-time optimizer does for all of them: each reactive `${}` is evaluated by its own slot, so state a slot reads directly no longer re-runs the template.
 
 ```javascript
 import { defineComponent, Component, html, when } from './vdx/lib/framework.js';
@@ -963,34 +965,15 @@ export default defineComponent('opt-counter', Counter);
 ```
 
 **What opt() does:**
-
-Transforms template expressions from:
-```javascript
-${this.state.count}
-```
-To:
-```javascript
-${html.contain(() => this.state.count)}
-```
-
-**Benefits:**
-- Changing `count` only updates the count display, not the entire template
-- Changing `name` only updates the heading, not the count
-- Each expression has isolated reactivity automatically
-- No need to manually wrap expressions in `contain()`
-
-**Expressions that are NOT wrapped:**
-- Arrow functions: `${() => this.doSomething()}`
-- Already contained: `${contain(() => ...)}`
-- Control flow: `${when(...)}`, `${each(...)}`, `${memoEach(...)}`
-- Raw content: `${raw(...)}`
-- Slots/children: `${this.props.children}`, `${this.props.slots.xxx}`
+- Changing `count` only updates the count display, and changing `name` only the heading
+- State read in the template body still re-runs the template
+- In templates it transforms, event handlers are left alone, so `on-click="${this.inc}"` works, like `on-click="inc"` or an arrow
+- Also left as written: arrow functions, `contain()`, `when()`, `each()`, `memoEach()`, `raw()`, and `this.props.children` / `this.props.slots`
 
 **When to use opt():**
 - Components with many independent reactive values
 - High-frequency updates (timers, animations, real-time data)
 - Large templates where full re-renders are expensive
-- When you want contain() on every expression without manual wrapping
 
 **CSP Considerations:**
 
@@ -998,80 +981,48 @@ ${html.contain(() => this.state.count)}
 
 **Build-Time Alternative:**
 
-For production builds, use the `optimize.js` script to apply opt() transformations at build time, eliminating the need for `eval()` in deployed code:
+`optimize.js` does the same to every `html`` ` template of a project, with no `eval()`, and strips any `eval(opt())` wrappers:
 
 ```bash
-# Basic usage - optimize all templates
-node vdx/tools/optimize.js --input ./src --output ./dist
-
-# With minification and source maps
 node vdx/tools/optimize.js -i ./src -o ./dist --minify --sourcemap
-
-# Only optimize templates wrapped in eval(opt())
-node vdx/tools/optimize.js -i ./src -o ./dist --wrapped-only
 ```
 
-This transforms ALL `html`` ` templates to use fine-grained reactivity, and strips any existing `eval(opt())` calls since they become redundant.
-
-**Linting for Early Dereference Issues:**
-
-The optimizer can detect "early dereference" patterns that would break reactivity:
-
-```bash
-# Lint-only mode - check for issues without transforming
-node vdx/tools/optimize.js --lint-only -i ./src
-
-# Auto-fix simple issues (replaces captured variables with reactive paths)
-node vdx/tools/optimize.js --auto-fix -i ./src
-
-# Preview auto-fix changes without writing (dry-run)
-node vdx/tools/optimize.js --auto-fix --dry-run -i ./src
-```
-
-The linter categorizes issues as:
-- **Fixable** - Simple dereferences like `const x = this.state.y` that the optimizer or `--auto-fix` can handle
-- **Unfixable** - Computed expressions like `const x = this.state.y + 2` that require manual refactoring
+What it is for, what it changes and where a build can differ from its source: [optimization.md](optimization.md).
 
 ### Important: Reactive Access Inside contain()
 
-A critical requirement for `contain()` and `opt()` to work correctly: **reactive state must be accessed INSIDE the closure, not before it**.
+**State must be read INSIDE a hand-written `contain()`, not before it.** The boundary re-runs without the template, so a name captured outside it keeps its first value:
 
 ```javascript
-// ❌ BAD - Early dereference defeats reactivity
+// ❌ BAD - captured outside the boundary
 template() {
-    const count = this.state.count;           // Accessed HERE
-    const userName = this.stores.auth.name;   // Accessed HERE
+    const count = this.state.count;
 
     return html`
-        <p>${count}</p>           <!-- contain() captures the VALUE, not the getter -->
-        <p>${userName}</p>        <!-- This will NEVER update! -->
+        ${contain(() => html`<p>${count}</p>`)}             <!-- This will NEVER update! -->
     `;
 }
 
-// ✅ GOOD - Reactive access inside template
+// ✅ GOOD - read inside it
 template() {
     return html`
-        <p>${this.state.count}</p>           <!-- Reactive access inside contain() -->
-        <p>${this.stores.auth.name}</p>      <!-- Updates when store changes -->
+        ${contain(() => html`<p>${this.state.count}</p>`)}
     `;
 }
 ```
 
-**Why this matters:**
+`node vdx/tools/optimize.js -i ./src --lint-only` reports the first form as an error.
 
-When `opt()` or `optimize.js` transforms `${count}` to `${html.contain(() => count)}`, the closure captures the *variable* `count`, not the reactive path `this.state.count`. Since `count` was evaluated before the closure was created, the closure has no reactive dependencies - it just returns the captured value forever.
+**In an ordinary slot a captured name is correct**, with or without the optimizer: `${count}` updates, because the template re-runs when `count` changes. It is only coarser than `${this.state.count}`, which an optimized build re-runs alone.
 
 **Note about when(), each(), and memoEach():**
 
-These helpers do NOT create isolated reactive boundaries by default. They work like regular JavaScript - captured variables are fine because the parent template re-renders when state changes:
+A captured name is fine in a `when()` or `each()` callback: the template re-runs when the name's state changes, and hands the helper a new callback.
 
 ```javascript
-// ✅ Both patterns work - captured variables are fine
 template() {
     const isAdmin = this.stores.auth.isAdmin;
 
-    // when() and each() do NOT create reactive boundaries by default
-    // They re-evaluate when the parent template re-renders
     return html`
         ${when(isAdmin, () => html`<admin-panel></admin-panel>`)}
         ${each(this.state.items, item => html`
@@ -1081,25 +1032,20 @@ template() {
 }
 ```
 
-**Note:** `when()` and `each()` do not create isolated reactive boundaries. They work like regular JavaScript - captured variables are fine. Use `contain()` explicitly if you need fine-grained isolation, or use `optimize.js` to automatically wrap expressions for optimal performance.
+The exception is a `memoEach()` row: it keeps the names it captured until its key or memo changes. Which of these isolate what they read: see [when()](#when---conditional-rendering) for the function form; `each()` does not.
 
-**For computed values, use methods or inline expressions:**
+**A computed value used in a `contain()`** follows the same rule: compute it inside, or in a getter or method:
 
 ```javascript
-// ❌ BAD - Computed variable loses reactivity
+// ❌ BAD - computed outside the boundary
 template() {
     const doubled = this.state.count * 2;
-    const fullName = `${this.state.firstName} ${this.state.lastName}`;
-
-    return html`<p>${doubled}</p><p>${fullName}</p>`;
+    return html`${contain(() => html`<p>${doubled}</p>`)}`;
 }
 
-// ✅ GOOD Option 1 - Inline expressions
+// ✅ GOOD Option 1 - Compute it inside
 template() {
-    return html`
-        <p>${this.state.count * 2}</p>
-        <p>${this.state.firstName} ${this.state.lastName}</p>
-    `;
+    return html`${contain(() => html`<p>${this.state.count * 2}</p>`)}`;
 }
 
 // ✅ GOOD Option 2 - Getters become computeds (lazy, cached, read as properties)
@@ -1110,7 +1056,7 @@ get fullName() {
     return `${this.state.firstName} ${this.state.lastName}`;
 }
 template() {
-    return html`<p>${this.doubled}</p><p>${this.fullName}</p>`;
+    return html`${contain(() => html`<p>${this.doubled}</p><p>${this.fullName}</p>`)}`;
 }
 
 // ✅ GOOD Option 3 - Plain methods (recomputed on every call)
@@ -1118,7 +1064,7 @@ doubled() {
     return this.state.count * 2;
 }
 template() {
-    return html`<p>${this.doubled()}</p>`;
+    return html`${contain(() => html`<p>${this.doubled()}</p>`)}`;
 }
 
 // ⚠️ Legacy options format: computeds go in the `computed: {}` option and

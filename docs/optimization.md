@@ -1,18 +1,12 @@
 # Optimization & Linting Guide
 
-This guide covers how to use the VDX optimizer for build-time transformations, linting, and production builds.
+This guide covers the build-time optimizer, the lints it runs, and production builds.
 
 ## Quick Reference
 
 ```bash
-# Development linting - find all issues
+# Lint (CI: exit code 2 on an error)
 node vdx/tools/optimize.js -i ./app -l
-
-# CI linting - fail on unfixable issues only
-node vdx/tools/optimize.js -i ./app -l --strict
-
-# Auto-fix simple issues
-node vdx/tools/optimize.js -i ./app --auto-fix
 
 # Build with optimization
 node vdx/tools/optimize.js -i ./app -o ./dist
@@ -21,29 +15,72 @@ node vdx/tools/optimize.js -i ./app -o ./dist
 node vdx/tools/optimize.js -i ./app -o ./dist -m -s
 ```
 
-## What the Optimizer Does
+## What the Optimizer Is For
 
-The optimizer transforms your code for fine-grained reactivity without requiring runtime `eval()`:
+A component's `template()` re-runs when any state it read changes. In most apps that is cheap, and
+where it is not, splitting the template into components isolates each part for free: a component
+re-renders on its own state and props.
 
-1. **Wraps reactive expressions** - Transforms `${expr}` in `html`` templates to `${html.contain(() => expr)}`
-2. **Fixes early dereferences** - Inlines `const x = this.state.y` into template expressions
-3. **Strips eval(opt())** - Removes redundant runtime wrappers
-4. **Optionally minifies** - JavaScript minification with source maps
+`contain()` and the optimizer are for the other case: one big template that is too expensive to
+re-run and that you do not want to refactor. Try these first, in this order:
 
-### Before Optimization
+1. **Split it into components.**
+2. **Put the expensive part in a `contain()` by hand**, so the rest of the template can re-run
+   without it:
+
+   ```javascript
+   ${contain(() => html`<ul>${each(this.state.items, i => html`<li>${i.name}</li>`, i => i.id)}</ul>`)}
+   ```
+
+   Keep the `html` wrapper inside: a list directly in `contain()` is rebuilt whole on every change.
+3. **Run the optimizer**, which isolates slots without any change to your source.
+
+### What It Does
+
+1. **Isolates slots.** A `${}` that reads `this.state`, `this.stores` or `this.props` directly, or a
+   member of a local that holds one (`const cart = this.stores.cart` ... `${cart.count}`), no longer
+   re-runs the template when that state changes: only the slot is evaluated again.
+2. **Strips `eval(opt())`** wrappers, which become redundant.
+3. **Optionally minifies**, with source maps.
+
+It only inserts the wrappers. Nothing in your code is renamed, moved or removed:
+
 ```javascript
+// Source
 template() {
-    const { count } = this.state;
-    return html`<div>${count}</div>`;
+    const { label } = this.state;
+    return html`<div title="${label}">${this.state.count}</div>`;
+}
+
+// Built
+template() {
+    const { label } = this.state;
+    return html`<div title="${label}">${html.live(() => (this.state.count))}</div>`;
 }
 ```
 
-### After Optimization
-```javascript
-template() {
-    return html`<div>${html.contain(() => (this.state.count))}</div>`;
-}
-```
+In the output, `html.live(() => ...)` marks a slot the build has isolated; it is internal, so write
+`contain()` in your own code. The output needs a framework build that has it: copy the tools and the
+framework from the same release.
+
+State read in the template body, such as `label` above, still re-runs the template. That is correct,
+only coarse; to isolate it, read `this.state.label` in the slot. Slots that are a whole `when()`,
+`each()`, `memoEach()`, `contain()` or `raw()`, and event handlers, are left as written; the slots
+inside their templates are isolated like any other.
+
+### Where a Build Can Differ From Its Source
+
+An isolated slot is evaluated less often than the template was, and apart from it. Four things follow:
+
+- **Non-reactive values are refreshed less.** `untracked()` data, `Date.now()` or a module variable
+  elsewhere in the template was refreshed whenever any state re-ran the template. It no longer is when
+  that state is read only in isolated slots. The same holds beside any `contain()`.
+- **An error thrown in an isolated slot does not reach `renderError()`.** The slot keeps its last value
+  (or stays empty), the error is logged, and the slot recovers when its state does. The same holds in
+  any `contain()`.
+- **A `let` reassigned after the template literal** is read with its later value.
+- **A `memoEach()` row that reads state or a prop in a slot updates in the build.** In the source the
+  row keeps its text until its key or memo changes.
 
 ## CLI Options
 
@@ -55,35 +92,46 @@ template() {
 | `--sourcemap` | `-s` | Generate source maps (implies --minify) |
 | `--wrapped-only` | | Only optimize `eval(opt())` wrapped templates |
 | `--lint-only` | `-l` | Check for issues without transforming |
-| `--strict` | | With --lint-only: only show unfixable issues |
+| `--strict` | | Accepted and changes nothing: `--lint-only` runs every check |
 | `--templates-only` | | Run only the template binding lint (implies --lint-only) |
 | `--disable` | | Skip template-lint checks by id, e.g. `--disable t1-handler` |
 | `--include-tests` | | Template-lint `tests/` trees too (skipped by default) |
-| `--auto-fix` | | Fix simple patterns in-place |
-| `--verbose` | `-v` | Show detailed processing info |
+| `--verbose` | `-v` | Show detailed processing info, and the lint's advice |
 | `--dry-run` | | Preview without writing files |
 | `--help` | `-h` | Show help message |
 
-## Linting Modes
-
-### Development Linting
-
-Check all files for issues that break reactivity:
+## Linting
 
 ```bash
 node vdx/tools/optimize.js -i ./app -l
 ```
 
-This shows both:
-- **Fixable issues** - The optimizer will fix these automatically
-- **Unfixable issues** - You must fix these manually
+Exit codes: `0` when there are no errors, `2` when there are. Warnings and advice never affect the
+exit code; advice is shown with `--verbose`.
 
-Exit codes:
-- `0` - No issues
-- `1` - Fixable issues found
-- `2` - Unfixable issues found
+### Captured Names
 
-Two class-component checks run in both modes, and are always unfixable:
+A name captured outside a hand-written `contain()` is an **error**. The boundary re-runs without the
+template, so the name freezes there, in the source and in the build:
+
+```javascript
+const { count } = this.state;
+// error - this will never update
+${contain(() => html`<p>${count}</p>`)}
+// correct - read it inside
+${contain(() => html`<p>${this.state.count}</p>`)}
+```
+
+A value computed from state is the same case: compute it inside the `contain()`, or make it a getter.
+The lint looks at the first `template()` in a file.
+
+A name captured in the template body and read in an ordinary slot, or in a `when()` or `each()`
+callback, is correct. With `--verbose` the lint mentions the ordinary slots as advice: the template
+re-runs when that state changes, and reading the state in the slot isolates it.
+
+### Class Components
+
+Two checks, both errors:
 - a class field that shadows a declared prop (or `children`/`slots`/`style`) - put the default
   in `static props`;
 - **a constructor write to a `linked()` key** - the marker is installed when the constructor
@@ -98,45 +146,12 @@ Two class-component checks run in both modes, and are always unfixable:
   (`items.forEach(...)`), a write through an alias (`const s = this.state; s.value = 1`), a
   compound write (`this.state.value += 1`), and code written without semicolons.
 
-### CI/Strict Linting
-
-For CI pipelines, use `--strict` to only fail on issues the optimizer can't fix:
-
-```bash
-node vdx/tools/optimize.js -i ./app -l --strict
-```
-
-Exit codes:
-- `0` - No unfixable issues (code is ready for optimization)
-- `1` - Unfixable issues found (must fix manually)
-
-### Auto-Fix
-
-Automatically fix simple early dereference patterns:
-
-```bash
-# Preview fixes
-node vdx/tools/optimize.js -i ./app --auto-fix --dry-run
-
-# Apply fixes
-node vdx/tools/optimize.js -i ./app --auto-fix
-```
-
-Auto-fix handles:
-- `const x = this.state.y` → replaced with `this.state.y`
-- `const { x, y } = this.state` → replaced with `this.state.x`, `this.state.y`
-
-Auto-fix **cannot** handle:
-- Computed expressions: `const x = this.state.y + 1`
-- Logical operations: `const x = this.state.y || default`
-- Function calls: `const x = fn(this.state.y)`
-
 ### Template Binding Lint
 
 TypeScript (with class components) checks every `${...}` interpolation, but the
 template HTML itself is an opaque string to it. The template lint covers the
-string-form bindings TS cannot reach. It runs automatically in both `--lint-only`
-modes, or by itself:
+string-form bindings TS cannot reach. It runs with
+`--lint-only`, or by itself:
 
 ```bash
 node vdx/tools/optimize.js -i ./app --templates-only
@@ -148,6 +163,9 @@ Checks (design spec: `docs/proposals/template-lint-spec.md`). Severities:
 **error** fails the run, **warn** is printed but never affects exit codes,
 **info** is shown only with `--verbose` (always shown by the standalone CLI):
 
+- **t0-scan** (error) — the file could not be tokenized, so nothing in it was
+  checked. The message names the line. The optimizer and the bundler refuse the
+  same files.
 - **t1-handler** (error) — `on-*="name"` string handlers must name a callable
   member of the enclosing component: a method, a class field / `this.x =`
   assignment, a declared prop (props may hold functions), or a framework/native
@@ -234,70 +252,7 @@ Suppress a finding with a comment on the line above it, naming the check id
 <button on-click="attachedAtRuntime">OK</button>
 ```
 
-Fixture suite: `node scripts/test-template-lint.mjs`.
-
-## Error Categories
-
-### 1. Early Dereferences (Fixable)
-
-Variables extracted from state before the template:
-
-```javascript
-// ⚠️ FIXABLE - optimizer will inline
-const { count } = this.state;
-return html`<div>${count}</div>`;
-```
-
-### 2. Captured Variables in Callbacks (Fixable)
-
-Variables captured in arrow functions lose reactivity:
-
-```javascript
-// ⚠️ FIXABLE - optimizer will inline
-const { count } = this.state;
-${when(condition, () => html`<span>${count}</span>`)}
-```
-
-### 3. Stale Arguments (UNFIXABLE)
-
-Computed values passed to helpers become stale:
-
-```javascript
-// ❌ UNFIXABLE - must refactor manually
-const items = data.slice(this.state.start, this.state.end);
-${memoEach(items, item => html`<div>${item.name}</div>`)}
-```
-
-**Fix:** Move the computation inside the helper or use a different pattern:
-
-```javascript
-// ✅ CORRECT - computation inside each iteration
-${memoEach(
-    this.state.data,
-    (item, idx) => {
-        if (idx < this.state.start || idx >= this.state.end) return null;
-        return html`<div>${item.name}</div>`;
-    },
-    item => item.id
-)}
-```
-
-### 4. Complex Dereferences (UNFIXABLE)
-
-Computed expressions can't be automatically inlined:
-
-```javascript
-// ❌ UNFIXABLE - expression is computed
-const displayName = this.state.user?.name || 'Guest';
-return html`<div>${displayName}</div>`;
-```
-
-**Fix:** Move computation into template:
-
-```javascript
-// ✅ CORRECT - expression in template
-return html`<div>${this.state.user?.name || 'Guest'}</div>`;
-```
+Fixture suite: `node tools/scripts/test-template-lint.mjs`.
 
 ## Build Commands
 
@@ -369,21 +324,21 @@ node vdx/tools/optimize.js -i ./src -o ./dist -m -s
 
 1. Write code normally with `this.state.x` in templates
 2. Run linting periodically: `node vdx/tools/optimize.js -i ./app -l`
-3. Fix unfixable issues as they arise
+3. Fix the errors as they arise
 
 ### Pre-Commit
 
 Add to your pre-commit hook:
 
 ```bash
-node vdx/tools/optimize.js -i ./app -l --strict || exit 1
+node vdx/tools/optimize.js -i ./app -l || exit 1
 ```
 
 ### CI/CD
 
 ```yaml
 # In your CI config
-- run: node vdx/tools/optimize.js -i ./app -l --strict
+- run: node vdx/tools/optimize.js -i ./app -l
 - run: node vdx/tools/optimize.js -i ./app -o ./dist -m -s
 ```
 
@@ -420,18 +375,10 @@ Without `--sourcemap`, all content (JS, CSS, HTML templates) is fully minified f
 
 ## Troubleshooting
 
-### "Unfixable early dereference" Error
+### "could not be tokenized, nothing written"
 
-The optimizer can't inline computed expressions. Refactor to keep reactive expressions in templates:
-
-```javascript
-// ❌ Can't fix
-const x = this.state.count * 2;
-return html`<div>${x}</div>`;
-
-// ✅ Fixed
-return html`<div>${this.state.count * 2}</div>`;
-```
+The optimizer refuses a file it cannot read rather than guess at it. If the file runs in a browser,
+exclude it with `--exclude` and report it.
 
 ### CSP "unsafe-eval" Required
 
@@ -482,10 +429,9 @@ When stripping imports during bundling, generate alias declarations:
 // Bundle needs: const preactRender = render;
 ```
 
-**Regex Literal Detection in Minifiers:**
-Detect regex vs division by checking the previous token:
-- After `=`, `(`, `[`, `,`, `return`, `{` → likely regex
-- After identifier, `)`, `]`, `}` → likely division
+**One tokenizer:**
+`tools/js-tokens.js` decides what is a regex, a string, a template or code for the lint, the optimizer
+and both minifiers. Its header lists the known limits.
 
 ### Template Compiler Internals
 
