@@ -294,6 +294,39 @@ That ruling rested on the matrix being red on v1.2.0 too. It is not: the v1.2.0 
       live: D5's own framework test reaches it. The matrix lacks a default-then-`undefined`
       transition and a NaN-default prop; the same branch adds both.
 
+## Deferred from the 1.4 tokenizer regroup (2026-12-12)
+
+Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `progress.md`,
+`consult/`), and the spike's, `triage/2026-12-11-v1-4-tiers-1-3-codex/spike-report.md`.
+
+- [ ] **A template compiler, after 1.4.** Owner (2026-12-12): "let's leave the compiler idea as a
+      backlog item for after v1.4". It replaces any idea of a smarter optimizer. First step, no code:
+      hand-compile the music app's three slowest templates. Stop if none improves by a frame, or if
+      inlining by hand does as well (`consult/fable-2-compiler.md`).
+- [ ] **A throw in a `contain()` or an isolated slot does not reach `renderError()`.** The slot keeps
+      its last value, the error is logged, and the slot recovers when its state does; in a plain slot
+      the fallback renders. True of every build since the optimizer exists. The fix has to settle how a
+      boundary that failed on its first render recovers, so it needs a design.
+- [ ] **`<style>${[css]}</style>` and `<style>${html`${css}`}</style>` pass a CSS construct the plain
+      string is refused for** (`@import`, `expression()`), in any slot. Owner (2026-12-12): "backlog is
+      fine for the other two style forms, someone putting content into <style> like that is already
+      odd". Where to start: `slotInSvg` is handed down through `materialize()` and
+      `materializeArray()` in `template-renderer.js`; an under-`<style>` flag can follow it.
+- [ ] **Token shapes the tools still misread.** 0 live instances in lib, ui, examples, site and the
+      music app. A concise arrow's `await`/`yield` reading carried across a ternary; `*if(){}` as a
+      method; `extends /re/`; `class C{async` newline `*f(){}}` merged silently; `()=>{}/*` newline
+      `*/++x`. The limits are listed at the top of `tools/js-tokens.js`.
+- [ ] **`--wrapped-only` and inline page scripts.** `data-type`, `type=""` and `text/plain` scripts,
+      and a plain page with an unterminated script, are read wrongly by `processHtmlFile()`.
+- [ ] **One pass that owns template text.** The minifier's HTML and CSS handling works on text: `</pre>`
+      inside an attribute, `$ {`, `styles:` as a label.
+- [ ] **Compare minified output with its source by parse tree** (dev-time, TypeScript from another
+      checkout, as `tools/scripts/oracle-js-tokens.mjs`). It would check what the line-break flags
+      assume.
+- [ ] **The capture lint looks at the first `template()` of a file.** A name captured by a `contain()`
+      in a second component of the same file is not reported, and neither is one read from
+      `this.props`. Older than this round.
+
 ## Post-v1: known small issues (LOW, from the 2026-07-12 review)
 
 - Parser edges: unquoted attr values containing `/` truncate (`href=/docs`);
