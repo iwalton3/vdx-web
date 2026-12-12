@@ -30,7 +30,7 @@ const text=source.slice(startPos,i);return{text,end:i};}
 export function extractExpressionsDebug(source){return extractExpressions(source,true);}
 function isEscaped(source,pos){let count=0;let p=pos-1;while (p>=0&&source[p]==='\\'){count++;p--;}
 return count%2===1;}
-function shouldSkipWrapping(expr){const trimmed=expr.trim();if (/^(contain|raw|html\.contain|memoEach|when|each)\s*\(/.test(trimmed)){return true;}
+function shouldSkipWrapping(expr){const trimmed=expr.trim();if (/^(contain|raw|html\.contain|html\.live|memoEach|when|each)\s*\(/.test(trimmed)){return true;}
 if (/\braw\s*\(/.test(trimmed)){return true;}
 if (/^\([^)]*\)\s*=>/.test(trimmed)||/^\w+\s*=>/.test(trimmed)){return true;}
 if (/^function\s*[\w]*\s*\(/.test(trimmed)){return true;}
@@ -39,7 +39,7 @@ if (/^async\s+function\s*[\w]*\s*\(/.test(trimmed)){return true;}
 if (/^this\.props\.(children|slots)\b/.test(trimmed)){return true;}
 return false;}
 function mangleTemplateSource(source){const expressions=extractExpressions(source);let result=source;for (let i=expressions.length-1;i>=0;i--){const{start,end,expr}=expressions[i];if (shouldSkipWrapping(expr)){continue;}
-const wrapped='${html.contain(() => ('+expr+'))}';result=result.slice(0,start)+wrapped+result.slice(end);}
+if (/\son-[^\s=]+\s*=\s*["']?$/.test(source.slice(0,start))) continue;const wrapped='${html.live(() => ('+expr+'))}';result=result.slice(0,start)+wrapped+result.slice(end);}
 return result;}
 export{convertArrowToFunction,extractExpressions,shouldSkipWrapping,mangleTemplateSource};
 //# sourceMappingURL=opt.js.map
