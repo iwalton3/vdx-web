@@ -80,6 +80,7 @@ try {
         const cap = lintRun('capture/contain', ...flags);
         check(`a name captured by a hand-written contain() is an error (${label})`, cap.status === 2
             && /'label'[^\n]*read this\.state\.q inside the contain\(\)/.test(cap.out) && /'twice'[^\n]*inside the contain\(\)/.test(cap.out) && /'r' \(this\.state\.r with a default\)/.test(cap.out), `exit ${cap.status} ${cap.out.slice(60, 400)}`);
+        check(`capture lint: the second template() of a file is looked at (${label})`, /second\.js[\s\S]*Line 7: contain\(\) captures 'name'/.test(cap.out), cap.out.slice(60, 400));
         const clean = lintRun('capture/clean', ...flags);
         for (const f of fs.readdirSync(path.join(FIX, 'capture/clean')))
             check(`capture lint: ${f} is clean (${label})`, !clean.out.includes(f), clean.out.slice(60, 500));

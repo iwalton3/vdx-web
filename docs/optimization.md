@@ -123,7 +123,6 @@ ${contain(() => html`<p>${this.state.count}</p>`)}
 ```
 
 A value computed from state is the same case: compute it inside the `contain()`, or make it a getter.
-The lint looks at the first `template()` in a file.
 
 A name captured in the template body and read in an ordinary slot, or in a `when()` or `each()`
 callback, is correct. With `--verbose` the lint mentions the ordinary slots as advice: the template

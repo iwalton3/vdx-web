@@ -323,9 +323,8 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
 - [ ] **Compare minified output with its source by parse tree** (dev-time, TypeScript from another
       checkout, as `tools/scripts/oracle-js-tokens.mjs`). It would check what the line-break flags
       assume.
-- [ ] **The capture lint looks at the first `template()` of a file.** A name captured by a `contain()`
-      in a second component of the same file is not reported, and neither is one read from
-      `this.props`. Older than this round.
+- [ ] **The capture lint does not know names read from `this.props`.** One captured by a `contain()` is
+      not reported. Older than this round.
 
 ## Post-v1: known small issues (LOW, from the 2026-07-12 review)
 

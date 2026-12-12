@@ -257,56 +257,65 @@ function shouldSkipWrapping(expr) {
 // =============================================================================
 
 /**
- * Detect locals of the file's first template() that hold reactive state.
+ * Detect the locals that hold reactive state, per template() of the file.
  *
- * Returns
+ * Returns { tokens, scopes }: the source's tokens, and for each template() (the whole source when
+ * there is none, as in a test file)
  *   - simple: Map of name -> the path it holds (const x = this.state.y, const { x } = this.state)
- * *   - computed: Map of name -> { path, reason } (const x = this.state.y + 2, { x = 1 } = this.state)
- *   - range: [start, end] of that template() in the source - a local cannot be captured outside it
- *   - tokens: the source's tokens
+ *   - computed: Map of name -> { path, reason } (const x = this.state.y + 2, { x = 1 } = this.state)
+ *   - range: [start, end] in the source - a local cannot be captured outside its template()
  */
 function detectEarlyDereferences(source) {
-    // Find template() function - look for template() { or template: function() {
-    const templateMatch = source.match(/\btemplate\s*\(\s*\)\s*\{|\btemplate\s*:\s*function\s*\(\s*\)\s*\{/);
     // Throws TokenizeError on a source the tokenizer refuses: the caller reports the file
     const tokens = tokenize(source);
     const starts = codeStarts(tokens);
-    if (!templateMatch) {
-        // No template function - check the whole source (for test files)
-        return { ...detectDereferencesInSource(source, (i) => starts.has(i)), range: [0, source.length], tokens };
+    const scopes = [];
+    const templateRe = /\btemplate\s*\(\s*\)\s*\{|\btemplate\s*:\s*function\s*\(\s*\)\s*\{/g;
+    for (let m; (m = templateRe.exec(source)) !== null;) {
+        if (!starts.has(m.index)) continue;         // text in a comment, a string or markup
+        scopes.push(detectInTemplate(source, m.index, closingBrace(tokens, templateRe.lastIndex - 1), starts));
     }
-
-    // Extract template function body
-    const templateStart = templateMatch.index + templateMatch[0].length;
-
-    // Find the end of the template function (matching brace)
-    let depth = 1;
-    let i = templateStart;
-    while (i < source.length && depth > 0) {
-        if (source[i] === '{') depth++;
-        else if (source[i] === '}') depth--;
-        i++;
+    if (scopes.length === 0) {
+        scopes.push({ ...detectDereferencesInSource(source, (i) => starts.has(i)), range: [0, source.length] });
     }
-    const templateBody = source.slice(templateMatch.index, i);
-    const range = [templateMatch.index, i];
+    return { tokens, scopes };
+}
+
+/** End offset of the block whose `{` is at `open`, by tokens: a brace in a string or a regex is not one. */
+function closingBrace(tokens, open) {
+    let depth = 0;
+    for (const t of tokens) {
+        if (t.t === 'tpl' && t.s < open && open < t.e) {
+            for (const ex of t.exprs) if (ex.s <= open && open < ex.e) return closingBrace(ex.tokens, open);
+        }
+        if (t.s < open || t.t !== 'p') continue;
+        if (t.v === '{') depth++;
+        else if (t.v === '}' && --depth === 0) return t.e;
+    }
+    return tokens.length ? tokens[tokens.length - 1].e : open;
+}
+
+/** One scope of detectEarlyDereferences(): the template() at source[start..end]. */
+function detectInTemplate(source, start, end, starts) {
+    const templateBody = source.slice(start, end);
+    const range = [start, end];
 
     // Find first html`` in template body
     const firstHtml = templateBody.indexOf('html`');
-    if (firstHtml === -1) return { simple: new Map(), computed: new Map(), range, tokens };
+    if (firstHtml === -1) return { simple: new Map(), computed: new Map(), range };
 
     // Only look for dereferences BEFORE the first html`` call
     const preHtmlSection = templateBody.slice(0, firstHtml);
 
-    const result = detectDereferencesInSource(preHtmlSection, (i) => starts.has(templateMatch.index + i));
+    const result = detectDereferencesInSource(preHtmlSection, (i) => starts.has(start + i));
 
     // Also look for dereferences inside callback bodies that contain nested html`` calls.
     // These are problematic if used in a NESTED contain() (boundary between def and usage).
     // We track positions so the linter can check if def is inside/outside usage region.
-    // Pass templateBodyOffset so positions are in SOURCE coordinates (not templateBody-relative)
-    const templateBodyOffset = templateMatch.index;
-    detectNestedCallbackDereferences(templateBody, result, templateBodyOffset, (i) => starts.has(i));
+    // Pass start so positions are in SOURCE coordinates (not templateBody-relative)
+    detectNestedCallbackDereferences(templateBody, result, start, (i) => starts.has(i));
 
-    return { ...result, range, tokens };
+    return { ...result, range };
 }
 
 /**
@@ -574,15 +583,8 @@ function detectDereferencesInSource(source, isCode = null) {
  */
 function lintEarlyDereferences(source, filename = '') {
     const issues = [];
-    const { simple, computed, range, tokens } = detectEarlyDereferences(source);
-
-    if (simple.size === 0 && computed.size === 0) {
-        return issues;
-    }
-
-    const held = new Map();     // name -> { path, reason? (computed), defRegionStart?, defRegionEnd? (declared in a callback) }
-    for (const [name, info] of simple) held.set(name, typeof info === 'string' ? { path: info } : info);
-    for (const [name, info] of computed) held.set(name, info);
+    const { tokens, scopes } = detectEarlyDereferences(source);
+    let held, range;            // of the scope being walked
 
     const isP = (t, ...vs) => !!t && t.t === 'p' && vs.includes(t.v);
     const seen = new Set();
@@ -629,7 +631,13 @@ function lintEarlyDereferences(source, filename = '') {
             }
         }
     };
-    walk(tokens, 0, tokens.length, null, false);
+    for (const scope of scopes) {
+        range = scope.range;
+        held = new Map();       // name -> { path, reason? (computed), defRegionStart?, defRegionEnd? (declared in a callback) }
+        for (const [name, info] of scope.simple) held.set(name, typeof info === 'string' ? { path: info } : info);
+        for (const [name, info] of scope.computed) held.set(name, info);
+        if (held.size) walk(tokens, 0, tokens.length, null, false);
+    }
     return issues;
 }
 
