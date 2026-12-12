@@ -1,18 +1,16 @@
 /**
  * VDX Template Optimizer - TypeScript Definitions
  *
- * Fine-grained reactivity optimization for templates.
+ * Isolates the slots of one template at runtime.
  */
 
 /**
- * Enable fine-grained reactivity by transforming a template function to wrap
- * all expressions in `html.contain()`. Use with `eval()` for runtime transformation.
+ * Transform a template function so that each reactive `${}` is evaluated by its
+ * own slot: state a slot reads directly no longer re-runs the template. Use with
+ * `eval()`. State read in the template body still re-runs the template.
  *
- * Each `${expression}` becomes `${html.contain(() => expression)}`, creating
- * isolated reactive boundaries so that changes to one expression don't trigger
- * re-renders of other expressions in the same template.
- *
- * **Expressions that are NOT wrapped:**
+ * **Expressions that are left alone:**
+ * - Event handlers: `on-click="${this.inc}"`
  * - Arrow functions: `${() => handler}`
  * - Already contained: `${contain(() => ...)}`
  * - Control flow: `${when(...)}`, `${each(...)}`, `${memoEach(...)}`

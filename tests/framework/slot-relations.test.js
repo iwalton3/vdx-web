@@ -1,5 +1,5 @@
 /**
- * Metamorphic relation over slot values: contain(() => v) == v.
+ * Metamorphic relation over slot values: contain(() => v) == v, and html.live(() => v) == v.
  *
  * Ordinary slots and containment classify the value they are handed in two
  * separate dispatchers (instantiateSlot), and the structural review found them
@@ -67,6 +67,11 @@ class SrContain extends Component {
     tpl = CURRENT;
     template() { return html`<div class="p">${contain(() => this.tpl())}</div>`; }
 }
+class SrLive extends Component {
+    tpl = CURRENT;
+    template() { return html`<div class="p">${html.live(() => this.tpl())}</div>`; }
+}
+defineComponent('sr-live', SrLive);
 defineComponent('sr-plain', SrPlain);
 defineComponent('sr-contain', SrContain);
 
@@ -95,6 +100,14 @@ describe('Slot Relations', function(it) {
             } else {
                 assert.equal(contained, plain, `contain() must render ${kind} the way a plain slot does`);
             }
+        });
+    }
+});
+
+describe('Slot Relations - html.live()', function(it) {
+    for (const [kind, factory] of Object.entries(KINDS)) {
+        it(`html.live(() => v) == v for ${kind}`, async () => {
+            assert.equal(await render('sr-live', factory), await render('sr-plain', factory));
         });
     }
 });

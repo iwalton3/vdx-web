@@ -146,38 +146,38 @@ describe('opt() - Skip Wrapping Rules', function(it) {
 
 describe('opt() - Source Mangling', function(it) {
 
-    it('wraps simple expression in html.contain', async () => {
+    it('wraps simple expression in html.live', async () => {
         const source = 'function() { return html`<div>${this.state.count}</div>`; }';
         const result = mangleTemplateSource(source);
-        assert.ok(result.includes('html.contain(() => (this.state.count))'));
+        assert.ok(result.includes('html.live(() => (this.state.count))'));
     });
 
     it('wraps multiple expressions', async () => {
         const source = 'function() { return html`<div>${this.state.a} and ${this.state.b}</div>`; }';
         const result = mangleTemplateSource(source);
-        assert.ok(result.includes('html.contain(() => (this.state.a))'));
-        assert.ok(result.includes('html.contain(() => (this.state.b))'));
+        assert.ok(result.includes('html.live(() => (this.state.a))'));
+        assert.ok(result.includes('html.live(() => (this.state.b))'));
     });
 
     it('does NOT wrap when() (condition evaluated early)', async () => {
         const source = 'function() { return html`<div>${when(this.state.loading, html`...`)}</div>`; }';
         const result = mangleTemplateSource(source);
         // when() should NOT be wrapped - condition is evaluated before callback runs
-        assert.ok(!result.includes('html.contain(() => (when('));
+        assert.ok(!result.includes('html.live(() => (when('));
     });
 
     it('does NOT wrap each() (array evaluated early)', async () => {
         const source = 'function() { return html`<div>${each(this.state.items, item => html`...`)}</div>`; }';
         const result = mangleTemplateSource(source);
         // each() should NOT be wrapped - array is evaluated before callback runs
-        assert.ok(!result.includes('html.contain(() => (each('));
+        assert.ok(!result.includes('html.live(() => (each('));
     });
 
     it('does NOT wrap contain()', async () => {
         const source = 'function() { return html`<div>${contain(() => this.state.x)}</div>`; }';
         const result = mangleTemplateSource(source);
         // Should NOT have double-wrapping
-        assert.ok(!result.includes('html.contain(() => (contain('));
+        assert.ok(!result.includes('html.live(() => (contain('));
         // Original contain should remain
         assert.ok(result.includes('contain(() => this.state.x)'));
     });
@@ -186,13 +186,13 @@ describe('opt() - Source Mangling', function(it) {
         const source = 'function() { return html`<div>${() => this.state.x}</div>`; }';
         const result = mangleTemplateSource(source);
         // Should NOT wrap the arrow function
-        assert.ok(!result.includes('html.contain(() => (()'));
+        assert.ok(!result.includes('html.live(() => (()'));
     });
 
     it('handles complex nested expressions', async () => {
         const source = 'function() { return html`<div>${this.state.items.filter(x => x.active).length}</div>`; }';
         const result = mangleTemplateSource(source);
-        assert.ok(result.includes('html.contain(() => (this.state.items.filter(x => x.active).length))'));
+        assert.ok(result.includes('html.live(() => (this.state.items.filter(x => x.active).length))'));
     });
 
 });
@@ -216,11 +216,11 @@ describe('opt() - Full Function', function(it) {
         assert.ok(!result.includes('=>'));
     });
 
-    it('wraps expressions in html.contain', async () => {
+    it('wraps expressions in html.live', async () => {
         const result = opt(function() {
             return html`<div>${this.state.count}</div>`;
         });
-        assert.ok(result.includes('html.contain(() => (this.state.count))'));
+        assert.ok(result.includes('html.live(() => (this.state.count))'));
     });
 
     it('can be evaled to a function', async () => {
@@ -377,6 +377,24 @@ describe('opt() - Integration with Components', function(it) {
         } finally {
             container.remove();
         }
+    });
+
+    it('leaves an event handler alone, so it fires', async () => {
+        let calls = 0;
+        defineComponent('opt-test-handler', {
+            data() { return { count: 0 }; },
+            methods: { inc() { calls++; this.state.count++; } },
+            template: eval(opt(function() {
+                return html`<button on-click="${this.inc}">${this.state.count}</button>`;
+            }))
+        });
+        const el = document.body.appendChild(document.createElement('opt-test-handler'));
+        flushRenders();
+        el.querySelector('button').click();
+        flushRenders();
+        assert.equal(calls, 1);
+        assert.equal(el.textContent.trim(), '1');
+        el.remove();
     });
 
 });
