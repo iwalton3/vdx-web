@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * VDX Optimizer - Build-Time opt() Transformations
+ * VDX Optimizer
  *
- * Copies source files while applying fine-grained reactivity transformations.
- * Wraps ${...} expressions in html`` templates with html.contain() for
- * Solid-style fine-grained reactivity without runtime eval().
+ * Copies source files, wrapping each reactive ${} of the html`` templates in
+ * html.live(): state a slot reads directly re-runs that slot, not the template.
+ * It inserts the wrappers and changes nothing else. See docs/optimization.md.
  *
  * Default mode: Optimizes ALL html`` templates (not just eval(opt()) wrapped)
  * --wrapped-only: Only optimize templates wrapped in eval(opt())
@@ -38,7 +38,7 @@ import {
     serializeRegistry,
     isDefaultExcluded as isTemplateLintExcluded,
 } from './template-lint.js';
-import { tokenize, minify, rewriteEmbedded, TokenizeError } from './js-tokens.js';
+import { tokenize, templates, minify, rewriteEmbedded, TokenizeError } from './js-tokens.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -143,10 +143,10 @@ function parseArgs() {
 
 function showHelp() {
     console.log(`
-VDX Optimizer - Build-Time opt() Transformations
+VDX Optimizer
 
-Copies source files while applying fine-grained reactivity transformations.
-By default, optimizes ALL html\`\` templates for Solid-style fine-grained reactivity.
+Copies source files, isolating each reactive \${} of the html\`\` templates: state a
+slot reads directly re-runs that slot, not the template. Nothing else is rewritten.
 
 Usage:
   node optimize.js --input <dir> --output <dir> [options]
@@ -189,10 +189,10 @@ Options:
   --help, -h        Show this help message
 
 What the optimizer does:
-  1. Transforms \${expr} in html\`\` templates to \${html.contain(() => expr)}
-  2. Fixes early dereferences (const x = this.state.y before template)
-  3. Strips eval(opt()) wrappers (they become redundant)
-  4. Optionally minifies with source maps
+  1. Wraps each \${expr} that reads this.state, this.stores or this.props (or a
+     member of a local holding one) as \${html.live(() => (expr))}
+  2. Strips eval(opt()) wrappers (they become redundant)
+  3. Optionally minifies, with source maps
 
 Early Dereference Detection:
   The linter warns about code patterns that break reactivity:
@@ -218,207 +218,11 @@ This eliminates the need for 'unsafe-eval' CSP and runtime eval().
 }
 
 // =============================================================================
-// opt() Transformation Functions (ported from app/lib/opt.js)
+// Slot wrapping (lib/opt.js does the same to one template at runtime)
 // =============================================================================
 
 /**
- * Check if character at position is escaped (odd number of preceding backslashes)
- */
-function isEscaped(source, pos) {
-    let count = 0;
-    let p = pos - 1;
-    while (p >= 0 && source[p] === '\\') {
-        count++;
-        p--;
-    }
-    return count % 2 === 1;
-}
-
-/**
- * Parse a single expression starting at position i (after the ${).
- * Returns the expression text and end position (after the closing }).
- */
-function parseExpression(source, startPos) {
-    let i = startPos;
-    let depth = 1;
-    let inString = false;
-    let stringChar = null;
-    let inTemplate = false;
-
-    while (i < source.length && depth > 0) {
-        const ch = source[i];
-        const prev = i > 0 ? source[i - 1] : '';
-
-        if (prev === '\\' && !isEscaped(source, i - 1)) {
-            i++;
-            continue;
-        }
-
-        // Handle comments (only when not in string or template)
-        if (!inString && !inTemplate) {
-            if (ch === '/' && source[i + 1] === '/') {
-                while (i < source.length && source[i] !== '\n') i++;
-                continue;
-            }
-            if (ch === '/' && source[i + 1] === '*') {
-                i += 2;
-                while (i < source.length - 1 && !(source[i] === '*' && source[i + 1] === '/')) i++;
-                i += 2;
-                continue;
-            }
-        }
-
-        // Handle strings
-        if (!inString && !inTemplate && (ch === '"' || ch === "'")) {
-            inString = true;
-            stringChar = ch;
-            i++;
-            continue;
-        }
-        if (inString && ch === stringChar && !isEscaped(source, i)) {
-            inString = false;
-            stringChar = null;
-            i++;
-            continue;
-        }
-        if (inString) {
-            i++;
-            continue;
-        }
-
-        // Handle nested template literals
-        if (ch === '`' && !inTemplate) {
-            inTemplate = true;
-            i++;
-            continue;
-        }
-        if (ch === '`' && inTemplate) {
-            inTemplate = false;
-            i++;
-            continue;
-        }
-
-        // Handle ${ inside nested template
-        if (inTemplate && ch === '$' && source[i + 1] === '{') {
-            i += 2;
-            const nested = parseExpression(source, i);
-            i = nested.end;
-            continue;
-        }
-
-        // Handle braces
-        if (!inTemplate && ch === '{') {
-            depth++;
-            i++;
-            continue;
-        }
-        if (!inTemplate && ch === '}') {
-            depth--;
-            if (depth === 0) {
-                const text = source.slice(startPos, i);
-                return { text, end: i + 1 };
-            }
-            i++;
-            continue;
-        }
-
-        i++;
-    }
-
-    const text = source.slice(startPos, i);
-    return { text, end: i };
-}
-
-/**
- * Find all html`` template start positions in source (including nested ones).
- */
-function findAllHtmlTemplateStarts(source) {
-    const starts = [];
-    for (let i = 0; i < source.length - 4; i++) {
-        if (source.slice(i, i + 5) === 'html`') {
-            starts.push(i);
-        }
-    }
-    return starts;
-}
-
-/**
- * Extract expressions from a single html`` template starting at templateStart.
- * Returns expressions with absolute positions in the source.
- */
-function extractExpressionsFromTemplate(source, templateStart) {
-    const expressions = [];
-    let i = templateStart + 5;  // After 'html`'
-    let templateDepth = 1;
-
-    while (i < source.length && templateDepth > 0) {
-        const ch = source[i];
-        const prev = i > 0 ? source[i - 1] : '';
-
-        if (prev === '\\' && !isEscaped(source, i - 1)) {
-            i++;
-            continue;
-        }
-
-        if (ch === '`') {
-            templateDepth--;
-            if (templateDepth === 0) break;
-            i++;
-            continue;
-        }
-
-        // Skip nested html`` templates (they'll be processed separately)
-        if (source.slice(i, i + 5) === 'html`') {
-            i += 5;
-            let nestedDepth = 1;
-            while (i < source.length && nestedDepth > 0) {
-                if (source[i] === '`' && source[i - 1] !== '\\') nestedDepth--;
-                else if (source.slice(i, i + 5) === 'html`') { nestedDepth++; i += 4; }
-                i++;
-            }
-            continue;
-        }
-
-        if (ch === '$' && source[i + 1] === '{') {
-            const start = i;
-            i += 2;
-            const expr = parseExpression(source, i);
-            i = expr.end;
-            expressions.push({
-                start,
-                end: i,
-                expr: expr.text
-            });
-            continue;
-        }
-
-        i++;
-    }
-
-    return expressions;
-}
-
-/**
- * Extract all ${...} expressions from ALL html`` template literals in source.
- * Handles nested templates (e.g., inside when/each callbacks).
- */
-function extractExpressions(source) {
-    const templateStarts = findAllHtmlTemplateStarts(source);
-    const allExpressions = [];
-
-    for (const start of templateStarts) {
-        const exprs = extractExpressionsFromTemplate(source, start);
-        allExpressions.push(...exprs);
-    }
-
-    // Sort by position (for consistent processing order)
-    allExpressions.sort((a, b) => a.start - b.start);
-
-    return allExpressions;
-}
-
-/**
- * Determine if an expression should be skipped (not wrapped in html.contain).
+ * Determine if an expression should be skipped (not wrapped in html.live).
  */
 function shouldSkipWrapping(expr) {
     const trimmed = expr.trim();
@@ -427,7 +231,7 @@ function shouldSkipWrapping(expr) {
     // - contain/raw: already isolated
     // - memoEach: has its own caching mechanism, complex to wrap in contain
     // - when/each: condition/array is evaluated before callback runs, captured vars won't update
-    if (/^(contain|raw|html\.contain|memoEach|when|each)\s*\(/.test(trimmed)) {
+    if (/^(contain|raw|html\.contain|html\.live|memoEach|when|each)\s*\(/.test(trimmed)) {
         return true;
     }
 
@@ -462,49 +266,6 @@ function shouldSkipWrapping(expr) {
         return true;
     }
 
-    // Skip expressions that have no reactive content
-    // If it doesn't reference this.state, this.stores, or this.props, there's nothing reactive to wrap
-    // This prevents wrapping function parameters like promiseOrValue in awaitThen()
-    if (!/\bthis\.(state|stores|props)\b/.test(trimmed)) {
-        return true;
-    }
-
-    return false;
-}
-
-/**
- * Collect names of locals whose initializer reads reactive state
- * (this.state/stores/props) through a COMPUTED expression the optimizer cannot
- * inline (anything other than a plain member path).
- *
- * Such a local, if captured inside html.contain(() => ...), is frozen at the
- * value from the first template() run -- the closure never re-reads the state,
- * and if the local gates a short-circuiting ternary the closure subscribes to
- * nothing and never updates at all. So any ${} referencing one must NOT be
- * fine-grained; leaving it coarse lets the component's compute effect re-run
- * template() (which re-reads the state) and refresh the value.
- *
- * Simple paths (const x = this.state.y) are excluded: fixTaintedReferences
- * inlines those before wrapping, so they never remain in the wrapped expression.
- */
-function collectComputedStateLocals(source) {
-    const names = new Set();
-    const re = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([^;]*\bthis\.(?:state|stores|props)\b[^;]*);/g;
-    let m;
-    while ((m = re.exec(source)) !== null) {
-        const [, name, rhs] = m;
-        const isSimplePath = /^\s*this\.(?:state|stores|props)(?:\.[\w$]+|\[[^\]]+\])*\s*$/.test(rhs);
-        if (!isSimplePath) names.add(name);
-    }
-    return names;
-}
-
-/** Does `expr` reference any of `names` as a standalone identifier? */
-function referencesComputedStateLocal(expr, names) {
-    if (!names || names.size === 0) return false;
-    for (const n of names) {
-        if (new RegExp(`(?<![.\\-])\\b${n}\\b(?![\\-]|\\s*:)`).test(expr)) return true;
-    }
     return false;
 }
 
@@ -1089,91 +850,6 @@ function detectStaleArgumentPatterns(source) {
     return { taintedArgs };
 }
 
-/**
- * Replace early-dereferenced variable usages with their reactive paths.
- *
- * Example: if fixableMap has { count: "this.state.count" }
- *   "count + 1" → "this.state.count + 1"
- *   "user.name" (where user → this.state.user) → "this.state.user.name"
- */
-function fixTaintedReferences(expr, fixableMap) {
-    if (fixableMap.size === 0) return expr;
-
-    // Find regions to SKIP (inside strings and template literals)
-    // This prevents replacing variables in text like "No items found"
-    const skipRegions = [];
-    let j = 0;
-    while (j < expr.length) {
-        const ch = expr[j];
-        if (ch === '"' || ch === "'" || ch === '`') {
-            const strStart = j;
-            const quote = ch;
-            j++;
-            while (j < expr.length) {
-                if (expr[j] === '\\') { j += 2; continue; }
-                if (expr[j] === quote) { j++; break; }
-                // For template literals, skip nested ${...}
-                if (quote === '`' && expr[j] === '$' && expr[j + 1] === '{') {
-                    j += 2;
-                    let tDepth = 1;
-                    while (j < expr.length && tDepth > 0) {
-                        if (expr[j] === '{') tDepth++;
-                        else if (expr[j] === '}') tDepth--;
-                        j++;
-                    }
-                    continue;
-                }
-                j++;
-            }
-            skipRegions.push({ start: strStart, end: j });
-        } else {
-            j++;
-        }
-    }
-
-    let result = expr;
-
-    for (const [varName, path] of fixableMap) {
-        // Match as standalone identifier (not property access like obj.varName)
-        // Uses negative lookbehind for . and - (hyphenated class names)
-        // Uses negative lookahead for - and : (object literal key)
-        const pattern = new RegExp(`(?<![.\\-])\\b${varName}\\b(?![\\-]|\\s*:)`, 'g');
-
-        // Replace only if match is NOT inside a skip region and NOT a declaration
-        let lastIndex = 0;
-        let newResult = '';
-        let match;
-        while ((match = pattern.exec(result)) !== null) {
-            const matchStart = match.index;
-            const matchEnd = match.index + match[0].length;
-
-            // Check if this match is inside any skip region
-            const insideSkipRegion = skipRegions.some(r => matchStart >= r.start && matchEnd <= r.end);
-
-            // Check if this is a declaration (const/let/var varName = ...)
-            // Also check for destructuring: const { a, b } = ... (any position in the pattern)
-            const beforeMatch = result.slice(Math.max(0, matchStart - 100), matchStart);
-            const isSimpleDecl = /\b(?:const|let|var)\s+$/.test(beforeMatch);
-            // For destructuring, check if we're inside { } that follows const/let/var
-            // Look for const/let/var { ... without a closing } before our position
-            const isDestructuring = /\b(?:const|let|var)\s*\{(?:[^{}])*$/.test(beforeMatch);
-            const isDeclaration = isSimpleDecl || isDestructuring;
-
-            newResult += result.slice(lastIndex, matchStart);
-            if (insideSkipRegion || isDeclaration) {
-                newResult += match[0];  // Keep original
-            } else {
-                newResult += path;  // Replace
-            }
-            lastIndex = matchEnd;
-        }
-        newResult += result.slice(lastIndex);
-        result = newResult || result;
-    }
-
-    return result;
-}
-
 // =============================================================================
 // Simple Early Dereference Detection (for opt() runtime - just detect, don't fix)
 // =============================================================================
@@ -1742,169 +1418,40 @@ function lintLinkedConstructorWrites(source, filename = '') {
     return issues;
 }
 
-/**
- * Check if an expression will be modified (either wrapped or fixed).
- */
-function willBeModified(exprText, varToPath, computedStateLocals) {
-    // Will be wrapped if not skipped
-    if (!shouldSkipWrapping(exprText) && !referencesComputedStateLocal(exprText, computedStateLocals)) {
-        return true;
+/** Locals holding a path off this.state/stores/props: `cart.count` is a tracked read of the slot it is in. */
+function stateAliases(source) {
+    const names = new Set();
+    for (const m of source.matchAll(/\b(?:const|let|var)\s+(?:([\w$]+)|\{([^{}]*)\})\s*=\s*this\.(?:state|stores|props)\b(?![\w$.?]*[(\[])/g)) {
+        if (m[1]) names.add(m[1]);
+        else for (const part of m[2].split(',')) names.add(part.split('=')[0].split(':').pop().trim());
     }
-    // Will be fixed if contains any early-dereferenced variable
-    for (const varName of varToPath.keys()) {
-        // Check if variable appears as standalone identifier (not in strings)
-        const pattern = new RegExp(`(?<![.\\-])\\b${varName}\\b(?![\\-]|\\s*:)`);
-        if (pattern.test(exprText)) {
-            return true;
-        }
-    }
-    return false;
+    return names;
 }
 
 /**
- * Apply transformations to a single pass of expressions.
- * Returns the transformed source and count of changes.
+ * Wrap each reactive ${} of every html`` template in html.live(); nothing else in the source
+ * changes. A wrapped slot cannot freeze a captured name, so a wrong guess about one is harmless.
  */
-function applyOptPass(source, varToPath, computedStateLocals) {
-    // Normalize varToPath - values can be strings or objects with {path, defRegionStart, defRegionEnd}
-    // fixTaintedReferences expects string values, so extract just the paths
-    const normalizedVarToPath = new Map();
-    for (const [varName, pathOrInfo] of varToPath) {
-        const path = typeof pathOrInfo === 'string' ? pathOrInfo : pathOrInfo.path;
-        normalizedVarToPath.set(varName, path);
+function applyOptTransformations(source) {
+    const aliases = stateAliases(source);
+    const readsAlias = (tokens) => tokens.some((t, i) => t.t === 'id' && aliases.has(t.v) &&
+        /^(\.|\?\.|\[)$/.test(tokens[i + 1]?.v || '') && !/^(\.|\?\.)$/.test(tokens[i - 1]?.v || ''));
+    const edits = [];
+    for (const tpl of templates(tokenize(source))) {
+        if (tpl.tag !== 'html') continue;
+        tpl.exprs.forEach((ex, k) => {
+            // an event handler is read when the event fires, not rendered: a marker there is no function
+            if (/\son-[^\s=]+\s*=\s*["']?$/.test(source.slice(tpl.quasis[k].s, tpl.quasis[k].e))) return;
+            const expr = source.slice(ex.s, ex.e);
+            if (shouldSkipWrapping(expr)) return;
+            if (!/\bthis\.(state|stores|props)\b/.test(expr) && !readsAlias(ex.tokens)) return;
+            edits.push([ex.s, 'html.live(() => ('], [ex.e, '))']);
+        });
     }
-
-    const allExpressions = extractExpressions(source);
-
-    // Categorize expressions:
-    // - Wrappable: will be wrapped in contain()
-    // - Skipped: each/when/etc that won't be wrapped but may have fixes
-    // - Nested in wrappable: inside an expression that will be wrapped (defer)
-    const wrappable = [];
-    const skippedWithNestedProcessing = [];
-    const skippedNoNested = [];
-
-    for (const expr of allExpressions) {
-        const willBeSkipped = shouldSkipWrapping(expr.expr) ||
-            referencesComputedStateLocal(expr.expr, computedStateLocals);
-
-        // Check if this expression CONTAINS nested expressions that will be MODIFIED
-        // (wrapped OR fixed - either causes position shifts)
-        // If so, we must defer this expression until the nested ones are processed,
-        // otherwise our end position will be stale after they're modified.
-        const containsModifiableNested = allExpressions.some(other =>
-            expr !== other &&
-            other.start > expr.start &&
-            other.end < expr.end &&
-            willBeModified(other.expr, normalizedVarToPath, computedStateLocals)
-        );
-
-        if (containsModifiableNested) {
-            // Defer to next pass - nested expressions must be processed first
-            skippedWithNestedProcessing.push(expr);
-        } else if (willBeSkipped) {
-            skippedNoNested.push(expr);  // Process now (apply fixes, no wrapping)
-        } else {
-            wrappable.push(expr);  // Process now (apply fixes and wrapping)
-        }
-    }
-
-    // Process: wrappable + skipped-no-nested this pass
-    // Defer: skipped-with-nested to next pass (after nested are processed)
-    const toProcess = [...wrappable, ...skippedNoNested].sort((a, b) => a.start - b.start);
-
-    let result = source;
-    let fixedCount = 0;
-
-    // Build new source, replacing from end to start
-    for (let i = toProcess.length - 1; i >= 0; i--) {
-        const { start, end, expr } = toProcess[i];
-
-        // Always fix early dereferences by replacing variables with reactive paths
-        const fixedExpr = fixTaintedReferences(expr, normalizedVarToPath);
-        if (fixedExpr !== expr) {
-            fixedCount++;
-        }
-
-        // Skip contain() wrapping for certain patterns, but still apply the fix.
-        // Also skip when the expression references a computed state-derived local:
-        // fine-graining would freeze that local (see collectComputedStateLocals).
-        if (shouldSkipWrapping(expr) || referencesComputedStateLocal(expr, computedStateLocals)) {
-            if (fixedExpr !== expr) {
-                result = result.slice(0, start) + '${' + fixedExpr + '}' + result.slice(end);
-            }
-            continue;
-        }
-
-        const wrapped = '${html.contain(() => (' + fixedExpr + '))}';
-        result = result.slice(0, start) + wrapped + result.slice(end);
-    }
-
-    return { code: result, fixedCount };
-}
-
-function applyOptTransformations(source, filename = '', verbose = false) {
-    const { unfixable, spans } = detectEarlyDereferences(source);
-
-    // Locals computed from reactive state that can't be inlined: any ${} referencing
-    // one must not be fine-grained (the contain() closure would freeze it).
-    const computedStateLocals = collectComputedStateLocals(source);
-
-    // Check for stale argument patterns - warn but continue optimization
-    // The when/each/memoEach helper calls are already skipped from contain() wrapping
-    // by shouldSkipWrapping(), so we can safely optimize other expressions
-    const { taintedArgs } = detectStaleArgumentPatterns(source);
-    if (taintedArgs.size > 0 && verbose) {
-        const filePrefix = filename ? `[${filename}] ` : '';
-        console.log(`${filePrefix}Note: Found stale argument pattern(s) (skipped from wrapping):`);
-        for (const [, info] of taintedArgs) {
-            console.log(`  - ${info.helper}(${info.variable}) at line ${info.line}`);
-        }
-    }
-
-    let totalFixed = 0;
-    let result = source;
-
-    // The passes below replace names by text search inside each ${}. So that they can only
-    // touch what the guard authorised, each authorised token is first swapped for a marker
-    // name unique to the file, and it is the marker the passes rewrite to the path. A marker
-    // a pass leaves alone (it has its own quirks: before `:`, beside `-`) goes back to the name.
-    const markers = new Map();      // marker -> path
-    const markerName = new Map();   // marker -> the local's name
-    const markerOf = new Map();
-    for (const sp of [...spans].sort((a, b) => b.s - a.s)) {
-        if (!markerOf.has(sp.name)) {
-            let m, n = markerOf.size;
-            // free in the source AND not already another local's (the counter restarts per name)
-            do { m = `__vdxlocal${n++}__`; } while (source.includes(m) || markers.has(m));
-            markerOf.set(sp.name, m); markers.set(m, sp.path); markerName.set(m, sp.name);
-        }
-        result = result.slice(0, sp.s) + markerOf.get(sp.name) + result.slice(sp.e);
-    }
-    const marked = result;
-
-    // Apply passes until no more changes (handles nested templates)
-    // Max 10 passes to prevent infinite loops
-    for (let pass = 0; pass < 10; pass++) {
-        const { code, fixedCount } = applyOptPass(result, markers, computedStateLocals);
-        if (code === result) break;  // No changes, done
-        result = code;
-        totalFixed += fixedCount;
-    }
-    if (result === marked) result = source;
-    else for (const [m, name] of markerName) result = result.split(m).join(name);
-
-    // Report fixes in verbose mode
-    if (totalFixed > 0 && verbose) {
-        const filePrefix = filename ? `[${filename}] ` : '';
-        console.log(`${filePrefix}Fixed ${totalFixed} early dereference(s)`);
-    }
-
-    return {
-        code: result,
-        fixedCount: totalFixed,
-        unfixableCount: unfixable.size
-    };
+    edits.sort((a, b) => b[0] - a[0]);
+    let code = source;
+    for (const [at, text] of edits) code = code.slice(0, at) + text + code.slice(at);
+    return { code };
 }
 
 // =============================================================================
@@ -2424,8 +1971,7 @@ function processHtmlFile(content, options) {
         let transformed = scriptContent;
 
         if (!options.wrappedOnly) {
-            const result = applyOptTransformations(transformed, '', options.verbose);
-            transformed = result.code;
+            transformed = applyOptTransformations(transformed).code;
         }
         transformed = stripEvalOptCalls(transformed, options.wrappedOnly);
 
@@ -2447,7 +1993,6 @@ function processJsFile(inputPath, outputPath, options) {
     let content = fs.readFileSync(inputPath, 'utf-8');
     const originalSize = content.length;
     const filename = path.basename(inputPath);
-    let fixedCount = 0;
 
     // Extract shebang if present (e.g., #!/usr/bin/env node)
     let shebang = '';
@@ -2468,12 +2013,8 @@ function processJsFile(inputPath, outputPath, options) {
         (inputPath.includes('/lib/') || inputPath.includes('/dist/'));
 
     // Step 1: Apply opt() transformations to ALL html`` templates (unless --wrapped-only)
-    let unfixableCount = 0;
     if (!options.wrappedOnly && !isFrameworkBundle) {
-        const result = applyOptTransformations(content, filename, options.verbose);
-        content = result.code;
-        fixedCount = result.fixedCount;
-        unfixableCount = result.unfixableCount || 0;
+        content = applyOptTransformations(content).code;
     }
 
     // Step 2: Strip eval(opt()) calls
@@ -2526,8 +2067,6 @@ function processJsFile(inputPath, outputPath, options) {
         originalSize,
         outputSize: content.length,
         hasSourceMap: !!sourceMap,
-        fixedCount,
-        unfixableCount,
         parseError: parseError(content)
     };
 }
@@ -3089,9 +2628,6 @@ function main() {
 
     let jsCount = 0, htmlCount = 0, otherCount = 0;
     let totalOriginal = 0, totalOutput = 0;
-    let totalFixed = 0;
-    let totalUnfixable = 0;
-    const warningFiles = [];
     const brokenFiles = [];
     const refusedFiles = [];
 
@@ -3127,17 +2663,11 @@ function main() {
                 continue;
             }
             jsCount++;
-            totalFixed += result.fixedCount || 0;
-            totalUnfixable += result.unfixableCount || 0;
-            if (result.fixedCount > 0) {
-                warningFiles.push({ path: relativePath, count: result.fixedCount });
-            }
             if (result.parseError) brokenFiles.push({ path: relativePath, why: result.parseError });
             if (options.verbose) {
                 const saved = result.originalSize - result.outputSize;
                 const percent = result.originalSize > 0 ? Math.round((saved / result.originalSize) * 100) : 0;
-                const fixNote = result.fixedCount > 0 ? ` [${result.fixedCount} deref fixed]` : '';
-                console.log(`  JS: ${relativePath} (${percent}% saved${result.hasSourceMap ? ' +map' : ''}${fixNote})`);
+                console.log(`  JS: ${relativePath} (${percent}% saved${result.hasSourceMap ? ' +map' : ''})`);
             }
         } else if (ext === '.html' || ext === '.htm') {
             try {
@@ -3186,16 +2716,6 @@ function main() {
         console.log(`Size reduction: ${(saved / 1024).toFixed(2)} KB (${percent}%)`);
     }
 
-    // Show warning about fixed dereferences
-    if (totalFixed > 0) {
-        console.log(`\n\x1b[33m⚠ Fixed ${totalFixed} early dereference(s)\x1b[0m`);
-        console.log(`  These patterns would break reactivity without the optimizer:`);
-        for (const { path: filePath, count } of warningFiles) {
-            console.log(`    - ${filePath} (${count})`);
-        }
-        console.log(`  Run with --lint-only to see details.`);
-    }
-
     if (refusedFiles.length > 0) {
         console.log(`\n\x1b[31m\u274c ${refusedFiles.length} file(s) refused - could not be tokenized, nothing written for them:\x1b[0m`);
         for (const { path: filePath, why } of refusedFiles) console.log(`    - ${filePath}: ${why}`);
@@ -3206,15 +2726,7 @@ function main() {
     if (brokenFiles.length > 0) {
         console.log(`\n\x1b[31m❌ ${brokenFiles.length} output file(s) do not parse:\x1b[0m`);
         for (const { path: filePath, why } of brokenFiles) console.log(`    - ${filePath}: ${why}`);
-        console.log('   Usually an optimizer rewrite of a pattern it cannot handle (a shadowed name, say);');
-        console.log('   write that expression with contain() by hand, or exclude the file.\n');
-        process.exit(1);
-    }
-
-    // In --strict mode, fail if there are any unfixable issues
-    if (options.strict && totalUnfixable > 0) {
-        console.log(`\n\x1b[31m❌ --strict mode: ${totalUnfixable} unfixable issue(s) found\x1b[0m`);
-        console.log('   Fix these patterns manually before deploying.\n');
+        console.log('   If the source itself parses, this is a minifier bug: exclude the file, and report it.\n');
         process.exit(1);
     }
 

@@ -1,10 +1,8 @@
 // Tokenizer spike, Step 1: the acceptance fixtures (round 2026-12-11-v1-4-tiers-1-3-codex, Area F).
 //   node tools/spike-tokenizer/run-fixtures.mjs [--tools <dir>]   (default: this tree's tools/)
 // Red against the Area D tip's tools (d041af61), and the bar the spike's tools are held to.
-// Rows: opt = optimizer rewrite (O4/D1) by its text, optr = the same by RUNNING source and output,
-// min = minifier behaviour, by running source and output (optimize.js -m, bundler -c and -s) and
+// Rows: optr = optimizer output, by RUNNING source and output, min = minifier behaviour, by running source and output (optimize.js -m, bundler -c and -s) and
 // comparing the whole stdout and the exit status, parse = the output parses, lint = t10 count.
-// "info" rows (F3's lost rewrites) record which way a correct output went; they never fail.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -17,7 +15,7 @@ const ti = process.argv.indexOf('--tools');
 const TOOLS = resolve(ti > 0 ? process.argv[ti + 1] : join(HERE, '..'));
 const tmp = mkdtempSync(join(tmpdir(), 'tok-fx-'));
 const rows = [];
-const row = (kind, name, ok, detail, info = false) => rows.push({ kind, name, ok, detail, info });
+const row = (kind, name, ok, detail) => rows.push({ kind, name, ok, detail });
 const node = (args, opts = {}) => spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 60000, ...opts });
 const lastLine = (s) => (s || '').trim().split('\n').pop();
 // What a program did: its whole stdout and its exit status. A matching last line hid earlier
@@ -25,22 +23,6 @@ const lastLine = (s) => (s || '').trim().split('\n').pop();
 const ran = (file) => { const r = node([file]); return { out: r.stdout || '', status: r.status, err: lastLine(r.stderr).slice(0, 80) }; };
 const same = (a, b) => a.out === b.out && a.status === b.status;
 const show = (r) => `${JSON.stringify(r.out.trim().replace(/\n/g, ' | ').slice(0, 60))}${r.status === 0 ? '' : ` exit ${r.status}: ${r.err}`}`;
-
-// ---- optimizer rewrites
-{
-    const out = join(tmp, 'opt-out');
-    node([join(TOOLS, 'optimize.js'), '-i', join(FX, 'opt'), '-o', out]);
-    const MUST_KEEP = { f1a: 1, f1b: 1, f1c: 1, f1d: 1, f2: 2, dd: 1 };
-    for (const f of readdirSync(join(FX, 'opt'))) {
-        const name = f.replace(/\.js$/, '');
-        let text;
-        try { text = readFileSync(join(out, f), 'utf8'); } catch { row('opt', name, false, 'no output'); continue; }
-        const rewritten = (text.match(/this\.state\.q\)\)\}/g) || []).length;
-        if (name in MUST_KEEP) row('opt', name, rewritten === 0, rewritten ? `${rewritten} slot(s) rewritten to this.state.q` : 'kept');
-        else if (name === 'ctl') row('opt', name, rewritten === 1, rewritten ? 'rewritten (control)' : 'control lost its rewrite');
-        else row('opt', name, true, rewritten ? 'rewritten' : 'lost rewrite (output correct)', true);
-    }
-}
 
 // ---- minifiers: run source and outputs, compare stdout
 {
@@ -110,7 +92,7 @@ const show = (r) => `${JSON.stringify(r.out.trim().replace(/\n/g, ' | ').slice(0
 }
 
 rmSync(tmp, { recursive: true, force: true });
-const fails = rows.filter(r => !r.ok && !r.info);
-for (const r of rows) console.log(`${r.info ? 'info' : r.ok ? 'ok  ' : 'FAIL'}  ${r.kind.padEnd(5)} ${r.name.padEnd(26)} ${r.detail}`);
+const fails = rows.filter(r => !r.ok);
+for (const r of rows) console.log(`${r.ok ? 'ok  ' : 'FAIL'}  ${r.kind.padEnd(5)} ${r.name.padEnd(26)} ${r.detail}`);
 console.log(`\n${rows.length - fails.length}/${rows.length} rows pass (tools: ${TOOLS})`);
 process.exit(fails.length ? 1 : 0);

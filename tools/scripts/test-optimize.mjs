@@ -34,12 +34,45 @@ try {
     const dry = spawnSync(process.execPath, [OPT, '-i', path.join(FIX, 'class-asi'), '-o', path.join(tmp, 'never-created'), '--dry-run', '-m'], { encoding: 'utf8' });
     check('--dry-run into a directory that does not exist: exit 0, nothing written',
         dry.status === 0 && !fs.existsSync(path.join(tmp, 'never-created')), `exit ${dry.status} ${(dry.stderr || '').split('\n').slice(0, 2).join(' | ')}`);
-    // F3: a reassigned local is left as written (the rewrite dropped the write, exit 0);
-    // a plain local is still rewritten.
-    const re = build('reassigned-local');
-    check('a reassigned local (=, +=, ++) is not rewritten to its initial path',
-        re.includes('<p>${label}</p><p>${count}</p><p>${k}</p>') && !/contain\(\(\) => \(this\.state\.(q|n)\)\)/.test(re), re.split('\n').slice(5, 12).join(' | '));
-    check('a plain local is still rewritten', /contain\(\(\) => \(this\.state\.r\)\)/.test(re), re.split('\n').slice(5, 12).join(' | '));
+    // The build only inserts html.live(() => ( and )) around reactive slots.
+    {
+        const lines = (s) => s.split('\n');
+        const src = lines(fs.readFileSync(path.join(FIX, 'live-slots/a.js'), 'utf8'));
+        const want = lines(fs.readFileSync(path.join(FIX, 'live-slots.expected.js'), 'utf8')), got = lines(build('live-slots'));
+        src.forEach((line, i) => {
+            const name = line.match(/case: (.+?)(?: -->)?$/);
+            if (name) check(`live slots: ${name[1]}`, got[i] === want[i], (got[i] || '').trim().slice(0, 120));
+        });
+        const al = build('live-aliases');
+        for (const n of ['cart', 'basket']) check(`live slots: \${${n}.count} through a captured store, per class`, al.includes(`\${html.live(() => (${n}.count))}`), lines(al).filter(l => l.includes('return')).join(' | '));
+        const wo = lines(build('wrapped-only', '--wrapped-only'));
+        check('--wrapped-only: eval(opt(...)) becomes its function with html.live, the rest is untouched',
+            wo[1] === 'export const a = { template: function() { return html`<p>${html.live(() => (this.state.a))}</p>`; } };'
+            && wo[2] === 'export const b = { template: function() { return html`<p>${html.live(() => (this.state.b))}</p>`; } };'
+            && wo[3] === 'export const c = { template() { return html`<p>${this.state.c}</p>`; } };', wo.slice(1, 4).join(' | '));
+    }
+    // ... and nothing else in our own trees: every source is a subsequence of its output, which
+    // is longer by exactly the wrappers.
+    {
+        const open = 'html.live(() => (', close = '))';
+        let files = 0, wraps = 0; const changed = [];
+        const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory()
+            ? (e.name === 'node_modules' ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]);
+        for (const tree of ['ui', 'examples', 'site']) {
+            const from = path.join(HERE, '../..', tree), to = path.join(tmp, tree);
+            spawnSync(process.execPath, [OPT, '-i', from, '-o', to], { stdio: 'pipe' });
+            for (const f of walk(to).filter(f => f.endsWith('.js'))) {
+                const src = fs.readFileSync(path.join(from, path.relative(to, f)), 'utf8'), out = fs.readFileSync(f, 'utf8');
+                const k = out.split(open).length - src.split(open).length;
+                let i = 0; for (const c of out) if (src.startsWith(c, i)) i += c.length;
+                files++; wraps += k;
+                if (i !== src.length || out.length !== src.length + k * (open.length + close.length)) changed.push(path.relative(tmp, f));
+            }
+        }
+        check('ui, examples, site: the build only inserts wrappers', changed.length === 0 && files > 100 && wraps > 100,
+            `${changed.length} of ${files} files changed otherwise (${wraps} wraps): ${changed.slice(0, 5).join(', ')}`);
+        console.log(`  ${wraps} wraps in ${files} files`);
+    }
     // A constructor write to a linked() key makes it plain state (review r5, D4): the direct
     // write and the one-hop write (a method the constructor calls) report; a write in
     // mounted(), in a method the constructor does not call, or to a plain key does not.
