@@ -4,7 +4,7 @@
  */
 
 import { describe, assert } from './test-runner.js';
-import { flushSync, defineComponent, html, contain, createStore, Component } from '../../lib/framework.js';
+import { flushSync, defineComponent, html, contain, when, createStore, Component } from '../../lib/framework.js';
 
 describe('Prototype Pollution Prevention', function(it) {
     it('blocks __proto__ in x-model paths', (done) => {
@@ -320,6 +320,28 @@ describe('XSS Prevention - style and script sinks (pre-v1 hardening)', function(
         el.state.css = 'color: rgb(1, 2, 3);';
         await tick();
         assert.equal(target.style.color, 'rgb(1, 2, 3)', 'benign string styles still apply');
+        el.remove();
+    });
+
+    for (const [name, slot] of Object.entries({
+        'a plain slot': c => c.state.css,
+        'contain()': c => contain(() => c.state.css),
+        'contain() returning a when() thunk': c => contain(() => when(true, () => c.state.css)),
+        'a nested contain()': c => contain(() => contain(() => c.state.css)),
+    })) it(`refuses a dangerous <style> text value through ${name}`, async () => {
+        const tag = `sec-style-text-${name.replace(/\W+/g, '-')}x`;
+        defineComponent(tag, class extends Component {
+            state = { css: '@import url(x.css);' };
+            template() { return html`<style>${slot(this)}</style>`; }
+        });
+        const el = document.body.appendChild(document.createElement(tag));
+        flushSync(() => {});
+        const text = () => el.querySelector('style').textContent;
+        assert.equal(text(), '', 'refused at mount');
+        flushSync(() => { el.state.css = 'b{order:1}'; });
+        assert.equal(text(), 'b{order:1}', 'a benign value shows');
+        flushSync(() => { el.state.css = '@import url(x.css);'; });
+        assert.equal(text(), '', 'refused on update, and the benign rule is gone');
         el.remove();
     });
 
