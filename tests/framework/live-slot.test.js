@@ -151,6 +151,26 @@ describe('html.live() - beside the other boundaries', function (it) {
         el.remove();
     });
 
+    it('in a memoEach() row: a prop read only in the slot updates it, though the row is not called again', async () => {
+        let rows = 0;
+        const items = [{ id: 1 }];
+        defineComponent('live-slot-memo-prop', class extends Component {
+            static props = { text: '' };
+            template() { return html`${memoEach(items, i => { rows++; return html`<li>${html.live(() => this.props.text)}</li>`; }, i => i.id)}`; }
+        });
+        const el = document.createElement('live-slot-memo-prop');
+        el.text = 'a';
+        document.body.appendChild(el);
+        await nextRender();
+        assert.equal(el.textContent.trim(), 'a');
+        rows = 0;
+        el.text = 'b';
+        await nextRender();
+        assert.equal(el.textContent.trim(), 'b');
+        assert.equal(rows, 0, 'row callbacks');
+        el.remove();
+    });
+
     it('in a hand-written contain(): a captured name is stale until the boundary re-runs', async () => {
         const shape = (s, w, l) => html`${contain(() => html`<b>${s.state.items.length}</b><i>${w(() => s.state.t + l)}</i>`)}`;
         const { el, write } = await mount(shape, html.live);
