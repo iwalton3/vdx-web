@@ -37,6 +37,7 @@ import path from 'path';
 import { pathToFileURL } from 'url';
 import { htmlParse } from '../lib/core/html-parser.js';
 import { tokenize, allTokens, templates as templateTokens, TokenizeError, cooked } from './js-tokens.js';
+import { notUtf8 } from './parse-check.js';
 
 /** Every check of this lint, for a flag that names one. */
 export const CHECK_IDS = ['t0-scan', 't1-handler', 't2-xmodel', 't3-refs', 't4-modifiers', 't5-props', 't6-events', 't6-prop-docs', 't7-binding',
@@ -596,7 +597,11 @@ export function buildRegistry(fileEntries) {
     const fileInfo = new Map();
     const normToKey = new Map();
     const scans = new Map(); // filePath -> { source, masked, templates } | { source, error }
-    for (const { path: filePath, content: source } of fileEntries) {
+    for (const { path: filePath, content: source, notText } of fileEntries) {
+        if (notText) {
+            scans.set(filePath, { source, error: notText });
+            continue;
+        }
         let masked;
         try {
             const scan = scanFile(source);
@@ -965,13 +970,14 @@ export function lintTemplates(source, filePath, registry, options = {}) {
     // A file the tokenizer refuses has no templates to find and no mask to
     // check against. Say so: a clean report here would be a file nobody read.
     if (scan.error) {
-        if (!(scan.error instanceof TokenizeError)) throw scan.error;
+        const notText = typeof scan.error === 'string' && scan.error;     // notUtf8()'s
+        if (!notText && !(scan.error instanceof TokenizeError)) throw scan.error;
         if (on('t0-scan')) {
             // Not through report(): this is about the whole file, and a
             // vdx-lint-disable-next-line that happens to sit above the offending
             // line must not turn "nothing was checked" into a clean result.
-            issues.push({ line: lineOf(scan.error.pos), checkId: 't0-scan', severity: 'error', fixable: false, path: '',
-                message: `this file could not be tokenized (${scan.error.message}) - none of its templates were checked, `
+            issues.push({ line: notText ? +/\d+/.exec(notText)[0] : lineOf(scan.error.pos), checkId: 't0-scan', severity: 'error', fixable: false, path: '',
+                message: `this file could not be ${notText ? `read (${notText})` : `tokenized (${scan.error.message})`} - none of its templates were checked, `
                     + 'and its components are missing from the registry' });
         }
         return issues;
@@ -1605,7 +1611,7 @@ export function runTemplateLint(dirs, options = {}) {
     const files = [];
     for (const dir of dirs) {
         for (const f of walkDir(dir)) {
-            files.push({ path: f, content: fs.readFileSync(f, 'utf-8'), root: dir });
+            files.push({ path: f, content: fs.readFileSync(f, 'utf-8'), notText: notUtf8(f), root: dir });
         }
     }
     const registry = buildRegistry(files);
@@ -1620,7 +1626,7 @@ export function runTemplateLint(dirs, options = {}) {
         if (!options.includeTests && isDefaultExcluded(rel)) {
             // Not linted, but its components feed the registry the linted files are checked against
             const scan = registry.scans.get(f.path);
-            if (scan && scan.error) refusedUnchecked.push({ file: f.path, relative: rel, message: scan.error.message });
+            if (scan && scan.error) refusedUnchecked.push({ file: f.path, relative: rel, message: scan.error.message || scan.error });
             continue;
         }
         checked++;

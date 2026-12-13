@@ -1049,6 +1049,7 @@ function runLintOnly(inputDir, options) {
         registryFiles.push({
             path: relativePath,
             content: fs.readFileSync(path.join(inputDir, relativePath), 'utf-8'),
+            notText: notUtf8(path.join(inputDir, relativePath)),
         });
     }
     const templateRegistry = buildTemplateRegistry(registryFiles);

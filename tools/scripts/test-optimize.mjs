@@ -123,6 +123,10 @@ try {
         put('latin/a.js', latin);
         const l = codemod(path.join(dir, 'latin'));
         check('remove-opt: a file that is not UTF-8 is left, with the line and the command (F24)', l.status === 1 && /a\.js:1: line 2 is not UTF-8.*iconv -f WINDOWS-1252 -t UTF-8/.test(l.log) && fs.readFileSync(path.join(dir, 'latin/a.js')).equals(latin), l.log);
+        for (const [name, ...cmd] of [['optimize.js --lint-only', 'optimize.js', '-l', '-i'], ['template-lint.js', 'template-lint.js']]) {
+            const t = spawnSync('node', [path.join(path.dirname(OPT), cmd[0]), ...cmd.slice(1), path.join(dir, 'latin')], { encoding: 'utf-8' }), log = t.stdout + t.stderr;
+            check(`${name} does not call a file that is not UTF-8 clean`, t.status > 0 && /Line 2: .*t0-scan.*is not UTF-8.*iconv/.test(log), log);
+        }
         const bad = Buffer.from([0x61, 0xe9, 0x0a]), utf16 = Buffer.from('a{}', 'utf16le'), good = '\ufeff/* \u00e9 \ud83d\ude00 \ufffd */ a {}';
         for (const flags of [[], ['-m']]) {
             const r = inOut('utf8' + flags.join(''), { 'a.js': latin, 'p.html': bad, 's.css': bad, 'u.css': utf16, 'ok.css': good, 'other.bin': bad }, ...flags);
