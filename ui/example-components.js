@@ -2407,7 +2407,7 @@ class ExampleReorderList extends Component {
                     const absIndex = win.visibleStart + i;
                     const isSelected = sel.has(item.id);
                     return `${item.id}-${isSelected ? 's' : 'n'}-${selectionMode ? 'm' : 'x'}-i${absIndex}`;
-                }, { trustKey: true })}
+                })}
             </div>
             </div>
         `;

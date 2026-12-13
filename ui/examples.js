@@ -2376,8 +2376,7 @@ this._g = createRowGestures(this, {
 // absolute index is folded in too so moved rows refresh their data-index.
 memoEach(items.slice(win.visibleStart, win.visibleEnd),
     (item, i) => renderRow(item, selectedIds.has(item.id), win.visibleStart + i),
-    (item, i) => \`\${item.id}-\${selectedIds.has(item.id) ? 's' : 'n'}-i\${win.visibleStart + i}\`,
-    { trustKey: true });
+    (item, i) => \`\${item.id}-\${selectedIds.has(item.id) ? 's' : 'n'}-i\${win.visibleStart + i}\`);
 
 // Selection-UX rules (production-hardened):
 //  - A touch starting on the checkbox never begins a drag (checkbox != handle).

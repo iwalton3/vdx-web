@@ -9,6 +9,7 @@
  */
 
 import { describe, assert } from './test-runner.js';
+import { html, nextRender } from '../../lib/framework.js';
 import '../../ui/data/virtual-list.js';
 
 // --- fixtures ---------------------------------------------------------------
@@ -163,5 +164,27 @@ describe('cl-virtual-list reorderable', function(it) {
         assert.ok(!off.querySelector('.virtual-list-item').hasAttribute('draggable'),
             'non-reorderable rows are not draggable');
         document.body.removeChild(off);
+    });
+});
+
+describe('cl-virtual-list item identity', function(it) {
+    it('shows an item replaced under the same key, and keeps the nodes of the others', async () => {
+        const el = mountList();
+        let rows = 0;
+        el.renderItem = (item) => { rows++; return html`<b>${item.title}</b>`; };
+        await ready(el);
+        const row = (key) => el.querySelector(`.virtual-list-item[data-key="${key}"]`);
+        const sibling = row(1);
+        rows = 0;
+        el.items = el.items.map((item, i) => i === 0 ? { ...item, title: 'Edited' } : item);
+        await nextRender();
+        assert.equal(row(0).textContent.trim(), 'Edited');
+        assert.equal(rows, 1, 'only that row is rendered');
+        assert.equal(row(1), sibling);
+        el.items = el.items.map(item => ({ ...item, title: item.title + '!' }));     // a refetch
+        await nextRender();
+        assert.equal(row(1).textContent.trim(), 'Item 1!');
+        assert.equal(row(1), sibling, 'updated in place');
+        el.remove();
     });
 });

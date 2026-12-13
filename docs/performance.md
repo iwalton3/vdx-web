@@ -44,7 +44,7 @@ move is worth avoiding on a 10k-row list.
 | Situation | Tool |
 |-----------|------|
 | Immutable updates - editing an item replaces it | Plain `keyFn`; nothing extra needed |
-| Same logical items, fresh object references each render (slices, wrappers, refetches) | `{ trustKey: true }` |
+| Every item object is rebuilt on every render, and rows never change under one key | `{ trustKey: true }` - an edited or refetched item then keeps its old text |
 | External state affects a FEW items (selection, now-playing highlight) | `{ memo: item => ... }` |
 | External state affects ALL items (display mode, edit mode, theme) | `{ deps: [...] }` |
 | In-place structural edits at scale (drag-reorder, splice) | `versionedList` - fold `.version` into the key |
@@ -57,7 +57,7 @@ const selectedKey = this.state.selectedKey;  // read OUTSIDE mapFn and memo: bot
 ${memoEach(visibleItems, item => html`
     <div class="${keyFn(item) === selectedKey ? 'selected' : ''}">...</div>`,
     keyFn,
-    { trustKey: true, memo: item => keyFn(item) === selectedKey })}
+    { memo: item => keyFn(item) === selectedKey })}
 ```
 
 `memo` is called with `(item, index)` on every render and compared with `Object.is`, so return a primitive (or a stable reference): a fresh object or array each call re-renders the row every time.
@@ -73,7 +73,7 @@ ${memoEach(visibleItems, item => {
 }, item => {
     const key = keyFn(item);
     return key === selectedKey ? `${key}-selected` : key;
-}, { trustKey: true })}
+})}
 ```
 
 **`deps`** - bust every item's cache when any dep changes. Simple, but re-renders the whole window; use when the change really does affect every row:
@@ -96,8 +96,7 @@ moveSong(from, to) {
 
 // In the template:
 ${memoEach(visible, song => html`...`,
-    (song, i) => `${song.uuid}-${i}-${this.state.songs.version}`,
-    { trustKey: true })}
+    (song, i) => `${song.uuid}-${i}-${this.state.songs.version}`)}
 ```
 
 This is the sanctioned pattern for this case, not a hack: a windowed, drag-editable list over thousands of items is exactly where automatic deep reactivity costs more than version-based invalidation. The version is one integer standing in for "the list's structure changed"; everything else stays fine-grained. `versionedList` packages what used to be a hand-rolled `untracked()` array plus a manual counter - no forgotten bump, no forced version read. Two things stay manual: in-place **item-field** edits are not tracked (call `list.touch()` when a row must re-render for one), and the key must include the version, as above.
@@ -152,8 +151,7 @@ class SongList extends Component {
             <div class="window" style="transform: translateY(${win.offsetY}px);">
                 ${memoEach(this.state.songs.slice(win.visibleStart, win.visibleEnd),
                     song => html`<div class="row" style="height: 52px;">${song.title}</div>`,
-                    song => song.uuid,
-                    { trustKey: true })}
+                    song => song.uuid)}
             </div>
         `;
     }
@@ -182,9 +180,7 @@ non-row content changes near the list can't anchor-shift it.
 - **Bottom-locking** - clamps the window start so the rendered range never extends past the list end (prevents blank space and scroll-height jumps at the bottom).
 - **Passive scroll listeners** and ResizeObserver-driven re-measurement.
 
-One rule stays on your side:
-
-- **`trustKey: true`** - `.slice()` produces fresh wrapper positions each render; trust the key so unchanged rows keep their DOM.
+`.slice()` hands `memoEach()` the same item objects, so unchanged rows are not rendered again and keep their DOM. If your app builds new item objects on every render, all visible rows render again each time: keep the objects, or use `trustKey` ([above](#choosing-a-memoeach-invalidation-strategy)) if a row never changes under one key.
 
 **Sparse arrays and on-demand loading.** For unbounded lists (a whole music library), don't fetch everything: allocate a sparse array of the known total length, fetch chunks as the window approaches them, and render placeholders for missing rows:
 

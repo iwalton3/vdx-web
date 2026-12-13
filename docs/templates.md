@@ -795,7 +795,7 @@ memoEach(array, mapFn, keyFn, [options])
 - `keyFn` - Function to extract unique key: `item => item.id`. Without one, `memoEach()` renders as a plain unkeyed `each()`: nothing is memoized
 - `options` - Optional options object (a bare `Map` is also accepted as an explicit cache for backward compatibility):
   - `cache` - **Deprecated** (still working in 1.x): each `${memoEach(...)}` slot keeps its own cache
-  - `trustKey` - If `true`, compare by key alone instead of item reference. Useful for virtual scroll where items may be recreated object refs with the same key.
+  - `trustKey` - If `true`, compare by key alone instead of item reference. For an app that rebuilds every item object on each render; an item edited or refetched under the same key then keeps its old row.
   - `deps` - Array of external dependencies; when any value changes, ALL item caches are busted (see "External State Dependencies" below)
 
 **Conditional rendering - safe:**

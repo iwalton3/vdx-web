@@ -150,9 +150,9 @@ ${each(items, item => html`<li>${item.name}</li>`)}
 // Keyed lists (preserves DOM state)
 ${each(items, item => html`<li>${item.name}</li>`, item => item.id)}
 
-// Memoized lists (performance). Windowed slices need trustKey; external
-// state affecting all rows needs deps - see docs/performance.md
-${memoEach(items.slice(a, b), item => html`<div>${item.name}</div>`, item => item.id, { trustKey: true })}
+// Memoized lists (performance). A row renders again when its item object changes; external
+// state needs memo (some rows) or deps (all rows) - see docs/performance.md
+${memoEach(items.slice(a, b), item => html`<div>${item.name}</div>`, item => item.id)}
 
 // Reactive boundary (isolates high-frequency updates from parent)
 ${contain(() => html`<div>${this.state.timer}</div>`)}
@@ -573,7 +573,7 @@ template() {
         <div class="spacer" style="height: ${win.totalHeight}px;"></div>
         <div class="window" style="transform: translateY(${win.offsetY}px);">
             ${memoEach(this.state.items.slice(win.visibleStart, win.visibleEnd),
-                item => html`...`, item => item.id, { trustKey: true })}
+                item => html`...`, item => item.id)}
         </div>
     `;
 }

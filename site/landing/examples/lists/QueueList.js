@@ -106,8 +106,7 @@ class QueueList extends Component {
                     (t, i) => this._row(t, win.visibleStart + i, sel.has(t.id), selecting),
                     // The key carries everything a row renders from outside the
                     // item: selection, mode, and position.
-                    (t, i) => `${t.id}-${sel.has(t.id) ? 's' : 'n'}-${selecting ? 'm' : 'x'}-${win.visibleStart + i}`,
-                    { trustKey: true })}
+                    (t, i) => `${t.id}-${sel.has(t.id) ? 's' : 'n'}-${selecting ? 'm' : 'x'}-${win.visibleStart + i}`)}
             </div>
             </div>
         `;

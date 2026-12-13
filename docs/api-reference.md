@@ -338,7 +338,7 @@ Memoized list rendering - caches rendered templates per item key.
 - `keyFn` (function) - Function to extract unique key from item. Without one, it renders as a plain unkeyed `each()`: nothing is memoized
 - `options` (object, optional) - `{ cache, trustKey, deps, onReorder }` (`onReorder` as for `each()`). A bare `Map` is also accepted as an explicit cache for backward compatibility.
   - `cache` (Map) - Explicit cache (only needed when same array rendered with different templates)
-  - `trustKey` (boolean) - Compare by key alone instead of item reference (virtual scroll)
+  - `trustKey` (boolean) - Compare by key alone instead of item reference: an item changed under the same key keeps its old row
   - `deps` (Array) - External dependencies; all item caches are busted when any value changes
 
 **Example:**

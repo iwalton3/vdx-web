@@ -367,7 +367,7 @@ export class ClVirtualList extends Component {
                         // moved rows get new indices, busting their cache so their
                         // data-index / bound handler indices refresh correctly.
                         return boolProp(this.props.reorderable) ? `${base}-i${this._win.visibleStart + i}` : base;
-                    }, { trustKey: true })}
+                    })}
                 </div>
             </div>
         `;

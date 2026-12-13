@@ -1106,7 +1106,7 @@ export function createMemoCache(): MemoCache;
  * // With explicit cache (backward compatible)
  * memoEach(songs, song => html`<div>${song.title}</div>`, song => song.uuid, this._cache)
  *
- * // With trustKey for virtual scroll (items may be different object refs with same key)
+ * // With trustKey, for item objects rebuilt on every render (an item edited under the same key keeps its old row)
  * memoEach(songs, song => html`<div>${song.title}</div>`, song => song.uuid, { trustKey: true })
  *
  * // With deps for external state (busts ALL item caches when selection changes)
