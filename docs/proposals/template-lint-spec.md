@@ -164,8 +164,8 @@ check types from the docstrings in v1/v2; that's the language-service-plugin pro
 
 ## 6. Suppression & configuration
 
-- Line suppression: `<!-- vdx-lint-disable-next-line t1-handler -->` inside templates and
-  `// vdx-lint-disable-next-line t3-refs` in JS, each naming the check id.
+- Line suppression: a JavaScript comment, `// vdx-lint-disable-next-line t3-refs`, naming the check id;
+  in a template's text `${/* vdx-lint-disable-next-line t1-handler */ ''}`. (An HTML comment did it too until 1.4.)
 - Per-run: `--templates-only` (run just this lint), check-id filters (`--disable t5`).
 - No config file in v1.
 

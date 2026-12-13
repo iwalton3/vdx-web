@@ -354,11 +354,16 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
       changes twice before one commit is built twice (a ternary, a value-form `when()`); a component whose
       build throws leaves its compute effect running; a build that throws when the whole template is replaced
       is uncaught. Each is its own fix in `component-render.js`, not a routing rule (CLAUDE.md, Settled).
+- [ ] **What a place shows after its build threw** (F48, F49 there; `fable/fb-probe-2.test.js`): a slot, a `when()`
+      branch or a whole template whose build throws is empty until another branch or template is shown, also when
+      its state has come right; a `contain()` and an `each()` come back. And a component whose first build throws
+      shows its `renderError()` once, then empties itself. Needs a binding that cannot be made; 0 sites.
 - [ ] **Render-error logs** (`plan-review-2/report-framework.md` there, F12, F14): with `setEffectErrorHandler()` installed a
       `contain()` error reaches the handler and not the console; a class getter that throws on first read
       is logged twice.
-- [ ] **A list that throws while it is built leaves the rows before the bad one on the page** (F6 of that round's
-      `findings.md`), for good where its `when()` then hides it. 0 sites.
+- [ ] **A list that throws while it is built, or updated, leaves rows on the page that belong to neither list** (F6 of that round's
+      `findings.md`; `materializeKeyed()`, `materializeArray()`, `updateKeyedList()`), for good where its `when()` then
+      hides it. 0 sites.
 - [ ] **One false error in the console when a `when()` takes out a component that reads what just went**:
       `when(store.user, …)` around a child that reads `store.user.name`, or a `contain()` between a component's
       tags (F52 there). The child's effect runs once before it is removed; the page is right.
@@ -370,10 +375,10 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
       code inside a multi-line `${}` maps to the line of its `${` (9);
       two semicolon-free shapes come out unparseable and are refused: a regex statement after a bare
       `import "x"`, a field named `default` before a computed field (10);
-      `-m` takes out a line break that made the source invalid (`(x)⏎=> x`) and builds it (12);
-      the two lints read a file that is not UTF-8 without refusing it (6).
+      `-m` takes out a line break that made the source invalid (`(x)⏎=> x`) and builds it (12).
 - [ ] **`cooked()` evaluates a template's text with `new Function`** behind a test that it holds no `${` and no
-      backtick. The outside review did not assess that guard; it has one test and one mutant of ours.
+      backtick. The outside review did not assess that guard; it has one test and one
+      mutant of ours, and 400,000 random texts ran nothing (2026-12-13).
 - [ ] **`flushSync()` inside a render function, on a component's first render, can make two boundaries.**
       A `contain()` whose first run flips its own `when()` that way leaves the old text up once, and the new
       branch runs twice per write. Older than 1.4, 0 sites. Probe:

@@ -33,7 +33,7 @@ you have.
   write `// vdx-lint-disable-next-line …` above the template, or `${/* vdx-lint-disable-next-line … */ ''}` in its
   text. The second is a slot, and between a component's tags one more child.
 - **The tools refuse a source file that is not UTF-8**, with the line and the command that converts it. They used
-  to write its accented letters back as `\ufffd`.
+  to write its accented letters back as `\ufffd`. The lints report such a file as `t0-scan`.
 - **`optimize.js --auto-fix` is gone**: it edited source by name. `--lint-only` names each line.
 - **`optimize.js --lint-only` exits 1 when it found no JavaScript file**, and `--strict` changes
   nothing: every check always runs. A name read in an ordinary slot is no longer reported. State
@@ -49,10 +49,12 @@ you have.
   nothing the first time shows what it returns later, and one that returns text shows it.
 - Every error a component's `template()` throws is logged. Only the first was, also after the component had
   rendered well in between.
-- `framework.d.ts` declares `contain()`, and lets `template()` return what it can: a helper, text, `null`.
+- `framework.d.ts` declares `contain()`, and lets `template()` return what it can: a helper, text, `null`. Code
+  that calls `x.template()` itself and needs an `HtmlTemplate` has to check for one.
 - A `contain()` in an element that is taken out of the page and put back goes on updating. A template
   whose first build throws no longer leaves the `contain()`s before the throw running.
-- `optimize.js -m` copies a page as it is, with its scripts and styles, so nothing in it can be lost. CSS loses only
+- `optimize.js -m` copies a page as it is, with its scripts and styles, so nothing in it can be lost; pages come out
+  larger. CSS loses only
   comments and excess whitespace: `calc(1px + 2px)`, `.a :hover`, strings, escapes, an unquoted `url()` and `/*! licences */` come out
   right. A `styles:` block with a backslash in it is left as written.
 - `optimize.js -m` changes the text of an `html`` template only where VDX's own parser reads the same from the

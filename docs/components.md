@@ -1148,10 +1148,11 @@ afterRender() {
 
 ### renderError(error) - Error Boundary
 
-Optional handler called when this component's own `template()` throws. What it returns is shown in place of the component's content.
+Optional handler called when this component's own `template()` throws. What it returns is shown in place of the component's content. (It is also called when the template cannot be built the first time, for example for an `on-click` that names no method; the component then ends up empty.)
 
 **What it does not catch.** An error anywhere else while rendering is logged to the console, and everything else keeps rendering:
-- in a `contain()`, a function-form `when()` branch, a `memoEach()` row, a value read for an attribute, a binding that cannot be made: that place keeps what it showed (nothing, if it had not shown anything yet) and runs again when its state changes;
+- in a `contain()`, a function-form `when()` branch, a `memoEach()` row, a value read for an attribute: that place keeps what it showed (nothing, if it had not shown anything yet) and runs again when its state changes;
+- in building what a place shows next (an `on-click` that names no method): the old content is gone by then, so the place is empty. A slot or a whole template can stay empty until another branch or template is shown;
 - in a component below: that component's own `renderError()` is asked, never this one. A render error does not go up to a parent.
 
 Event handlers, `mounted()`, `afterRender()`, `propsChanged()` and effects of your own are not render errors either.
