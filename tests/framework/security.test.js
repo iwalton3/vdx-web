@@ -358,6 +358,19 @@ describe('XSS Prevention - style and script sinks (pre-v1 hardening)', function(
         el.remove();
     });
 
+    it('refuses a dangerous <style> text value inside an <svg> through contain()', async () => {
+        defineComponent('sec-svg-style-contain', class extends Component {
+            state = { css: '@import url(x.css);' };
+            template() { return html`<svg><style>${contain(() => this.state.css)}</style><x:style>${contain(() => this.state.css)}</x:style></svg>`; }
+        });
+        const el = document.body.appendChild(document.createElement('sec-svg-style-contain'));
+        flushSync(() => {});
+        assert.equal(el.textContent, '');
+        flushSync(() => { el.state.css = 'b{order:1}'; });
+        assert.equal(el.textContent, 'b{order:1}b{order:1}', 'a benign value shows');
+        el.remove();
+    });
+
     for (const [name, render] of Object.entries({
         'a value': v => html`<svg><svg:script>${v}</svg:script></svg>`,
         'a value, any prefix': v => html`<svg><x:script>${v}</x:script></svg>`,
