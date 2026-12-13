@@ -29,6 +29,7 @@ import {
     findComponentClasses,
     buildRegistry as buildTemplateRegistry,
     lintTemplates,
+    CHECK_IDS,
     serializeRegistry,
     isDefaultExcluded as isTemplateLintExcluded,
     slotPlaces,
@@ -55,7 +56,8 @@ function parseArgs() {
         exclude: [],
         templatesOnly: false,
         includeTests: false,
-        disable: new Set()
+        disable: new Set(),
+        failOn: new Set()
     };
 
     for (let i = 0; i < args.length; i++) {
@@ -111,6 +113,16 @@ function parseArgs() {
                     if (id.trim()) options.disable.add(id.trim());
                 }
                 break;
+            case '--fail-on':
+                // Check ids whose findings fail the run, whatever their level
+                for (const id of (args[++i] || '').split(',').map(s => s.trim()).filter(Boolean)) {
+                    if (id !== CAPTURE && !CHECK_IDS.includes(id)) {      // it would pass CI for good
+                        console.error(`Error: --fail-on ${id}: no such check. They are ${[CAPTURE, ...CHECK_IDS].join(', ')}`);
+                        process.exit(1);
+                    }
+                    options.failOn.add(id);
+                }
+                break;
             case '--emit-registry':
                 // Write the component registry (tags -> props/methods/state/
                 // events) as JSON - a hook for future editor tooling
@@ -163,6 +175,8 @@ Options:
   --templates-only  Run only the template binding lint (implies --lint-only)
   --disable         Comma-separated check ids to skip
                     e.g. --disable t1-handler
+  --fail-on         Comma-separated check ids whose findings fail the lint, warnings too
+                    e.g. --fail-on c1-capture
   --include-tests   Template-lint tests/ trees too (skipped by default -
                     they contain deliberate error cases)
   --emit-registry   Write the component registry (tag -> props/methods/state/
@@ -1086,10 +1100,12 @@ function runLintOnly(inputDir, options) {
             console.error(`Warning: ${relativePath} could not be tokenized - it is excluded from the checks, but its components are missing from the registry`);
         }
 
-        // warns and infos are advisory and never affect exit codes; no severity is an error
-        const errors = issues.filter(i => i.severity !== 'warn' && i.severity !== 'info');
-        const warns = issues.filter(i => i.severity === 'warn');
-        const infos = options.verbose ? issues.filter(i => i.severity === 'info') : [];
+        // warns and infos are advisory and never affect exit codes, unless --fail-on names their
+        // check; no severity is an error
+        const level = (i) => options.failOn.has(i.checkId) ? 'error' : i.severity || 'error';
+        const errors = issues.filter(i => level(i) === 'error');
+        const warns = issues.filter(i => level(i) === 'warn');
+        const infos = options.verbose ? issues.filter(i => level(i) === 'info') : [];
 
         if (errors.length + warns.length + infos.length > 0) {
             if (errors.length > 0) filesWithErrors++;

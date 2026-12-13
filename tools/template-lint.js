@@ -38,6 +38,10 @@ import { pathToFileURL } from 'url';
 import { htmlParse } from '../lib/core/html-parser.js';
 import { tokenize, allTokens, templates as templateTokens, TokenizeError } from './js-tokens.js';
 
+/** Every check of this lint, for a flag that names one. */
+export const CHECK_IDS = ['t0-scan', 't1-handler', 't2-xmodel', 't3-refs', 't4-modifiers', 't5-props', 't6-events', 't6-prop-docs', 't7-binding',
+    't8-list-control', 't9-list-item', 't10-inline-events', 't11-attr-stringify', 't12-manual-bind', 't13-bool-false', 't14-bool-string'];
+
 // =============================================================================
 // Source scanning utilities
 // =============================================================================

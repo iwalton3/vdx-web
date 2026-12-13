@@ -19,7 +19,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { buildRegistry, lintTemplates } from '../template-lint.js';
+import { buildRegistry, lintTemplates, CHECK_IDS } from '../template-lint.js';
 
 const fixtureDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'template-lint-fixtures');
 const files = fs.readdirSync(fixtureDir).filter(f => f.endsWith('.js')).sort();
@@ -38,7 +38,13 @@ const SEVERITY = { 't0-scan': 'error', 't1-handler': 'error', 't2-xmodel': 'erro
     't13-bool-false': 'error', 't14-bool-string': 'warn' };
 
 let failures = 0;
-let checked = 0;
+let checked = 1;
+// What --fail-on takes: each check the lint's source names, and no other
+const source = fs.readFileSync(path.join(fixtureDir, '../../template-lint.js'), 'utf-8'), used = new Set([...source.matchAll(/\bon\('(t\d+-[a-z-]+)'\)/g)].map(m => m[1]));
+if (CHECK_IDS.join() !== Object.keys(SEVERITY).join() || used.size < 10 || [...used].some(id => !CHECK_IDS.includes(id))) {
+    console.log(`\x1b[31m✗ CHECK_IDS is not the list of checks: ${CHECK_IDS.join(', ')}\x1b[0m`);
+    failures++;
+}
 
 for (const entry of entries) {
     const rel = path.basename(entry.path);

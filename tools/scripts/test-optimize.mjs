@@ -186,6 +186,11 @@ try {
         fs.mkdirSync(warnOnly);
         fs.writeFileSync(path.join(warnOnly, 'a.js'), cases.find(c => c[1].startsWith('warn'))[2]);
         const shown = spawnSync(process.execPath, [OPT, '-l', '-i', warnOnly], { encoding: 'utf8' });
+        const failOn = (...flags) => { const r = spawnSync(process.execPath, [OPT, '-l', '-i', warnOnly, ...flags], { encoding: 'utf8' }); return { status: r.status, log: r.stdout + r.stderr }; };
+        const named = failOn('--fail-on', 't5-props, c1-capture'), other = failOn('--fail-on', 't5-props'), typo = failOn('--fail-on', 'c1-captured');
+        check('--fail-on c1-capture: a warning fails the run, and is shown as what failed it', named.status === 2 && /✗.*\[c1-capture\]/.test(named.log) && /Total: 1 issue/.test(named.log), `exit ${named.status}`);
+        check('--fail-on another check: it does not', other.status === 0 && /⚠.*\[c1-capture\]/.test(other.log), `exit ${other.status}`);
+        check('--fail-on a check there is none of: refused', typo.status === 1 && /c1-captured: no such check/.test(typo.log), `exit ${typo.status}`);
         check('capture lint: a warning is shown without --verbose and exits 0', shown.status === 0 && /⚠.*\[c1-capture\]/.test(shown.stdout), `exit ${shown.status}`);
     }
     // What the lint reads: a tests/ tree it skips cannot fail it, and nothing read is not a pass.
