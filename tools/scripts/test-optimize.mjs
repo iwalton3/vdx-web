@@ -172,7 +172,8 @@ try {
             const got = found['c' + i] || [], list = got.map(g => g.finding).join(', ');
             check(`capture lint: ${name}`, list === want && got.every(g => says.test(g.text)), `got "${list}", want "${want}" ${says}; ${got[0]?.text || ''}`);
         });
-        check('capture lint: --disable c1-capture', !run('--disable', 'c1-capture').stdout.includes('c1-capture'));
+        const disabled = run('--disable', 'c1-capture');
+        check('capture lint: --disable c1-capture', disabled.status === 0 && !disabled.stdout.includes('c1-capture'), `exit ${disabled.status}`);
         check('capture lint: an error exits 2, and --strict changes nothing', r.status === 2 && run('--strict').status === 2 && run('--strict').stdout === r.stdout, `exit ${r.status}`);
         const slots = (n) => { const d = path.join(tmp, 'capture-' + n); fs.mkdirSync(d); fs.writeFileSync(path.join(d, 'a.js'), 'class X { template() { const n = this.state.n; return html`${contain(() => html`' + '${n}'.repeat(n) + '`)}`; } }');
             const from = process.hrtime.bigint(), r = spawnSync(process.execPath, [OPT, '-l', '-i', d], { encoding: 'utf8' }); return { ms: Number(process.hrtime.bigint() - from) / 1e6, found: /\[c1-capture\]/.test(r.stdout) }; };
@@ -215,7 +216,10 @@ try {
     // A constructor write to a linked() key makes it plain state (review r5, D4): the direct
     // write and the one-hop write (a method the constructor calls) report; a write in
     // mounted(), in a method the constructor does not call, or to a plain key does not.
-    const lint = (dir) => spawnSync(process.execPath, [OPT, '--lint-only', '-i', path.join(FIX, dir)], { encoding: 'utf8' }).stdout || '';
+    const lint = (dir) => {
+        const r = spawnSync(process.execPath, [OPT, '--lint-only', '-i', path.join(FIX, dir)], { encoding: 'utf8' });
+        return /No issues found|Total: \d+ issue/.test(r.stdout) ? r.stdout : `Constructor writes: the lint did not finish, exit ${r.status}`;     // no finding is not a pass
+    };
     const w = lint('linked-ctor/write');
     check('linked ctor write: the direct write reports', /direct\.js[\s\S]*?Constructor writes linked field "selectedKey" -/.test(w), w.slice(0, 300));
     check('linked ctor write: the one-hop write reports', /onehop\.js[\s\S]*?Constructor writes linked field "selectedKey" \(via this\._pick\(\)\)/.test(w), w.slice(0, 300));

@@ -123,7 +123,7 @@ const commentedOutDupe = orderOf({
     'lib/alpha.js': "/*\nfunction helper() { return 1; }\n*/\nfunction helper() { return 'MARK_ALPHA'; }\nexport const a = helper();\n"
 });
 check('a commented-out function is not a duplicate declaration',
-    !/Duplicate 'helper'/.test(commentedOutDupe.stdout),
+    !commentedOutDupe.refused && !/Duplicate 'helper'/.test(commentedOutDupe.stdout),
     commentedOutDupe.stdout.split('\n').filter(l => /Duplicate/.test(l)).join(' | '));
 
 const realDupe = orderOf({
