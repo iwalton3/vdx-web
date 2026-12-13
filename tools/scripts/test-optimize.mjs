@@ -129,6 +129,8 @@ try {
             const out = (f) => fs.existsSync(path.join(tmp, 'utf8' + flags.join('') + '-out' + flags.join(''), f));
             check(`a source that is not UTF-8 is refused, ${flags.join(' ') || 'no flag'}`, r.status === 1 && ['a.js: line 2', 'p.html: line 1', 's.css: line 1', 'u.css: line 1'].every(w => r.log.includes(w + ' is not UTF-8')) && !out('a.js') && !out('p.html') && !out('s.css') && !out('u.css') && out('ok.css') && out('other.bin'), `exit ${r.status} ${r.log}`);
         }
+        const nul = inOut('utf8-nul', { 'a.js': 'export const separator = "\0x";\n'.replace('\\0', '\0'), 'u.js': Buffer.from('export const a = 1;\n', 'utf16le') }, '-m');
+        check('a NUL in a string is UTF-8 text; UTF-16 without a mark is still refused', nul.status === 1 && nul.read('a.js') !== null && nul.read('a.js').includes('\0') && nul.read('u.js') === null && /u\.js: line 1 is not UTF-8/.test(nul.log), `exit ${nul.status} ${nul.log}`);
         for (const [tool, ...args] of [['../bundler-esm.js', '-e', path.join(dir, 'latin/a.js'), '-o', path.join(dir, 'out.js')], ['convert-to-class.mjs', path.join(dir, 'latin/a.js')]]) {
             const r = spawnSync(process.execPath, [path.join(HERE, tool), ...args], { encoding: 'utf8' });
             check(`${path.basename(tool)} refuses it too`, r.status === 1 && /line 2 is not UTF-8/.test(r.stdout + r.stderr) && !fs.existsSync(path.join(dir, 'out.js')), r.stdout + r.stderr);

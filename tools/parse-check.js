@@ -14,7 +14,11 @@ import { execFileSync } from 'child_process';
  */
 export function notUtf8(file) {
     const bytes = fs.readFileSync(file), back = Buffer.from(bytes.toString('utf8'));
-    let at = bytes.indexOf(0);              // UTF-16 without a mark is valid UTF-8, full of these
+    // UTF-16 without a mark is valid UTF-8, with a NUL in every other byte or so. A NUL here and there is
+    // text: JavaScript allows one in a string.
+    let nuls = 0;
+    for (const b of bytes) if (b === 0) nuls++;
+    let at = nuls * 4 >= bytes.length ? bytes.indexOf(0) : -1;
     if (!back.equals(bytes)) for (at = 0; back[at] === bytes[at]; at++);
     if (at === -1) return null;
     const line = bytes.subarray(0, at).toString('latin1').split('\n').length;
