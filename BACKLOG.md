@@ -349,6 +349,11 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
 - [ ] **A comment between two texts of a template stays in the build**, also where both are only whitespace (a
       comment on a line of its own): without it the two are one text, and a component counts its children. Taking
       those out again is 1.0 KB of 305 (gzip) in the music app.
+- [ ] **Small build faults, 0 sites each**: the bundler's `--tabs` turns the indentation of a template's text into
+      tabs too; a source map counts only LF as a line; `evalOptCalls()` takes a method named `eval` whose brace is
+      on the next line for a call; a failed build leaves the files it had written before the one it refused.
+- [ ] **The lint takes `<font-face>` and the three other dead SVG names with a hyphen for components** (F30 of
+      `triage/2026-12-13-v1-4-regroup-review-r4/findings.md`): one warning, `t11-attr-stringify`.
 - [ ] **`flushSync()` inside a render function, on a component's first render, can make two boundaries.**
       A `contain()` whose first run flips its own `when()` that way leaves the old text up once, and the new
       branch runs twice per write. Older than 1.4, 0 sites. Probe:

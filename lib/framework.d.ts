@@ -983,7 +983,7 @@ export function raw(htmlString: string): { toString(): string };
  * @param condition - Condition to evaluate
  * @param thenValue - Value/template to return if true (or function returning it)
  * @param elseValue - Value/template to return if false (optional)
- * @returns The chosen value; with a function branch, a marker the slot resolves when it renders
+ * @returns The chosen value; with a function branch, or a template as the chosen one, a marker the slot resolves when it renders
  *
  * The condition is still read by the template (docs/templates.md, when()).
  *

@@ -593,7 +593,7 @@ clearTemplateCache();
 
 ### isHtml(v) / isRaw(v) / isContain(v) / isMemoEach(v) / isWhen(v)
 
-Type predicates for framework template values (vnodes), for authors of custom template helpers. Each returns `true` only for values built by the corresponding framework function (the `html` tagged template, `raw()`, `contain()`, `memoEach()`, function-form `when()`) - the underlying trust markers are unforgeable Symbols, so data from JSON can never pass these checks.
+Type predicates for framework template values (vnodes), for authors of custom template helpers. Each returns `true` only for values built by the corresponding framework function (the `html` tagged template, `raw()`, `contain()`, `memoEach()`, and a `when()` with a function branch or whose chosen branch is a template) - the underlying trust markers are unforgeable Symbols, so data from JSON can never pass these checks.
 
 ```javascript
 import { isHtml } from './vdx/lib/framework.js';

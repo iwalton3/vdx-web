@@ -627,7 +627,7 @@ ${when(condition, html`<a>...</a>`, html`<b>...</b>`)}
 ${when(condition, () => html`<a>...</a>`, () => html`<b>...</b>`)}
 ```
 
-**A switch replaces.** When the condition changes, what the old branch showed is dropped and the new branch is built, also when both branches call one helper. The old branch's child components are removed and the new branch's are created; focus and typed text in it are lost. While the branch stays the same it is updated in place. This holds for both forms, for a `when()` that is a whole `each()` item, and for one that is the whole `template()`. Put a field that has to live through the switch outside the `when()`.
+**A switch replaces.** When the condition changes, what the old branch showed is dropped and the new branch is built, also when both branches call one helper. The old branch's child components are removed and the new branch's are created; focus and typed text in it are lost. While the branch stays the same it is updated in place. This holds for both forms, for a `when()` that is a whole `each()` item, and for one that is the whole `template()`. Put a field that has to live through the switch outside the `when()`. A `memoEach()` with a `cache` of your own (deprecated) shows what that cache holds, whichever branch filled it.
 
 **An inline ternary does not say which branch it shows.** Between templates written apart it replaces. Between two made by one helper, two `contain()` or two `memoEach()`, it patches or keeps the first: a field keeps its text, a `contain()` or a `memoEach()` row keeps the old branch. Use `when()` there. The same goes for a `when()` you hand to a component as a prop: the component gets the chosen template, not the branch.
 
