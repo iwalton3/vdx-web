@@ -214,14 +214,14 @@ export interface ComponentOptions<
   methods?: Record<string, (this: ComponentInstance<P, S, St>, ...args: any[]) => any>;
 
   /**
-   * Template function returning html`` tagged template.
-   * Called on every render.
+   * Template function returning html`` tagged template, or what stands for one
+   * (see WholeTemplate). Called on every render.
    * @example
    * template() {
    *   return html`<div>${this.state.message}</div>`;
    * }
    */
-  template(this: ComponentInstance<P, S, St>): HtmlTemplate;
+  template(this: ComponentInstance<P, S, St>): WholeTemplate;
 
   /**
    * Scoped CSS styles for the component.
@@ -475,8 +475,8 @@ export abstract class Component<P = any, S = any, St = any> extends HTMLElement 
     fn: (signal: AbortSignal, ...args: any[]) => Promise<T> | T
   ): Task<T>;
 
-  /** Template function returning an html`` tagged template */
-  abstract template(): HtmlTemplate;
+  /** Template function returning an html`` tagged template, or what stands for one (see WholeTemplate) */
+  abstract template(): WholeTemplate;
 
   // The four lifecycle hooks below are optional, as in 1.2. Component has them as
   // empty methods, so `super.mounted()` runs at runtime from any subclass; under
@@ -963,6 +963,12 @@ export function createTask<T = unknown>(
 export function html(strings: TemplateStringsArray, ...values: unknown[]): HtmlTemplate;
 
 /**
+ * What template() may return: a template, a helper (when(), contain(), each(), memoEach()),
+ * text, or nothing for a component that shows nothing yet.
+ */
+export type WholeTemplate = HtmlTemplate | string | number | null | undefined;
+
+/**
  * Render trusted HTML without escaping.
  * WARNING: Only use for content you absolutely trust!
  *
@@ -1026,6 +1032,18 @@ export function each<T>(
   keyFn?: (item: T, index: number) => string | number,
   options?: ListOptions
 ): HtmlTemplate;
+
+/**
+ * A boundary that re-runs apart from the template around it: only state read inside
+ * `renderFn` re-runs it, and that state does not re-run the template.
+ * Keep an html`` inside for a list (docs/optimization.md).
+ *
+ * @param renderFn - Returns what the boundary shows
+ *
+ * @example
+ * html`<div class="time">${contain(() => html`<b>${this.stores.player.currentTime}</b>`)}</div>`
+ */
+export function contain(renderFn: () => unknown): HtmlTemplate;
 
 /**
  * Options for a keyed list (each() with a keyFn, memoEach()).
