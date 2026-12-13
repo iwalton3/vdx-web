@@ -25,6 +25,7 @@
  * - Module grammar: a classic script's `<!--` / `-->` line comments are read as operators (the
  *   minifier keeps the line break after them, so the comment still ends where it did).
  */
+import { htmlParse } from '../lib/core/html-parser.js';
 
 const PUNCT = ['>>>=', '...', '===', '!==', '**=', '<<=', '>>=', '>>>', '&&=', '||=', '??=',
     '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--', '+=', '-=', '*=', '/=', '%=',
@@ -184,9 +185,7 @@ function run(src, from, inExpr, keepComments, outer) {
             const j = src.indexOf('*/', i + 2);
             if (j === -1) throw new TokenizeError('unterminated comment', i);
             if (keepComments) tokens.push({ t: 'com', s: i, e: j + 2, nl });
-            LINE_END.lastIndex = i;
-            const m = LINE_END.exec(src);
-            if (m && m.index < j) nl = true;
+            if (/[\n\r\u2028\u2029]/.test(src.slice(i, j))) nl = true;
             i = j + 2; continue;
         }
         // A real token starts here. An arrow body that is not a block is an expression.
@@ -467,15 +466,12 @@ function separator(src, P, N, nl, moduleSpaces) {
 
 /**
  * Minify `src`: comments out (a `/*!` licence comment and a hashbang stay), whitespace reduced to
- * what separator() asks for. Static whitespace in html`` templates is collapsed unless
- * options.collapseHtml is false (a caller that ran an HTML-aware pass first turns it off);
- * whitespace inside <pre> and <textarea> is never touched. Throws
+ * what separator() asks for. The static text of an html`` template is templateEdits()'s. Throws
  * TokenizeError on a source the tokenizer refuses.
  *
  * @param {string} src
  * @param {Object} [options]
  * @param {boolean} [options.moduleSpaces] - keep the spaces regex-based import scanners need
- * @param {boolean} [options.collapseHtml] - default true
  * @param {(text: string) => void} [options.emit] - receives the output piece by piece
  * @param {(srcOffset: number, name: string|null) => void} [options.mark] - called before the
  *   piece that starts at srcOffset is emitted (source maps). Code inside a `${}` is not marked.
@@ -483,7 +479,6 @@ function separator(src, P, N, nl, moduleSpaces) {
  */
 export function minify(src, options = {}) {
     const moduleSpaces = !!options.moduleSpaces;
-    const collapseHtml = options.collapseHtml !== false;
     const mark = options.mark || null;
     let out = '';
     const emit = options.emit ? (s) => { out += s; options.emit(s); } : (s) => { out += s; };
@@ -501,30 +496,29 @@ export function minify(src, options = {}) {
             k = j;
         }
     };
-    // `state.keep` is the <pre>/<textarea> whose content the text is inside, carried across the
-    // ${} of one template
-    const emitQuasi = (q, last, html, state) => {
-        if (!html) { emit(src.slice(q.s, q.e)); return; }
-        let k = q.s;
-        while (k < q.e) {
-            const c = src[k];
-            if (c === '\\') { emit(src.slice(k, k + 2)); k += 2; continue; }
-            if (c === '<') {
-                const m = /^<(\/?)(pre|textarea)\b/i.exec(src.slice(k, k + 10));
-                if (m && !m[1] && !state.keep) state.opening = m[2].toLowerCase();
-                else if (m && m[1] && state.keep === m[2].toLowerCase()) state.keep = null;
-            } else if (c === '>' && state.opening) {
-                // the content starts after the opening tag; whitespace between its attributes is not content
-                state.keep = state.opening; state.opening = null;
+    // Text of a template. A mark where it starts and at each line: a map has nothing on a line without
+    const emitText = (s, e) => {
+        if (!mark) { emit(src.slice(s, e)); return; }
+        for (const line of src.slice(s, e).match(/[^\n]*\n|[^\n]+/g) || []) { mark(s, null); emit(line); s += line.length; }
+    };
+    const emitTemplate = (t, edits) => {
+        let n = 0;
+        emit('`');
+        for (let k = 0; k < t.quasis.length; k++) {
+            let at = t.quasis[k].s;
+            for (; n < edits.length && edits[n].s < t.quasis[k].e; n++) {
+                emitText(at, edits[n].s);
+                if (mark && edits[n].text) mark(edits[n].s, null);
+                emit(edits[n].text);
+                at = edits[n].e;
             }
-            if (!state.keep && /\s/.test(c)) {
-                if (mark) mark(k, null);
-                while (k < q.e && /\s/.test(src[k])) k++;
-                if (!(last && k === q.e)) emit(' ');      // not before the closing backtick
-                continue;
+            emitText(at, t.quasis[k].e);
+            if (k < t.exprs.length) {
+                if (mark) mark(t.quasis[k].e, null);       // a line that holds only a ${} has no text to mark
+                emit('${'); walk(t.exprs[k].tokens, true); emit('}');
             }
-            emit(c); k++;
         }
+        emit('`');
     };
     const walk = (tokens, inExpr) => {
         let prev = null, kept = false;
@@ -548,15 +542,7 @@ export function minify(src, options = {}) {
             kept = false;
             if (t.t === 'tpl') {
                 if (mark && !inExpr) mark(t.s, null);
-                // any tag ending in "html", as the hand-written minifiers had it
-                const html = collapseHtml && !!prev && src.slice(prev.s, prev.e).endsWith('html');
-                const state = { keep: null, opening: null };
-                emit('`');
-                for (let k = 0; k < t.quasis.length; k++) {
-                    emitQuasi(t.quasis[k], k === t.quasis.length - 1, html, state);
-                    if (k < t.exprs.length) { emit('${'); walk(t.exprs[k].tokens, true); emit('}'); }
-                }
-                emit('`');
+                emitTemplate(t, t.tag === 'html' ? templateEdits(src, t.quasis) : []);
             } else if (mark && !inExpr) {
                 if (t.t === 'str' || t.t === 're') { mark(t.s, null); emit(src.slice(t.s, t.e)); }
                 else emitMarked(t.s, t.e);
@@ -569,81 +555,30 @@ export function minify(src, options = {}) {
 }
 
 /**
- * Cut one static text of a template into [{ text, keep }]: keep marks <pre>/<textarea> content
- * that this text does not hold whole - it began in an earlier text of the template, or ends in a
- * later one. `state` carries the open element across the texts of one template.
+ * `src` with the body of each `styles: `...`` object member passed through `css` - only a template with
+ * no ${}, so the callback never sees JavaScript. Which backtick opens a template is the tokenizer's
+ * answer. Throws TokenizeError on a source it refuses.
  */
-function preservedSpans(text, state) {
-    const parts = [];
-    const re = /<(\/?)(pre|textarea)\b|>/gi;
-    let at = 0, openedAt = -1, m;      // openedAt: where content that began in THIS text starts
-    const cut = (to, keep) => { if (to > at) parts.push({ text: text.slice(at, to), keep }); at = to; };
-    while ((m = re.exec(text)) !== null) {
-        if (m[0] === '>') {
-            if (state.opening) { state.keep = state.opening; state.opening = null; openedAt = m.index + 1; }
-        } else if (!m[1] && !state.keep && !state.opening) {
-            state.opening = m[2].toLowerCase();
-        } else if (m[1] && state.keep === m[2].toLowerCase()) {
-            // opened in this text and closed in it: whole, left to the HTML pass
-            if (openedAt === -1) { cut(m.index, true); }
-            state.keep = null; openedAt = -1;
-        }
-    }
-    if (state.keep && openedAt !== -1) { cut(openedAt, false); cut(text.length, true); }
-    else cut(text.length, !!state.keep);
-    return parts;
-}
-
-/**
- * `src` with the static text of its html`` templates passed through `html`, and the body of each
- * `styles: `...`` object member through `css` - only a template with no ${}, so the callback
- * never sees JavaScript. Which backtick opens a template is the tokenizer's
- * answer, so text in a comment or a string that only looks like one is left alone. The first
- * text of a template is trimmed at its start and the last at its end (a template that begins or
- * ends with a ${} has nothing to trim there). Throws TokenizeError on a source it refuses.
- */
-export function rewriteEmbedded(src, { css, html }) {
+export function rewriteEmbedded(src, { css }) {
     const edits = [];
     const visit = (toks) => {
         for (let k = 0; k < toks.length; k++) {
             const t = toks[k];
             if (t.t !== 'tpl') continue;
-            const prev = toks[k - 1], key = toks[k - 2];
-            const raw = src.slice(t.s + 1, t.e - 1);
-            // `styles: `...`` as an object member, with no ${}: the CSS callback gets CSS and nothing else
-            const before = toks[k - 3];
+            const prev = toks[k - 1], key = toks[k - 2], before = toks[k - 3];
             if (prev && prev.t === 'p' && prev.v === ':' && key && key.t === 'id' && key.v === 'styles'
                 && before && before.t === 'p' && (before.v === '{' || before.v === ',') && t.exprs.length === 0) {
-                edits.push({ s: t.s + 1, e: t.e - 1, text: css(raw) });
-                continue;
-            }
-            // any tag ending in "html", as minify() has it
-            if (prev && src.slice(prev.s, prev.e).endsWith('html')) {
-                const last = t.quasis.length - 1;
-                const state = { keep: null, opening: null };
-                t.quasis.forEach((q, i) => {
-                    if (q.e === q.s) return;
-                    // `html` protects a <pre> it can see whole. One that a ${} splits across
-                    // texts it cannot: those stretches are cut out here and kept as written.
-                    let text = preservedSpans(src.slice(q.s, q.e), state)
-                        .map(part => part.keep ? part.text : html(part.text)).join('');
-                    if (i === 0) text = text.trimStart();
-                    if (i === last) text = text.trimEnd();
-                    edits.push({ s: q.s, e: q.e, text });
-                });
+                edits.push({ s: t.s + 1, e: t.e - 1, text: css(src.slice(t.s + 1, t.e - 1)) });
             }
             for (const ex of t.exprs) visit(ex.tokens);
         }
     };
     visit(tokenize(src));
-    edits.sort((a, b) => a.s - b.s);
-    let out = '', at = 0;
-    for (const ed of edits) { out += src.slice(at, ed.s) + ed.text; at = ed.e; }
-    return out + src.slice(at);
+    return applyEdits(src, edits.sort((a, b) => a.s - b.s), [{ s: 0, e: src.length }])[0];
 }
 
 // =============================================================================
-// Minified CSS and markup - whitespace and comments only
+// Minified CSS - whitespace and comments only
 // =============================================================================
 
 /**
@@ -658,26 +593,98 @@ export function minifyCSS(css) {
     }).trim();
 }
 
-// A comment, or an element whose text is its own: [1] its opening tag, [2] name, [3] text, [4] end tag.
-// A quoted attribute value may hold a `>`
-const OWN_TEXT = /<!--[^]*?-->|(<(pre|code|script|style|textarea)(?=[\s/>])(?:"[^"]*"|'[^']*'|[^'">])*>)([^]*?)(<\/\2\s*>)/gi;
+// =============================================================================
+// The static text of an html`` template
+// =============================================================================
 
-/**
- * HTML, or the static text of an html`` template, with its comments out and its whitespace collapsed. The
- * elements whose text is their own are kept; own(text, openTag, name, offset) may give a page's text back changed.
- */
-export function minifyMarkup(html, own = (text) => text) {
-    const squash = (text) => text.replace(/\s+/g, ' ');      // one space stays, also between two tags
-    let out = '', text = '', at = 0;
-    for (const m of html.matchAll(OWN_TEXT)) {
-        text += html.slice(at, m.index);
-        at = m.index + m[0].length;
-        if (!m[1]) continue;
-        out += squash(text) + m[1] + own(m[3], m[1], m[2].toLowerCase(), m.index + m[1].length) + m[4];
-        text = '';
-    }
-    return out + squash(text + html.slice(at));
+const OWN_TEXT = /^(?:script|style|textarea|title|pre|code)$/;
+const space = /[ \t\r\n]/;                        // not \s: a nonbreaking space is text
+
+/** What a template means: the framework's own reading of it, node for node, with each whitespace run of a text as
+ *  one space. Nothing else is evened out: two texts with a comment between are two children to a component. */
+function meaning(texts) {
+    const read = (node, own) => ({
+        ...node,
+        ...(node.type === 'text' && node.slot === undefined && !own && { value: node.value.replace(/[ \t\r\n]+/g, ' ') }),
+        ...(node.children && { children: node.children.map(c => read(c, own || OWN_TEXT.test(node.tag))) }),
+    });
+    return JSON.stringify(read(htmlParse(texts), false));
 }
 
-/** `src` with its html`` templates and `styles:` blocks minified. */
-export const minifyEmbedded = (src) => rewriteEmbedded(src, { css: minifyCSS, html: minifyMarkup });
+/** Where whitespace runs and comments look to be. A proposal: templateEdits() has it checked. */
+function propose(src, texts, comments) {
+    const edits = [];
+    let tag = false, quote = '', own = '', name = '';
+    for (const { s, e } of texts) {
+        for (let i = s; i < e; i++) {
+            const c = src[i];
+            if (c === '\\') i++;
+            else if (quote) { if (c === quote) quote = ''; }
+            else if (space.test(c) && !own) {
+                let j = i + 1;
+                while (j < e && space.test(src[j])) j++;
+                const run = src.slice(i, j), to = tag ? (src[j] === '>' && j < e ? '' : ' ') : /[\r\n]/.test(run) ? '\n' : ' ';
+                if (run !== to) edits.push({ s: i, e: j, text: to });
+                i = j - 1;
+            } else if (tag) {
+                if (c === '>') { tag = false; if (OWN_TEXT.test(name)) own = name; }
+                else if (c === '"' || c === "'") quote = c;
+            } else if (c === '<') {
+                const m = /^<(?:!--[^]*?-->|\/?([a-z][^\s\/>]*))/i.exec(src.slice(i, Math.min(e, i + 20000)));
+                if (!m) continue;
+                if (!m[1]) { if (comments && !own) edits.push({ s: i, e: i + m[0].length, text: '' }); }
+                else if (m[0][1] === '/') { if (m[1].toLowerCase() === own) own = ''; name = ''; tag = !own; }
+                else if (!own) { name = m[1].toLowerCase(); tag = true; }
+                i += m[0].length - 1;
+            }
+        }
+    }
+    return edits;
+}
+
+// A `${` or a backtick that no backslash escapes
+const ENDS_TEXT = /(?<!\\)(?:\\\\)*(?:\$\{|`)/;
+/**
+ * The static texts of a template as JavaScript hands them to its tag (`raws`: as written, between the `${}`). Null
+ * where they are not the texts of one template: an edit made a `${` or an end, or left an escape JavaScript refuses.
+ * The engine reads them, so no table of escapes here can disagree with it; the test before is what keeps it from
+ * running anything.
+ */
+export function cooked(raws) {
+    if (raws.some(raw => ENDS_TEXT.test(raw))) return null;
+    let texts;
+    try { texts = new Function('tag', 'return tag`' + raws.join('${0}') + '`')((strings) => [...strings]); } catch { return null; }
+    return texts.length === raws.length && !texts.includes(undefined) ? texts : null;
+}
+
+/**
+ * The edits that take comments and excess whitespace out of an html`` template, `texts` being its static
+ * texts. They are made only if lib/core/html-parser.js, which reads the template at runtime, reads the
+ * same from the result; else the comments stay, and else the template stays as written. So a shape
+ * propose() misreads costs a few bytes and changes nothing.
+ */
+export function templateEdits(src, texts) {
+    const read = (edits) => { const now = cooked(applyEdits(src, edits, texts)); return now && meaning(now); }, { warn } = console;
+    console.warn = () => {};        // the parser's advice on the template is the lint's to give, with a line
+    try {
+        const was = read([]);
+        if (was) for (const comments of [true, false]) {
+            const edits = propose(src, texts, comments);
+            if (read(edits) === was) return edits;
+        }
+    } catch { /* a template the framework refuses */ } finally { console.warn = warn; }
+    return [];
+}
+
+/** Each of `texts` (ranges of `src`, in order) with the `edits` in it made (in order, each in one text). */
+function applyEdits(src, edits, texts) {
+    let n = 0;
+    return texts.map(({ s, e }) => {
+        let out = '';
+        for (; n < edits.length && edits[n].s < e; n++) { out += src.slice(s, edits[n].s) + edits[n].text; s = edits[n].e; }
+        return out + src.slice(s, e);
+    });
+}
+
+/** `src` with its `styles:` blocks minified. */
+export const minifyEmbedded = (src) => rewriteEmbedded(src, { css: minifyCSS });

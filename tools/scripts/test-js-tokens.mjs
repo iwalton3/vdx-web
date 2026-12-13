@@ -2,7 +2,11 @@
 // tools/js-tokens.js: the shapes context decides, the line-break flag, and the refusals.
 //   node tools/scripts/test-js-tokens.mjs
 // Node only. The wide check is tools/scripts/oracle-js-tokens.mjs (needs TypeScript, dev-time).
-import { tokenize, allTokens, templates, TokenizeError, minify, rewriteEmbedded } from '../js-tokens.js';
+import { tokenize, allTokens, templates, TokenizeError, minify, rewriteEmbedded, cooked } from '../js-tokens.js';
+import { htmlParse } from '../../lib/core/html-parser.js';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 let pass = 0, fail = 0;
 const row = (name, ok, detail = '') => { if (ok) pass++; else { fail++; console.log(`FAIL ${name}${detail ? ': ' + detail : ''}`); } };
@@ -223,7 +227,7 @@ for (const [name, body] of MIN_ROWS) {
     let got, out;
     try { out = minify(body); got = run(out); } catch (e) { got = 'minify threw ' + e.message; }
     // the html`` row changes template text by design (whitespace), so it is pinned separately
-    const expected = name.startsWith('html``') ? JSON.stringify('<p> a | b </p>x   y') : want;
+    const expected = name.startsWith('html``') ? JSON.stringify('<p>\na | b\n</p>\nx   y') : want;
     row(`minify ${name}`, got === expected, `source gives ${expected}, output ${JSON.stringify(out)} gives ${got}`);
 }
 {
@@ -232,33 +236,108 @@ for (const [name, body] of MIN_ROWS) {
     row('minify: a break between a } and a name is kept, the others go', lines === 3, `${lines} breaks`);
     const marks = []; let out = '';
     minify('const a = 12 + `x${b}`;', { emit: (s) => { out += s; }, mark: (o, n) => marks.push(n === null ? o : n) });
-    row('minify: emit receives the output, mark names identifier runs and not ${} code',
-        out === 'const a=12+`x${b}`;' && JSON.stringify(marks) === JSON.stringify(['const', 'a', 8, 10, 11, 13, 15, 22]), JSON.stringify([out, marks]));
+    row('minify: emit receives the output, mark names identifier runs, marks template text, and not ${} code',
+        out === 'const a=12+`x${b}`;' && JSON.stringify(marks) === JSON.stringify(['const', 'a', 8, 10, 11, 13, 15, 16, 17, 22]), JSON.stringify([out, marks]));
     row('minify: whitespace between the attributes of a <textarea> tag is not its content',
-        minify('x = html`<textarea\n   a="1"\n   b="${c}"\n>  keep  </textarea>  <p>`') === 'x=html`<textarea a="1" b="${c}" >  keep  </textarea> <p>`', minify('x = html`<textarea\n   a="1"\n   b="${c}"\n>  keep  </textarea>  <p>`'));
-    row('minify: collapseHtml off leaves template text to the caller', minify('x = html`<p>  a  </p>`', { collapseHtml: false }) === 'x=html`<p>  a  </p>`');
+        minify('x = html`<textarea\n   a="1"\n   b="${c}"\n>  keep  </textarea>  <p>`') === 'x=html`<textarea a="1" b="${c}">  keep  </textarea> <p>`', minify('x = html`<textarea\n   a="1"\n   b="${c}"\n>  keep  </textarea>  <p>`'));
     row('minify: a licence comment and a hashbang stay', minify('#!/usr/bin/env node\n/*! (c) */ a /* b */ = 1') === '#!/usr/bin/env node\n/*! (c) */\na=1');
     let err = null; try { minify('a = `x${'); } catch (e) { err = e; }
     row('minify refuses what the tokenizer refuses', err instanceof TokenizeError);
 }
 
-// rewriteEmbedded(): only real html`` templates and styles blocks are touched
+// The text of an html`` template, through minify(): [name, source, output]; no output: as written. An edit is made only
+// where lib/core/html-parser.js reads the same from the result.
 {
-    const up = { css: (s) => `[css:${s.trim()}]`, html: (s) => s.replace(/\s+/g, ' ').toUpperCase() };
-    const re = (src) => rewriteEmbedded(src, up);
-    row('embedded: static text of an html`` template, trimmed at both ends, ${} code untouched',
-        re('x = html`\n  <p> a ${ b + `c  d` } e </p>\n`') === 'x = html`<P> A ${ b + `c  d` } E </P>`', re('x = html`\n  <p> a ${ b + `c  d` } e </p>\n`'));
-    row('embedded: a nested html`` template is rewritten too', re('html`<a>${x ? html` <b> ` : 1}</a>`') === 'html`<A>${x ? html`<B>` : 1}</A>`', re('html`<a>${x ? html` <b> ` : 1}</a>`'));
-    row('embedded: a template that starts and ends with ${} has nothing to trim', re('html`${a} x ${b}`') === 'html`${a} X ${b}`', re('html`${a} x ${b}`'));
-    const inert = "// html`<p>  a  </p>`\nconst s = 'html`<p>  b  </p>`', r = /html`<p>  c  /, t = `<p>  d  </p>`;";
-    row('embedded: html`` inside a comment, a string or a regex, and an untagged template, are left alone', re(inert) === inert, re(inert));
+    const NB = ' ';
+    const tpl = (name, src, want = src, tag = 'html') => { const got = minify(`x=${tag}\`` + src + '`').slice(3 + tag.length, -1); row(`template: ${name}`, got === want, got); };
+    tpl('a run becomes one character, a line break if it held one', '<p>  a   b\n\n  c </p>', '<p> a b\nc </p>');
+    tpl('a nonbreaking space is text (F53)', `<p>10${NB}${NB}000  ${NB}</p>`, `<p>10${NB}${NB}000 ${NB}</p>`);
+    tpl('an attribute value is kept, the space around it is not (F13)', '<a  title="a  b\n c"\n  x = \'<!--\'  data-y=a  >  -->', '<a title="a  b\n c" x = \'<!--\' data-y=a> -->');
+    tpl('a comment goes, with what it holds', '<p>a</p><!-- <pre>  x --><i  a>x</i>  <!-- c  d -->', '<p>a</p><i a>x</i> ');
+    tpl('a comment between two texts stays: without it they are one child, not two', '<x-count>a<!--note-->b</x-count>  <p>\n  <!-- c -->\n  <b>x</b></p>', '<x-count>a<!--note-->b</x-count> <p>\n<!-- c -->\n<b>x</b></p>');
+    tpl('a comment whose going would make a ${} stays', '<p>$<!-- -->{price}  x</p>', '<p>$<!-- -->{price} x</p>');
+    tpl('the same in a nested template', '${html`<p>$<!-- -->{price}  x</p>`}', '${html`<p>$<!-- -->{price} x</p>`}');
+    tpl('a comment whose going would make an escape JavaScript refuses stays', '<p>\\0<!--x-->1  x</p>', '<p>\\0<!--x-->1 x</p>');
+    tpl('an escape is read as JavaScript reads it: \\X is an X', '\\X3c!-- <input value=\\x22a  b\\x22> -->');
+    row('cooked() runs nothing of what it reads', cooked(['a${globalThis.cookedRan = 1}b']) === null && cooked(['a`; globalThis.cookedRan = 1; `']) === null && globalThis.cookedRan === undefined);
+    row('cooked(): the texts as the tag is handed them; null for what is not one template',
+        JSON.stringify([cooked(['a\\n', '\\x3cb\\u{3e}\\\r\nc']), cooked(['a${', 'b']), cooked(['a`+x+`']), cooked(['\\01']), cooked(['a\\', 'b'])]) === JSON.stringify([['a\n', '<b>c'], null, null, null, null]),
+        JSON.stringify([cooked(['a\\n', '\\x3cb\\u{3e}\\\r\nc']), cooked(['a${', 'b']), cooked(['a`+x+`']), cooked(['\\01']), cooked(['a\\', 'b'])]));
+    tpl('pre, code, textarea, title, style are kept, with what they hold',
+        '<pre>  a <b  x>  </b></pre> <code> a  b </code> <textarea>  <p>  <!-- c --></textarea>  <title> a  b </title> <style>a  b</style>',
+        '<pre>  a <b  x>  </b></pre> <code> a  b </code> <textarea>  <p>  <!-- c --></textarea> <title> a  b </title> <style>a  b</style>');
+    tpl('a tag, a value and a <pre> cut by ${} (F55)', '<pre  class="a  ${b}  c"  >  x  ${y}  z  </pre>  <i  a="${b}"  c=${d}  e></i>', '<pre class="a  ${b}  c">  x  ${y}  z  </pre> <i a="${b}" c=${d} e></i>');
+    tpl('a <style> cut by ${} (F14)', '<style>[title="A  B"]{color:${c}}  </style>  x', '<style>[title="A  B"]{color:${c}}  </style> x');
+    tpl('whitespace next to a ${} stays, as one, and at the two ends', '\n  ${a}  ${b}  <b>  ${c}</b>  ', '\n${a} ${b} <b> ${c}</b> ');
+    tpl('the three escapes that are no markup', 'a  \\`  \\${  \\\\  b', 'a \\` \\${ \\\\ b');
+    tpl('an escape is no whitespace, and is read as the tag is handed it (F55, a line continuation)', '<p>long\\\ntext  x \\n \\u23F3  y</p>', '<p>long\\\ntext x \\n \\u23F3 y</p>');
+    tpl('an escape that spells markup', '\\x3cpre>  a\\x3c/pre>');
+    tpl('what the framework reads otherwise than it looks: as written (Astra 1)', '<a href=${x}/q= title="><textarea>">A  B<!--gone--></textarea></a>');
+    tpl('a template the framework refuses', '<p  ?x="${a}">  </p>');
+    tpl('a comment whose going would change what is read stays, the rest is done', '<p>a  <b  c=<!--x--></b></p>', minify('x=html`<p>a  <b  c=<!--x--></b></p>`').slice(7, -1));
+    tpl('a tag that only ends in html is another function (F7)', '<!--note-->A  B', '<!--note-->A  B', 'myhtml');
+    tpl('a method named html is another function', '<!--note-->A  B', '<!--note-->A  B', 'o.html');
+    for (const [what, unit] of [['${} and comments', '${a}  <!-- c -->  <b  a="x  y"> t </b>'], ['a comment in a ${}', '${/*x*/a}' + 'a'.repeat(400)]]) {
+        const time = (n) => { const s = 'html`' + unit.repeat(n) + '`'; let best = Infinity; for (let k = 0; k < 3; k++) { const t = performance.now(); minify(s); best = Math.min(best, performance.now() - t); } return best; };
+        time(500);
+        const ratio = time(16000) / time(4000);
+        row(`linear: ${what}, 4x of it well under 16x the time`, ratio < 9, ratio.toFixed(1));
+    }
+}
+// Where the map of a template points: every line has a mark, the text after a ${} has one, a comment taken out none
+{
+    const marked = (s) => { let out = ''; const m = []; minify(s, { emit: (p) => { out += p; }, mark: (o) => m.push([out.length, o]) }); return { out, at: (text) => { const g = out.indexOf(text), [a, o] = m.filter(x => x[0] <= g).pop(); return o + g - a; }, m }; };
+    for (const s of ['html`a  b${x + y}MARK`', 'html`<p>\nMARK</p>`', 'html`<!--a-->MARK`', 'html`<!--a--><!--b--> MARK`', 'html`a${html`<b>  <i>\n\nMARK`}`', 'css`a\nMARK`']) {
+        const r = marked(s), cols = r.m.map(x => x[0]);
+        const line = r.out.lastIndexOf('\n', r.out.indexOf('MARK')) + 1;
+        row(`map: ${JSON.stringify(s)}`, r.at('MARK') === s.indexOf('MARK') && new Set(cols).size === cols.length && (line === 0 || cols.includes(line)), JSON.stringify(r.m));
+    }
+    { const lines = []; let out = ''; minify('html`one\n${x}\n${y}`', { emit: (p) => { out += p; }, mark: () => lines.push(out.split('\n').length) });
+      row('map: a line that holds only a ${} has a mark', [1, 2, 3].every(l => lines.includes(l)), lines.join()); }
+}
+
+// rewriteEmbedded(): only a real styles block is touched
+{
+    const re = (src) => rewriteEmbedded(src, { css: (s) => `[css:${s.trim()}]` });
     row('embedded: a styles block', re('const o = { styles: /*css*/`\n a { }\n` }') === 'const o = { styles: /*css*/`[css:a { }]` }', re('const o = { styles: /*css*/`\n a { }\n` }'));
-    row('embedded: <pre> content split by a ${} is kept as written, the text around it is not',
-        re('html`<p>  x </p><pre>a  b ${1}  c ${2}  d</pre>  <p> y`') === 'html`<P> X </P><PRE>a  b ${1}  c ${2}  d</PRE> <P> Y`', re('html`<p>  x </p><pre>a  b ${1}  c ${2}  d</pre>  <p> y`'));
-    const notCss = "x = { styles: `a  ${'b  c'}` }; y = t ? styles : `a  b`; z = { lifestyles: `a  b` }; class K { static styles = `a  b` }";
-    row('embedded: a styles template with a ${}, a ternary arm and a key that only ends in "styles" are left alone', re(notCss) === notCss, re(notCss));
+    const notCss = "x = { styles: `a  ${'b  c'}` }; y = t ? styles : `a  b`; z = { lifestyles: `a  b` }; class K { static styles = `a  b` }; w = html`<p>  a  </p>`";
+    row('embedded: a styles template with a ${}, a ternary arm, a key that only ends in "styles" and an html`` are left alone', re(notCss) === notCss, re(notCss));
     let err = null; try { re('html`${'); } catch (e) { err = e; }
     row('embedded refuses what the tokenizer refuses', err instanceof TokenizeError);
+}
+
+// What the build made of a template, read again from the output: tokenized anew, its texts cooked by JavaScript, and
+// parsed by the framework. It must be what the source was, node for node, a whitespace run counted as one space.
+// templateEdits() is not asked: this reads what was written, not what was meant to be.
+{
+    const OWN = /^(?:script|style|textarea|title|pre|code)$/;
+    const node = (n, own) => n.type === 'text' && n.slot === undefined ? (own ? n.value : n.value.replace(/[ \t\r\n]+/g, ' '))
+        : { ...n, children: (n.children || []).map(c => node(c, own || OWN.test(n.tag))) };
+    const read = (src) => {
+        const found = [], { warn } = console;
+        const visit = (toks) => { for (const t of toks) if (t.t === 'tpl') { if (t.tag === 'html') found.push(t.quasis.map(q => src.slice(q.s, q.e))); for (const ex of t.exprs) visit(ex.tokens); } };
+        visit(tokenize(src));
+        console.warn = () => {};
+        try { return found.map(raws => { const texts = cooked(raws); try { return texts ? JSON.stringify(node(htmlParse(texts), false)) : 'no template: ' + raws; } catch (e) { return 'refused: ' + raws; } }); }
+        finally { console.warn = warn; }
+    };
+    const differs = (src, out) => { const a = read(src), b = read(out); return a.length !== b.length || a.some((x, k) => x !== b[k]); };
+    // the reader itself, on outputs that are wrong
+    for (const [what, src, out] of [['a ${} that was text', 'html`<p>$<!-- -->{price}</p>`', 'html`<p>${price}</p>`'], ['two texts made one', 'html`<x-c>a<!--n-->b</x-c>`', 'html`<x-c>ab</x-c>`'],
+        ['a value squashed', 'html`<a title="a  b">`', 'html`<a title="a b">`'], ['a <pre> squashed', 'html`<pre>a  b</pre>`', 'html`<pre>a b</pre>`'], ['an escape made', 'html`<p>\\0<!--x-->1</p>`', 'html`<p>\\01</p>`']]) {
+        row(`reading the output again finds ${what}`, differs(src, out) && !differs(src, src));
+    }
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+    const files = (dir) => fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? (e.name === 'node_modules' ? [] : files(path.join(dir, e.name))) : /\.js$/.test(e.name) ? [path.join(dir, e.name)] : []) : [];
+    let templates = 0, changed = 0; const bad = [];
+    const hard = ['html`<p>$<!-- -->{price}  x</p>`', 'html`<i>${html`<p>$<!-- -->{price}</p>`}  </i>`', 'html`<x-c>a<!--n-->b  </x-c>`', 'html`\\X3c!-- <input value=\\x22a  b\\x22> -->`', 'html`<p>\\0<!--x-->1  </p>`',
+        'html`<x-c>\n  <!-- c -->\n  <b  a>x</b>\n</x-c>`', 'html`<pre  class="a  ${b}">  x  ${y}  </pre>  <textarea>  ${z}  <!-- t --></textarea>`', 'html`<a  href=${x}/q= title="><textarea>">A  B<!--gone--></textarea></a>`'];
+    for (const [name, src] of [...hard.map((s, k) => ['hard ' + k, s]), ...['ui', 'site', 'examples'].flatMap(d => files(path.join(root, d))).map(f => [f, fs.readFileSync(f, 'utf8')])]) {
+        let out; try { out = minify(src); } catch (e) { continue; }
+        const n = read(src).length; templates += n; if (n && out !== src) changed++;
+        if (differs(src, out)) bad.push(name);
+    }
+    row(`every html\`\` of ui, site and examples reads the same after the build (${templates} templates, ${changed} files changed)`, bad.length === 0 && templates > 500 && changed > 50, bad.slice(0, 5).join(', '));
 }
 
 console.log(`${fail ? '\u2717' : '\u2713'} js-tokens: ${pass} passed, ${fail} failed`);

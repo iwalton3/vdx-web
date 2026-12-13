@@ -16,12 +16,15 @@ node vdx/tools/optimize.js -i ./app -o ./dist -m -s
 
 `optimize.js` copies a source tree and:
 
-1. **Minifies** (`-m`). A `.js` file is fully minified. CSS and the scripts in a page lose their
-   comments, indentation, blank lines and repeated spaces. A page's markup, and that of an `html``
-   template, loses its comments, and each run of whitespace becomes one space. Nothing else in them
-   changes. JSON and other
-   data in a `<script>`, `<pre>`, `<code>` and `<textarea>` are copied as written. `-s` writes source
-   maps for the `.js` files too.
+1. **Minifies** (`-m`). A `.js` file is fully minified. CSS loses its comments,
+   indentation, blank lines and repeated spaces. An `html`` template loses its comments, and each run of
+   whitespace becomes one space or one line break: only where VDX's own template parser reads the same
+   from the result, node for node, else that template is written as it is. So a comment between two texts
+   stays (without it they would be one text), and attribute values, nonbreaking spaces and the text of
+   `<pre>`, `<code>`, `<textarea>`, `<title>`, `<style>` and `<script>` are kept. The build cannot
+   see your CSS or your code: text styled `white-space: pre`, or read with `textContent`, has its
+   whitespace collapsed too. **A page (`.html`) is copied as it is**, its scripts and styles included.
+   `-s` writes source maps for the `.js` files too.
 2. **Checks that each `.js` file parses**, an `.mjs` as a module. It exits non-zero if one does not.
    The script of a page is not checked.
 3. **Names each `opt()` in a call written `eval(…)`**, which is [deprecated](#opt-deprecated), and leaves
@@ -316,12 +319,9 @@ node tests/e2e/validate-sourcemaps.js --verbose file.js  # Detailed validation
 
 When `--sourcemap` is enabled:
 
-- JavaScript code is fully minified
-- Whitespace in `html`` templates is collapsed (multiple spaces/newlines → single space)
-- CSS in `styles:` blocks remains readable (it is left as written)
-- Source maps accurately point to original source positions
-
-Without `--sourcemap`, `html`` templates also lose their comments, and CSS in `styles:` blocks its comments and excess whitespace.
+- JavaScript code and `html`` templates are minified as without it
+- CSS in `styles:` blocks is left as written; without `--sourcemap` it loses its comments and excess whitespace
+- Source maps point to original source positions, to the line inside a template
 
 ## Troubleshooting
 

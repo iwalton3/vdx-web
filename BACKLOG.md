@@ -341,9 +341,14 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
       music app. A concise arrow's `await`/`yield` reading carried across a ternary; `*if(){}` as a
       method; `extends /re/`; `class C{async` newline `*f(){}}` merged silently; `()=>{}/*` newline
       `*/++x`. The limits are listed at the top of `tools/js-tokens.js`.
-- [ ] **One pass that owns template text.** The minifier's HTML handling works on text: `</pre>` inside an
-      attribute, `styles:` as a label, and an unclosed `<pre>`, `<code>` or `<script>`, whose whitespace is
-      collapsed (F14 of `triage/2026-12-13-v1-4-regroup-review-r3/findings.md`). 0 live instances.
+- [ ] **Make the build shrink pages.** 1.4 copies a `.html` file as it is: a browser reads it, and nothing in the
+      build can say that a changed page still means the same. Owner (2026-12-13): "Whole html pages can probably be
+      backlogged, it's a different dialect from our component HTML parser and usually html pages don't weigh that much
+      in an SPA anyways." Cost, gzip: the music app 0.7 KB, the site 2.8 KB over all its pages. What was tried and why it
+      failed: `triage/2026-12-13-v1-4-regroup-review-r4/parser-spike/` (report.md, astra/report.md).
+- [ ] **A comment between two texts of a template stays in the build**, also where both are only whitespace (a
+      comment on a line of its own): without it the two are one text, and a component counts its children. Taking
+      those out again is 1.0 KB of 305 (gzip) in the music app.
 - [ ] **`flushSync()` inside a render function, on a component's first render, can make two boundaries.**
       A `contain()` whose first run flips its own `when()` that way leaves the old text up once, and the new
       branch runs twice per write. Older than 1.4, 0 sites. Probe:

@@ -289,9 +289,11 @@ report will raise them again. Each is a decision, and the reasoning is written d
   `tools/scripts/remove-opt.mjs` rewrites the documented form in the source and lists the rest of those;
   `(eval)(opt(…))` is seen by neither. Deprecated, no known uses: teach neither another
   spelling.
-- **The build takes only comments and excess whitespace out of a page, its scripts and CSS.** Do not
-  propose shrinking them further: each attempt needed to know what else a page can hold. Size is the
-  `.js` files' business.
+- **A page is copied as written, and an `html`` template is changed only where what reads it agrees**
+  (`templateEdits()` in `tools/js-tokens.js`): JavaScript itself says what the edited text is (`cooked()`), and
+  `lib/core/html-parser.js` must read the same tree from it, node for node. What `propose()` there misreads costs a
+  few bytes and is no defect; do not give the comparison an exception to win them back. CSS loses only comments and
+  excess whitespace. Three rounds of pattern matching over pages each lost something; shrinking them is in BACKLOG.
 - **A `when()` that switches branch replaces, never patches**, also where both branches share a template.
   Documented (docs/templates.md), not defects: a ternary cannot tell its branches apart, and a `when()`
   handed to a component as a prop still patches.

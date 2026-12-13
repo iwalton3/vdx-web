@@ -35,7 +35,7 @@ import {
     slotPlaces,
     suppressions,
 } from './template-lint.js';
-import { tokenize, allTokens, minify, minifyCSS, minifyMarkup, minifyEmbedded, TokenizeError, isP, isId, isMember, closing, evalOptCalls } from './js-tokens.js';
+import { tokenize, allTokens, minify, minifyCSS, minifyEmbedded, TokenizeError, isP, isId, isMember, closing, evalOptCalls } from './js-tokens.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -726,7 +726,7 @@ function vlqEncode(value) {
 /**
  * Minify code and optionally generate source map.
  */
-function minifyCode(code, generateMap = false, filename = 'source.js', collapseHtml = true) {
+function minifyCode(code, generateMap = false, filename = 'source.js') {
     let result = '';
     let i = 0;
 
@@ -802,8 +802,6 @@ function minifyCode(code, generateMap = false, filename = 'source.js', collapseH
     // (the emitter bundler-esm.js shares); this function only keeps the source map.
     minify(code, {
         moduleSpaces: true,
-        // false when minifyEmbedded already ran: one pass owns the template text
-        collapseHtml,
         // by UTF-16 unit, not code point: that is what a source map column counts
         emit: (text) => { for (let k = 0; k < text.length; k++) emit(text[k]); },
         mark: generateMap ? (offset, name) => { seek(offset); addMapping(name); } : null,
@@ -843,21 +841,6 @@ function isJavaScript(openTag) {
     return !attrs.has('src') && (type === '' || type === 'module' || /^(?:text|application)\/(?:x-)?(?:java|ecma)script$/.test(type));
 }
 
-/**
- * A page's script with its comments, indentation, blank lines and repeated spaces out. Every line break
- * between two tokens stays and no text is read, so it means the same as a module and as a classic script.
- */
-function squashScript(js) {
-    let out = '', prev = null;
-    for (const t of tokenize(js, { comments: true })) {
-        if (t.t === 'com' && !js.startsWith('/*!', t.s)) continue;       // a licence stays, as in a file
-        if (prev && t.s > prev.e) out += t.nl ? '\n' : ' ';
-        out += js.slice(t.s, t.e);
-        prev = t;
-    }
-    return out;
-}
-
 // =============================================================================
 // File Processing
 // =============================================================================
@@ -890,17 +873,15 @@ function processJsFile(inputPath, outputPath, options) {
     let sourceMap = null;
     if (options.minify) {
         if (options.sourcemap) {
-            // When generating source maps, skip embedded content minification
-            // to ensure accurate position mapping to the original source.
+            // With a source map a `styles:` block stays as written
             const minified = minifyCode(content, true, filename);
             content = minified.code;
             sourceMap = minified.map;
             sourceMap.file = path.basename(outputPath);
             content += `\n//# sourceMappingURL=${path.basename(outputPath)}.map\n`;
         } else {
-            // Without source maps, minify everything for smallest size
             content = minifyEmbedded(content);
-            const minified = minifyCode(content, false, filename, false);
+            const minified = minifyCode(content, false, filename);
             content = minified.code;
         }
     }
@@ -941,14 +922,12 @@ function processHtmlFile(inputPath, outputPath, options) {
     let content = fs.readFileSync(inputPath, 'utf-8');
     const originalSize = content.length;
 
-    const evalOpts = [], lineBefore = (at) => content.slice(0, at).split('\n').length - 1;
-    const minified = minifyMarkup(content, (text, openTag, tag, at) => {
-        if (tag === 'style') return minifyCSS(text);
-        if (tag !== 'script' || !isJavaScript(openTag)) return text;
-        evalOpts.push(...evalOptLines(text).map(line => line + lineBefore(at)));
-        return options.minify ? squashScript(text) : text;
-    });
-    if (options.minify) content = minified;
+    // A page is written as it is: only its scripts are read, for the eval(opt()) warning
+    const evalOpts = [];
+    for (const m of content.matchAll(/(<script(?=[\s/>])(?:"[^"]*"|'[^']*'|[^'">])*>)([^]*?)<\/script(?=[\s/>])/gi)) {
+        const before = content.slice(0, m.index + m[1].length).split('\n').length - 1;
+        try { if (isJavaScript(m[1])) evalOpts.push(...evalOptLines(m[2]).map(line => line + before)); } catch { /* not JavaScript */ }
+    }
 
     if (!options.dryRun) {
         const outputDir = path.dirname(outputPath);

@@ -1200,7 +1200,7 @@ function vlqEncode(value) {
  * @param {Array} fileMap - Optional array of {file, startLine, endLine, content} for multi-file source maps
  * @returns {{code: string, map?: object}} - Minified code and optional source map
  */
-function minifyCode(code, generateMap = false, fileMap = null, collapseHtml = true) {
+function minifyCode(code, generateMap = false, fileMap = null) {
     let result = '';
     let i = 0;
 
@@ -1308,8 +1308,6 @@ function minifyCode(code, generateMap = false, fileMap = null, collapseHtml = tr
     // What is a string, a comment, a regex or a line break is tools/js-tokens.js's answer;
     // this function only keeps the source map.
     minify(code, {
-        // false when minifyEmbedded already ran: one pass owns the template text
-        collapseHtml,
         // by UTF-16 unit, not code point: that is what a source map column counts
         emit: (text) => { for (let k = 0; k < text.length; k++) emit(text[k]); },
         mark: generateMap ? (offset, name) => { seek(offset); addMapping(name); } : null,
@@ -1723,18 +1721,15 @@ function bundleSingleFile(options) {
         console.log('Minifying...');
 
         if (options.sourcemap) {
-            // When generating source maps, skip embedded content minification
-            // to ensure accurate position mapping. The source map's sourcesContent
-            // contains original source, so mappings must point to original positions.
+            // With a source map a `styles:` block stays as written
             const minified = minifyCode(bundleContent, true, fileMap);
             bundleContent = minified.code;
             sourceMap = minified.map;
             sourceMap.file = path.basename(outputFile);
             bundleContent += `\n//# sourceMappingURL=${path.basename(outputFile)}.map\n`;
         } else {
-            // Without source maps, minify everything for smallest size
             bundleContent = minifyEmbedded(bundleContent);
-            const minified = minifyCode(bundleContent, false, null, false);
+            const minified = minifyCode(bundleContent, false, null);
             bundleContent = minified.code;
         }
     }

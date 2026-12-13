@@ -44,11 +44,13 @@ you have.
   nothing the first time shows what it returns later, and one that returns text shows it.
 - A `contain()` in an element that is taken out of the page and put back goes on updating. A template
   whose first build throws no longer leaves the `contain()`s before the throw running.
-- `optimize.js -m` on pages and CSS takes out only comments and excess whitespace, so `calc(1px + 2px)`,
-  `.a :hover` and CSS strings come out right, and a page keeps its JSON, text, `<textarea>` and every
-  string in a script as written. Pages come out a little larger.
-- `optimize.js -m` keeps one space between two elements (`<b>a</b> <i>b</i>` showed `ab`), and the one before
-  a `$` or a `}` in a template's text (`<b>Total</b> $5`).
+- `optimize.js -m` copies a page as it is, with its scripts and styles, so nothing in it can be lost. CSS loses only
+  comments and excess whitespace: `calc(1px + 2px)`, `.a :hover` and strings come out right.
+- `optimize.js -m` changes the text of an `html`` template only where VDX's own parser reads the same from the
+  result: attribute values, nonbreaking spaces, `<pre>` and `<textarea>` cut by a `${}` are kept, and so is one
+  space or line break between two elements (`<b>a</b> <i>b</i>` showed `ab`) and a comment between two texts. With
+  `-s` too. Only a tag named `html` is a template.
+- Source maps point to the right place after a `${}` and on each line of a template.
 - What a `memoEach()` row made itself (an element of your own) goes with the `when()` branch it was in, also when
   nothing was shown in between.
 - `<p>&nbsp;</p>` shows its nonbreaking space, also between the tags of a component.
