@@ -298,6 +298,14 @@ report will raise them again. Each is a decision, and the reasoning is written d
 - **A `when()` that switches branch replaces, never patches**, also where both branches share a template.
   Documented (docs/templates.md), not defects: a ternary cannot tell its branches apart, and a `when()`
   handed to a component as a prop still patches.
+- **A render error is logged to the console and everything else keeps rendering.** `renderError()` is asked
+  only for its own component's `template()`; an error in a `contain()`, a slot or a child component does
+  **not** go up to a parent's `renderError()`. Routing errors to the nearest boundary above was built twice
+  for 1.4 and taken out both times: each version needed a recovery policy that either retried without end
+  (a child that loads when it mounts) or stayed down when the data had come right, and both changed error-free
+  pages. Owner (2026-12-13): "this is the second time trying to implement error boundary bubble-up has failed.
+  The error handling should just be a console error log, keep everything else rendering like it was." Do not
+  propose it again. Record: `triage/2026-12-13-v1-4-regroup-review-r4/` (`plan-review/`, `plan-review-2/`).
 - **`applyAttributeDirect` is not to be restructured first** - its side-effect
   ordering is load-bearing and restructuring it would not have prevented any
   finding so far.

@@ -1148,7 +1148,13 @@ afterRender() {
 
 ### renderError(error) - Error Boundary
 
-Optional handler called when the component's `template()` or rendering throws an error. Use this to provide graceful degradation instead of crashing the entire app.
+Optional handler called when this component's own `template()` throws. What it returns is shown in place of the component's content.
+
+**What it does not catch.** An error anywhere else while rendering is logged to the console, and everything else keeps rendering:
+- in a `contain()`, a function-form `when()` branch, a `memoEach()` row, a value read for an attribute, a binding that cannot be made: that place keeps what it showed (nothing, if it had not shown anything yet) and runs again when its state changes;
+- in a component below: that component's own `renderError()` is asked, never this one. A render error does not go up to a parent.
+
+Event handlers, `mounted()`, `afterRender()`, `propsChanged()` and effects of your own are not render errors either.
 
 **Parameters:**
 - `error` - The Error object that was thrown
@@ -1183,13 +1189,18 @@ class DataWidget extends Component {
 defineComponent('data-widget', DataWidget);
 ```
 
-The retry above works for a render error. A loop stop does not call `renderError()`, and its
+**Coming back.** After an error on the component's first render, a write to its state (the retry above), a
+change in a store it declares, or a new prop renders the template again. After an error on a later update the
+fallback stays until a prop changes: a state write does not bring the template back then.
+
+A loop stop does not call `renderError()`, and its
 error is never thrown into a `template()`: it goes on a timer. See **The loop stop** in
 [reactivity.md](reactivity.md).
 
 **Behavior without renderError:**
 - Error is logged to console with component tag name
-- Component renders nothing (empty)
+- On its first render the component renders nothing (empty), and renders when its state, a declared store or a
+  prop changes. After an error on an update it keeps what it showed, and goes on updating
 - Sibling components continue to render normally
 - Component sets `_hasRenderError = true` flag
 

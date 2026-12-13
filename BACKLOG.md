@@ -319,12 +319,6 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
       (6e324f17).
 - [ ] **`contain()` in an attribute has three of those faults too** (F10, F11, F19), so a template under
       `opt()` has them. 0 hand-written sites in ui, site, examples and the music app.
-- [ ] **A throw in a `contain()` does not reach `renderError()`.** The slot keeps
-      its last value, the error is logged, and the slot recovers when its state does; in a plain slot
-      the fallback renders. The fix has to settle how a
-      boundary that failed on its first render recovers, so it needs a design. With it: **a `when()`
-      branch that throws leaves the other branch live** (blank, frozen or live after a throw?); probe C5,
-      `triage/2026-12-12-v1-4-regroup-review-r2/probe-critical.test.js`.
 - [ ] **A check at runtime for a copy of state a `contain()` uses.** It would see what the lint cannot: run
       the old and the new callback when the template hands a live `contain()` a new one, and compare.
       Owner (2026-12-12): "backlog, it's probably pretty heavy". Spike:
@@ -354,6 +348,28 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
       on the next line for a call; a failed build leaves the files it had written before the one it refused.
 - [ ] **The lint takes `<font-face>` and the three other dead SVG names with a hyphen for components** (F30 of
       `triage/2026-12-13-v1-4-regroup-review-r4/findings.md`): one warning, `t11-attr-stringify`.
+- [ ] **`renderError()` after an error on an update is final but for a prop change**, and the documents now
+      say so: a state write brings the template back only after a first-render error. Also from that round
+      (`triage/2026-12-13-v1-4-regroup-review-r4/findings.md`, F1, F5, F10, F11): a whole template that
+      changes twice before one commit is built twice (a ternary, a value-form `when()`); a component whose
+      build throws leaves its compute effect running; a build that throws when the whole template is replaced
+      is uncaught. Each is its own fix in `component-render.js`, not a routing rule (CLAUDE.md, Settled).
+- [ ] **Render-error logs** (`plan-review-2/report-framework.md` there, F11, F12, F14): after one error of a
+      component's `template()` its later ones are not logged; with `setEffectErrorHandler()` installed a
+      `contain()` error reaches the handler and not the console; a class getter that throws on first read
+      is logged twice.
+- [ ] **Build, from `plan-review-2/report-tools.md`** (numbers there), all older than 1.4:
+      a template nested in a `<pre>`, `<textarea>` or `<style>` of another template has its whitespace
+      collapsed, since the build reads each template by itself (1);
+      `styles:` with a template that is only part of the value (`` `.card ` + ".title {…}" ``) is trimmed (4);
+      a comment straight after a hexadecimal escape in CSS becomes the space that ends the escape (7);
+      code inside a multi-line `${}` maps to the line of its `${` (9);
+      two semicolon-free shapes come out unparseable and are refused: a regex statement after a bare
+      `import "x"`, a field named `default` before a computed field (10);
+      `-m` takes out a line break that made the source invalid (`(x)⏎=> x`) and builds it (12);
+      the two lints read a file that is not UTF-8 without refusing it (6).
+- [ ] **`cooked()` evaluates a template's text with `new Function`** behind a test that it holds no `${` and no
+      backtick. The outside review did not assess that guard; it has one test and one mutant of ours.
 - [ ] **`flushSync()` inside a render function, on a component's first render, can make two boundaries.**
       A `contain()` whose first run flips its own `when()` that way leaves the old text up once, and the new
       branch runs twice per write. Older than 1.4, 0 sites. Probe:
