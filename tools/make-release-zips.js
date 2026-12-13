@@ -104,7 +104,7 @@ const ZIPS = {
                 '  tools/spider-deps.js   crawl ES module imports -> cache-manifest.json\n' +
                 '  tools/scripts/remove-opt.mjs  take the deprecated eval(opt()) out of your source\n' +
                 '  pwa/sw.js              generic versioned offline service worker\n\n' +
-                'Run each with `node vdx/tools/<script>.js`. sw.js caches the files\n' +
+                'Run each with `node vdx/<file>`. sw.js caches the files\n' +
                 'listed in the manifest spider-deps.js produces. Unlike the other\n' +
                 'zips this carries no runtime code - drop it beside a vendored vdx/.'
     }
