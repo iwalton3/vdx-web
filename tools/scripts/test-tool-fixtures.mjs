@@ -1,7 +1,7 @@
 // The two minifiers and the lint over tools/scripts/fixtures/tools. No server.
 //   node tools/scripts/test-tool-fixtures.mjs [--tools <dir>]   (default: this tree's tools/)
 // Rows: min = the minifiers (optimize.js -m, bundler -c and -s), by running source and output and
-// comparing the whole stdout and the exit status; parse = the output parses; lint = t10 count.
+// comparing the whole stdout and the exit status; parse = the output parses; lint = count of t10 errors.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -70,7 +70,7 @@ const show = (r) => `${JSON.stringify(r.out.trim().replace(/\n/g, ' | ').slice(0
     for (const f of readdirSync(join(FX, 'lint'))) {
         const want = +f.match(/\.expect(\d+)\.js$/)[1];
         const entry = found.find(e => e.relative === f);
-        const got = entry ? entry.issues.filter(i => i.checkId === 't10-inline-events').length : 0;
+        const got = entry ? entry.issues.filter(i => i.checkId === 't10-inline-events' && i.severity === 'error').length : 0;
         // a file the lint refused was not checked: zero findings there is not "expect0"
         const refused = !!entry && entry.issues.some(i => i.checkId === 't0-scan');
         row('lint', f.replace(/\.expect\d+\.js$/, ''), got === want && !refused, refused ? 'refused (t0-scan): nothing was checked' : `t10 ${got}, want ${want}`);

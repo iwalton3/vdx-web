@@ -16,7 +16,7 @@ class RefUser extends Component {
             <input ref="input">
             <div ref="container"></div>
             <div ref="panel"></div>
-            <span ref="unused"></span> <!-- LINT-EXPECT: t3-refs -->
+            <span ref="unused"></span> <!-- LINT-EXPECT: t3-refs info -->
             ${when(this.state.open, () => html`<div ref="lazy"></div>`)}
         `;
     }

@@ -7,7 +7,8 @@
  *
  *     <button on-click="typo">x</button> <!-- LINT-EXPECT: t1-handler -->
  *
- * Every annotated line must be reported with that check id, EXACTLY ONCE, and
+ * Every annotated line must be reported with that check id, at the severity SEVERITY
+ * gives it (a check with two names one in the marker: `t8-list-control error`), EXACTLY ONCE, and
  * no unannotated line may be reported at all (near-miss negatives are the
  * point of the suite). The once-only part matters: findTemplates yields nested
  * html`` literals as templates of their own, so a rule that scans a template's
@@ -30,16 +31,23 @@ const entries = files.map(f => ({
 
 const registry = buildRegistry(entries);
 
+// As docs/optimization.md lists them: an error fails CI, a warning does not
+const SEVERITY = { 't0-scan': 'error', 't1-handler': 'error', 't2-xmodel': 'error', 't3-refs': 'warn', 't4-modifiers': 'error',
+    't5-props': 'warn', 't6-events': 'info', 't6-prop-docs': 'warn', 't7-binding': 'error', 't8-list-control': 'warn',
+    't9-list-item': 'error', 't10-inline-events': 'error', 't11-attr-stringify': 'warn', 't12-manual-bind': 'warn',
+    't13-bool-false': 'error', 't14-bool-string': 'warn' };
+
 let failures = 0;
 let checked = 0;
 
 for (const entry of entries) {
     const rel = path.basename(entry.path);
     const expected = new Map(); // "line" -> checkId
+    const severity = new Map(); // "line" -> severity
     const wording = new Map();  // "line" -> what the message must say, when the marker ends in /regex/
     entry.content.split('\n').forEach((text, i) => {
-        const m = /LINT-EXPECT:\s*([\w-]+)(?:\s+\/(.+)\/)?/.exec(text);
-        if (m) { expected.set(i + 1, m[1]); if (m[2]) wording.set(i + 1, new RegExp(m[2])); }
+        const m = /LINT-EXPECT:\s*([\w-]+)(?:\s+(error|warn|info)\b)?(?:\s+\/(.+)\/)?/.exec(text);
+        if (m) { expected.set(i + 1, m[1]); severity.set(i + 1, m[2] || SEVERITY[m[1]]); if (m[3]) wording.set(i + 1, new RegExp(m[3])); }
     });
 
     const actual = lintTemplates(entry.content, entry.path, registry);
@@ -56,6 +64,9 @@ for (const entry of entries) {
             failures++;
         } else if (hit.checkId !== checkId) {
             console.log(`\x1b[31m✗ ${rel}:${line} expected ${checkId}, got ${hit.checkId}\x1b[0m`);
+            failures++;
+        } else if (hit.severity !== severity.get(line)) {
+            console.log(`\x1b[31m✗ ${rel}:${line} ${checkId} is ${hit.severity}, expected ${severity.get(line)}\x1b[0m`);
             failures++;
         } else if (wording.has(line) && !wording.get(line).test(hit.message)) {
             console.log(`\x1b[31m✗ ${rel}:${line} ${checkId} says "${hit.message}", expected ${wording.get(line)}\x1b[0m`);
@@ -85,11 +96,11 @@ for (const entry of entries) {
         console.log(`\x1b[31m✗ a refused file: expected one t0-scan error on line 3, got ${JSON.stringify(issues)}\x1b[0m`);
         failures++;
     }
-    // ...and without the registry's scan (the optimizer re-lints changed text)
+    // ...and changed text is scanned again, not answered from the registry's scan
     checked++;
-    const again = lintTemplates(bad.content + '\n', bad.path, reg);
-    if (!(again.length === 1 && again[0].checkId === 't0-scan')) {
-        console.log(`\x1b[31m✗ a refused file, re-scanned: expected one t0-scan, got ${JSON.stringify(again)}\x1b[0m`);
+    const again = lintTemplates(bad.content.replace('${a`', '${a}`'), bad.path, reg);
+    if (!(again.length === 1 && again[0].checkId === 't10-inline-events')) {
+        console.log(`\x1b[31m✗ a refused file, repaired and linted again: expected one t10-inline-events, got ${JSON.stringify(again)}\x1b[0m`);
         failures++;
     }
     checked++;
@@ -113,6 +124,10 @@ for (const entry of entries) {
         checked++;
         if (got !== '1:t10-inline-events') { console.log(`\x1b[31m✗ a template after ${head} at the start of \${}: expected 1:t10-inline-events, got ${got || 'nothing'}\x1b[0m`); failures++; }
     }
+    // t8 reads the slot's own tokens: this `yield` takes a regex only because it is in a generator
+    got = ids(lintOne('function* view() { return html`${(yield /[}]/) ? html`a` : null}`; }'));
+    checked++;
+    if (got !== '1:t8-list-control') { console.log(`\x1b[31m✗ a ternary after yield /regex/: expected 1:t8-list-control, got ${got || 'nothing'}\x1b[0m`); failures++; }
     // a refusal is about the whole file: a disable comment above the offending line does not hide it
     got = ids(lintOne('html`<input onclick="f()">`;\n// vdx-lint-disable-next-line\n('));
     checked++;

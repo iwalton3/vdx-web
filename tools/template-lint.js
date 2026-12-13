@@ -177,7 +177,7 @@ function findTemplates(source, tokens) {
     for (const t of templateTokens(tokens)) {
         if (t.tag !== 'html') continue;
         const parts = t.quasis.map(q => ({ start: q.s, end: q.e }));
-        const exprs = t.exprs.map(x => ({ start: x.s - 2, end: x.e + 1, inTag: false }));
+        const exprs = t.exprs.map(x => ({ start: x.s - 2, end: x.e + 1, inTag: false, tokens: x.tokens }));
         // Mark attribute-position expressions: an unclosed '<' in the
         // static text seen so far means the expression sits inside a tag
         let textSoFar = '';
@@ -915,7 +915,7 @@ export function lintTemplates(source, filePath, registry, options = {}) {
 
     const components = registry.byFile.get(filePath) || [];
     // The registry pass already scanned this file, unless the caller changed
-    // the text since (the optimizer re-lints after its fixes)
+    // the text since
     let scan = registry.scans && registry.scans.get(filePath);
     if (!scan || scan.source !== source) {
         try { scan = scanFile(source); } catch (e) { scan = { source, error: e }; }
@@ -1370,9 +1370,16 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                         'raw .map() returning html`` in a slot renders no keyed placeholders and '
                         + 'desyncs the DOM on updates - use each(items, item => html`…`)');
                 } else {
-                    // Which operator picks the template: those inside it are its own
-                    const ops = tokenize('(' + text + '\n)').filter(k => k.t === 'p').map(k => k.v);
-                    report(line, 't8-list-control', 'warn', ops.includes('&&') && !ops.includes('?')
+                    // Which operator picks the template: the nearest one before it, not one in a
+                    // group that closed
+                    let k = expr.tokens.findIndex(t => t.t === 'tpl' && t.tag === 'html') - 1;
+                    for (let depth = 0; k >= 0; k--) {
+                        const v = expr.tokens[k].t === 'p' ? expr.tokens[k].v : '';
+                        if (/^[)\]}]$/.test(v)) depth++;
+                        else if (/^[([{]$/.test(v)) depth = Math.max(0, depth - 1);
+                        else if (!depth && /^(?:&&|\|\||\?\??)$/.test(v)) break;
+                    }
+                    report(line, 't8-list-control', 'warn', expr.tokens[k]?.v === '&&'
                         ? '&& returning html`` in a slot prints its left side when that is 0 or NaN - '
                             + 'use when(cond, () => html`…`)'
                         : 'an inline ternary or || re-runs the whole template when state read in its '
@@ -1385,7 +1392,7 @@ export function lintTemplates(source, filePath, registry, options = {}) {
         // Their state (the isolated effect, the memo cache) belongs to the slot
         // they sit in, and a list item root is not a slot - toKeyedChild throws.
         // A string/untagged-template item is the same class of mistake: it has
-        // no compiled template, so it would render nothing.
+        // no compiled template, so toKeyedChild throws there too.
         if (on('t9-list-item') && masked()) {
             const maskedTpl = masked().slice(tpl.start, tpl.end);
             for (const call of maskedTpl.matchAll(/(?:^|[^.\w$])(each|memoEach)\s*\(/g)) {
@@ -1409,7 +1416,7 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                 } else if (/^['"`]/.test(body.trim())) {
                     report(line, 't9-list-item', 'error',
                         `${call[1]}() item template returns a string, not an html\`\` template - `
-                        + 'it has no keyed placeholder and renders nothing. Wrap it: item => html`${value}`');
+                        + 'the list throws at render. Wrap it: item => html`${value}`');
                 }
             }
         }
