@@ -174,6 +174,10 @@ try {
         });
         check('capture lint: --disable c1-capture', !run('--disable', 'c1-capture').stdout.includes('c1-capture'));
         check('capture lint: an error exits 2, and --strict changes nothing', r.status === 2 && run('--strict').status === 2 && run('--strict').stdout === r.stdout, `exit ${r.status}`);
+        const slots = (n) => { const d = path.join(tmp, 'capture-' + n); fs.mkdirSync(d); fs.writeFileSync(path.join(d, 'a.js'), 'class X { template() { const n = this.state.n; return html`${contain(() => html`' + '${n}'.repeat(n) + '`)}`; } }');
+            const from = process.hrtime.bigint(), r = spawnSync(process.execPath, [OPT, '-l', '-i', d], { encoding: 'utf8' }); return { ms: Number(process.hrtime.bigint() - from) / 1e6, found: /\[c1-capture\]/.test(r.stdout) }; };
+        const few = slots(10), many = slots(8000);
+        check('capture lint: 8,000 reads of one name are read in under a second more than ten', few.found && many.found && many.ms - few.ms < 1000, `${few.ms} ms, ${many.ms} ms`);
         const mixed = path.join(tmp, 'capture-mixed');
         fs.mkdirSync(mixed);
         for (const level of ['error', 'warn']) fs.writeFileSync(path.join(mixed, level + '.js'), cases.find(c => c[1].startsWith(level))[2]);

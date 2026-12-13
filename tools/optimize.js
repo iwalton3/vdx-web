@@ -190,7 +190,9 @@ Captured names (lint): contain() re-runs without the template, so a copy of stat
 const CAPTURE = 'c1-capture';
 
 const isKey = (toks, k) => isP(toks[k + 1], ':') && isP(toks[k - 1], '{', ',');
-const isCall = (toks, k) => isP(toks[k], '(') && (toks[k - 1]?.operand || isP(toks[k - 1], '?.'));
+/** A `(` that calls, or a tag that does: format`...` (html`` is no call here: what it shows is what is in it). */
+const isCall = (toks, k) => toks[k].t === 'tpl' ? toks[k].tag !== null && toks[k].tag !== 'html'
+    : isP(toks[k], '(') && (toks[k - 1]?.operand || isP(toks[k - 1], '?.'));
 
 function unwrap(toks) {
     while (isP(toks[0], '(') && closing(toks, 0) === toks.length - 1) toks = toks.slice(1, -1);
@@ -223,24 +225,35 @@ const isLive = (keys) => isState(keys) && (keys.length === 1 || (keys[0] === 'st
 /** Can two paths be the same state? They name one key of this.state, or one store. */
 const sameState = (a, b) => [0, 1].every(i => a[i] == null || b[i] == null || a[i] === b[i]);
 
+/** [from, to] in the source, of each function's body in toks. */
+function* functionBodies(toks) {
+    for (let k = 0; k < toks.length; k++) {
+        if (toks[k].t === 'tpl') for (const ex of toks[k].exprs) yield* functionBodies(ex.tokens);
+        if (toks[k].body) yield [toks[k].s, toks[closing(toks, k)].e];
+        else if (isP(toks[k], '=>')) yield [toks[k].e, toks[endOfExpression(toks, k + 1, toks.length) - 1].e];
+    }
+}
+
 /**
  * What an initialiser takes from state: null (nothing, or a function), 'live', or { sure, paths } - sure
- * for state or a value computed from it without a call, not for what another such name is used in.
+ * for state or a value computed from it without a call, not for what another such name is used in. A
+ * function in it reads when it is called, so without a call nothing in there is taken.
  */
 function copied(source, init, valueOf) {
     if (!init.length || isFunction(init)) return null;
     const whole = pathAt(source, init, 0);
     if (init.length === (whole ? whole.end : 1) && (whole ? isLive(whole.keys) : valueOf(init[0]) === 'live')) return 'live';
-    const flat = [...allTokens(init)], paths = [];
-    let sure = true, derived = false;
+    const flat = [...allTokens(init)], paths = [], called = flat.some((_, k) => isCall(flat, k));
+    const later = called ? [] : [...functionBodies(init)];
+    let sure = !called, derived = false;
     flat.forEach((t, k) => {
+        if (later.some(([from, to]) => t.s >= from && t.s < to)) return;
         const path = pathAt(source, flat, k);
         if (path && isState(path.keys)) {
             paths.push(isP(flat[path.end], '(') ? path.keys.slice(0, -1) : path.keys);      // not the method called
             if (isLive(path.keys)) sure = false;
         }
         else if (t.t === 'id' && !isMember(flat[k - 1]) && !isKey(flat, k) && valueOf(t)) derived = true;
-        else if (isCall(flat, k)) sure = false;
     });
     return derived || paths.length ? { sure: sure && !derived, paths } : null;
 }
@@ -249,8 +262,8 @@ function copied(source, init, valueOf) {
 function* patternNames(source, toks, i, keys) {
     if (toks[i].t === 'id') { yield { t: toks[i], keys }; return; }
     const end = closing(toks, i), object = isP(toks[i], '{');
-    for (let k = i + 1, n = 0; k < end; k++, n++) {
-        if (isP(toks[k], ',')) continue;
+    for (let k = i + 1, n = 0; k < end; k++) {
+        if (isP(toks[k], ',')) { n++; continue; }
         let key = object ? toks[k].v ?? keyOf(source, toks[k]) : String(n);
         if (isP(toks[k], '...')) { key = null; k++; }
         else if (object && isP(toks[k], '[')) { key = null; k = closing(toks, k) + 2; }
@@ -326,14 +339,14 @@ function lintCapturedNames(source) {
         // st: ctx, the contain() these tokens run in; direct: no html`` since it began; attr: in an attribute;
         // soft: a name here is handed to something, not shown
         const walk = (toks, from, to, st) => {
-            let callEnd = -1, scopeEnd = st.scopeEnd;
+            let callEnd = -1, { scopeEnd, varEnd } = st;
             const outer = [];
             for (let k = from; k < to; k++) {
                 const t = toks[k], prev = toks[k - 1], next = toks[k + 1], soft = st.soft || k < callEnd;
                 if (t.t === 'tpl') {
                     const html = t.tag === 'html', places = html ? slotPlaces(source, t) : [];
                     t.exprs.forEach((ex, n) => walk(ex.tokens, 0, ex.tokens.length,
-                        { ...st, scopeEnd, direct: false, attr: html ? places[n] !== 'content' : st.attr, soft: html ? places[n] === 'handed' : soft }));
+                        { ...st, scopeEnd, varEnd, direct: false, attr: html ? places[n] !== 'content' : st.attr, soft: html ? places[n] === 'handed' : soft || isCall(toks, k) }));
                     continue;
                 }
                 if (isCall(toks, k)) callEnd = Math.max(callEnd, closing(toks, k));
@@ -345,19 +358,19 @@ function lintCapturedNames(source) {
                         }
                     }
                 }
-                if (isP(t, '{')) { outer.push(scopeEnd); scopeEnd = toks[closing(toks, k)].s; }
-                if (isP(t, '}')) scopeEnd = outer.pop();
+                if (isP(t, '{')) { outer.push([scopeEnd, varEnd]); scopeEnd = toks[closing(toks, k)].s; if (t.body) varEnd = scopeEnd; }
+                if (isP(t, '}')) [scopeEnd, varEnd] = outer.pop();
                 if (isId(t, 'contain') && isP(next, '(') && !st.attr) {
                     const end = closing(toks, k + 1), arg = unwrap(toks.slice(k + 2, endOfExpression(toks, k + 2, end)));
                     const ctx = st.ctx && st.direct ? st.ctx : { at: t.s, arg, sure: !isMember(prev) || isId(toks[k - 2], 'html') };
-                    if (isFunction(arg)) walk(arg, 0, arg.length, { ctx, direct: true, attr: false, soft: false, scopeEnd });
+                    if (isFunction(arg)) walk(arg, 0, arg.length, { ctx, direct: true, attr: false, soft: false, scopeEnd, varEnd });
                     k = end;
                     continue;
                 }
                 if (t.t !== 'id' || isMember(prev) || boundAt.has(t.s) || isKey(toks, k)) continue;
                 if (isId(t, 'const', 'let', 'var') && (next?.t === 'id' || isP(next, '{', '['))) {
                     const head = isP(prev, '(') ? closing(toks, k - 1) : -1;                 // of a for
-                    declare(toks, k + 1, to, t.v === 'var' ? body[last].s : head < 0 ? scopeEnd : toks[isP(toks[head + 1], '{') ? closing(toks, head + 1) : head].s);
+                    declare(toks, k + 1, to, t.v === 'var' ? varEnd : head < 0 ? scopeEnd : toks[isP(toks[head + 1], '{') ? closing(toks, head + 1) : head].s);
                 } else if (isP(next, '=>')) bind(t, scopeEnd, rows.has(t) ? ROW : null);
                 else if (isP(next, ...ASSIGN)) {
                     bind(t, body[last].s, isP(next, '=') ? copied(source, toks.slice(k + 2, endOfExpression(toks, k + 2, to)), valueOf) : null);
@@ -369,15 +382,16 @@ function lintCapturedNames(source) {
                 }
             }
         };
-        walk(body, first, last, { ctx: null, scopeEnd: body[last].s });
+        walk(body, first, last, { ctx: null, scopeEnd: body[last].s, varEnd: body[last].s });
         for (const { t, ctx, shown } of reads) {
             const all = bindings.get(t.v) || [], line = source.slice(0, ctx.at).split('\n').length, key = `${ctx.at}:${t.v}`;
             const held = all.find(b => b.held && b.held !== 'live' && b.at < ctx.at && t.s < b.scopeEnd)?.held;
             if (!held || suppressed(line, CAPTURE)) continue;
-            const follows = [...allTokens(ctx.arg)].some((_, k, arg) => {
+            ctx.state ??= [...allTokens(ctx.arg)].flatMap((_, k, arg) => {       // what the contain() itself reads, once
                 const read = pathAt(source, arg, k);
-                return read && isState(read.keys) && !isP(arg[read.end], ...ASSIGN) && held.paths.some(p => sameState(p, read.keys));
+                return read && isState(read.keys) && !isP(arg[read.end], ...ASSIGN) ? [read.keys] : [];
             });
+            const follows = ctx.state.some(keys => held.paths.some(p => sameState(p, keys)));
             const severity = held.sure && all.length === 1 && ctx.sure && shown && !bindings.has('contain') && !follows ? 'error' : 'warn';
             if (severity === 'warn' && issues.has(key)) continue;
             const from = held.paths.map(p => 'this' + p.map(x => x === null ? '[...]' : '.' + x).join('')).join(', ') || 'state';
