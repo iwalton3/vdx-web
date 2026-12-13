@@ -641,3 +641,43 @@ export function rewriteEmbedded(src, { css, html }) {
     for (const ed of edits) { out += src.slice(at, ed.s) + ed.text; at = ed.e; }
     return out + src.slice(at);
 }
+
+// =============================================================================
+// Minified CSS and markup - whitespace and comments only
+// =============================================================================
+
+/**
+ * CSS with its comments, indentation, blank lines and repeated spaces out. A space or a line break between
+ * two things stays one: `calc(1px + 2px)` and `.a :hover` need theirs. Strings are kept.
+ */
+export function minifyCSS(css) {
+    return css.replace(/("(?:\\[^]|[^"\\\n])*"|'(?:\\[^]|[^'\\\n])*')|(?:[ \t\r\n\f]|\/\*[^]*?\*\/)+/g, (run, string) => {
+        if (string) return string;
+        const space = run.replace(/\/\*[^]*?\*\//g, '');
+        return space === '' ? '/**/' : space.includes('\n') ? '\n' : ' ';       // `1px/**/2px` is two values
+    }).trim();
+}
+
+// A comment, or an element whose text is its own: [1] its opening tag, [2] name, [3] text, [4] end tag.
+// A quoted attribute value may hold a `>`
+const OWN_TEXT = /<!--[^]*?-->|(<(pre|code|script|style|textarea)(?=[\s/>])(?:"[^"]*"|'[^']*'|[^'">])*>)([^]*?)(<\/\2\s*>)/gi;
+
+/**
+ * HTML, or the static text of an html`` template, with its comments out and its whitespace collapsed. The
+ * elements whose text is their own are kept; own(text, openTag, name, offset) may give a page's text back changed.
+ */
+export function minifyMarkup(html, own = (text) => text) {
+    const squash = (text) => text.replace(/\s+/g, ' ');      // one space stays, also between two tags
+    let out = '', text = '', at = 0;
+    for (const m of html.matchAll(OWN_TEXT)) {
+        text += html.slice(at, m.index);
+        at = m.index + m[0].length;
+        if (!m[1]) continue;
+        out += squash(text) + m[1] + own(m[3], m[1], m[2].toLowerCase(), m.index + m[1].length) + m[4];
+        text = '';
+    }
+    return out + squash(text + html.slice(at));
+}
+
+/** `src` with its html`` templates and `styles:` blocks minified. */
+export const minifyEmbedded = (src) => rewriteEmbedded(src, { css: minifyCSS, html: minifyMarkup });

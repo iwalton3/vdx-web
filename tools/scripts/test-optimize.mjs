@@ -111,9 +111,9 @@ try {
         check(`${tree}: built without -m, every file is there and is the same`, r.status === 0 && files.length > 30 && changed.length === 0,
             `exit ${r.status}, ${changed.length} of ${files.length} differ: ${changed.slice(0, 5).join(', ')}`);
     }
-    // Which <script> of a page is JavaScript, and that what is written of it parses.
+    // Which <script> of a page is JavaScript: its comments and excess whitespace go, all else is kept.
     {
-        const js = 'const  a  =  1;', built = 'const a=1;', data = '{"a":  "it\'s"}';
+        const js = '  const  a  =  1;  // why', built = 'const a = 1;', data = '{"a":  "it\'s"}';
         for (const [open, isJs] of [['<script>', true], ['<script type=module>', true], ['<script type="">', true], ['<SCRIPT TYPE="Module">', true], ['<script data-type="json">', true],
             ['<script data-src="x">', true], ['<script data-note="a > b">', true], ['<script type="text/plain">', false], ['<script type=text/html>', false], ['<script type="application/json">', false], ['<script src="x.js">', false]]) {
             const text = isJs ? js : data, r = inOut('page' + open.replace(/\W+/g, '-') + isJs, { 'p.html': `${open}${text}</script>` }, '-m');
@@ -125,21 +125,30 @@ try {
             ['a <style> in JSON', '<script type="application/json">{"x":"<style> a { color: red; } </style>"}</script>'],
             ['a <pre> in two strings of a script', '<script>const x="<pre>";console.log("</pre>");</script>'],
             ['a <textarea> with a <code> in it', '<textarea><code>a  b</code></textarea>'],
-            ['a < before a regex', '<script>console.log(1 < /script>/.test(s));</script>', '<script>console.log(1< /script>/.test(s));</script>'],
-            ['a string that only starts like an end tag', '<script>const s="</scripts>";</script>'],
+            ['a < before a regex', '<script>console.log(1 < /script>/.test(s));</script>'],
+            ['strings that look like an end tag', '<script>const s="</scripts>"  + "</script\u00a0x>";</script>', '<script>const s="</scripts>" + "</script\u00a0x>";</script>'],
             ['the first of two type attributes decides', '<script type="text/plain" TYPE="module">const  z  =  1;</script>'],
-            ['a <style> of the page', '<style> a { color: red; } </style>', '<style>a{color:red}</style>'],
-            ['a classic script in sloppy mode', '<script>var  await = 010; with (Math) { var z = PI; }</script>', '<script>var await=010;with (Math){var z=PI;}</script>'],
+            ['a classic script in sloppy mode', '<script>var  await = 010; with (Math) { var z = PI; }</script>', '<script>var await = 010; with (Math) { var z = PI; }</script>'],
+            ['a name only a module may bind', '<script>const module = 1;</script>'],
+            ['a script: line breaks stay, also those a comment held', '<script>\n    // one\n    let x /* a\n b */ ++x\n\n\n    f(`a  b\n\n  ${ 1 }`,   /a  b/)/* c */;g(a/**/in b)\n</script>', '<script>let x\n++x\nf(`a  b\n\n  ${ 1 }`, /a  b/) ;g(a in b)</script>'],
+            ['a licence in a script', '<script>/*! (c) */  f( );  /* no */</script>', '<script>/*! (c) */ f( );</script>'],
+            ['HTML comment lines in a script', '<script>\n<!-- hide\nf();\n//-->\n</script>', '<script><!-- hide\nf();</script>'],
+            ['a <style>: what calc() and a descendant need', '<style>\n  /* x */\n  .a  :hover { width: calc(100% + 1px); }\n</style >', '<style>.a :hover { width: calc(100% + 1px); }</style >'],
+            ['a <style> with a > in an attribute', '<style data-x="foo > bar + baz">p  {}</style>', '<style data-x="foo > bar + baz">p {}</style>'],
+            ['a script and a <pre> that end their tag with a slash', '<script/>f("a  b");</script><pre/>a  b</pre>'],
+            ['text that looks like a placeholder', '<textarea>__HTML_PRESERVE_1__</textarea><pre>abc</pre>'],
+            ['a comment goes, whole', '<p>a</p> <!-- <pre> --> <p>b <!-- c --> d</p><pre><!-- e --></pre>', '<p>a</p> <p>b d</p><pre><!-- e --></pre>'],
+            ['the space between two elements', '<p><b>a</b> <i>b</i>\n    <u>c</u></p>', '<p><b>a</b> <i>b</i> <u>c</u></p>'],
         ]) {
             const r = inOut('own-' + name.replace(/\W+/g, '-'), { 'p.html': page }, '-m');
             check(`page: ${name}`, r.status === 0 && r.read('p.html') === want, `exit ${r.status}: ${r.read('p.html')}`);
         }
-        for (const [name, page] of [['an export in a classic script', '<script>  export const n = 3; </script>'], ['await in a classic script', '<script>  await 0; </script>'], ['with in a module', '<script type="module">  with (obj) {} </script>']]) {
-            const r = inOut('kind-' + name.replace(/\W+/g, '-'), { 'p.html': page }, '-m');
-            check(`page: ${name} does not parse`, r.status === 1 && /p\.html: inline <script>: SyntaxError/.test(r.log), `exit ${r.status}`);
-        }
-        const r = inOut('page-broken', { 'p.html': '<script type="module">let x\n+1</script>' }, '-m');      // the minifier's known limit
-        check('a page whose minified script does not parse is reported', r.status === 1 && /p\.html: inline <script>: SyntaxError/.test(r.log), `exit ${r.status}`);
+        const css = inOut('css', { 'a.css': '/* x */\n.a :hover,\n.b > .c  { width: calc(100% + 1px);   content: "a  /* b */  c" }\n\n\n.d{margin:1px/**/2px}\n' }, '-m').read('a.css');
+        check('a .css file: comments and excess whitespace go, strings and the spaces CSS needs stay', css === '.a :hover,\n.b > .c { width: calc(100% + 1px); content: "a  /* b */  c" }\n.d{margin:1px/**/2px}', css);
+        const inline = inOut('tpl-inline', { 'a.js': 'const x = html`<b>a</b> <i>b</i>\n    <u>c</u>`;' }, '-m').read('a.js');
+        check('html``: the space between two elements', inline === 'const x=html`<b>a</b> <i>b</i> <u>c</u>`;', inline);
+        const tpl = inOut('tpl', { 'a.js': 'const x = html`<b>Total</b> $${n} <textarea>__PRESERVE_1__</textarea> <pre>abc</pre><p title="a > b">} <i></i></p>`, o = { styles: `.a :hover { width: calc(1px  +  2px); }` };' }, '-m').read('a.js');
+        check('html`` and styles: in a file: the same', tpl === 'const x=html`<b>Total</b> $${n} <textarea>__PRESERVE_1__</textarea> <pre>abc</pre><p title="a > b">} <i></i></p>`,o={styles:`.a :hover { width: calc(1px + 2px); }`};', tpl);
     }
     // The capture lint, each case with the severity it must have.
     {

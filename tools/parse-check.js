@@ -7,8 +7,7 @@
  * import/export may be a classic script (a service worker, a legacy page script),
  * so if it fails as a module it is tried as a script before it counts as broken.
  *
- * Returns null when it parses, else the parser's error line. parseError(text, kind) holds it to one
- * grammar: 'module', or 'script' for a classic one (an inline page script says which it is).
+ * Returns null when it parses, else the parser's error line. With kind 'module' it is tried as nothing else.
  */
 import fs from 'fs';
 import os from 'os';
@@ -32,8 +31,7 @@ let probeId = 0;
 const probe = (ext) => path.join(os.tmpdir(), `vdx-parse-check-${process.pid}-${++probeId}${ext}`);
 
 export function parseError(content, kind = null) {
-    if (kind) return check(content, probe(kind === 'module' ? '.mjs' : '.cjs'));
     const asModule = check(content, probe('.mjs'));
-    if (!asModule || /^\s*(import|export)\b/m.test(content)) return asModule;
+    if (!asModule || kind === 'module' || /^\s*(import|export)\b/m.test(content)) return asModule;
     return check(content, probe('.cjs')) ? asModule : null;
 }

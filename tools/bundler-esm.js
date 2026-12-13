@@ -37,7 +37,7 @@ function assertParses(content, file) {
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { maskStringsAndComments } from './template-lint.js';
-import { minify, rewriteEmbedded, TokenizeError } from './js-tokens.js';
+import { minify, minifyEmbedded, TokenizeError } from './js-tokens.js';
 import { parseError } from './parse-check.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1194,71 +1194,6 @@ function vlqEncode(value) {
 }
 
 /**
- * Minify CSS by removing comments, collapsing whitespace
- */
-function minifyCSS(css) {
-    let result = css;
-    result = result.replace(/\/\*[\s\S]*?\*\//g, '');  // Remove comments
-    result = result.replace(/\s*([{};:,>+~])\s*/g, '$1');
-    result = result.replace(/\s+/g, ' ');
-    result = result.replace(/\{\s+/g, '{');
-    result = result.replace(/\s+\}/g, '}');
-    result = result.replace(/;}/g, '}');
-    return result.trim();
-}
-
-/**
- * Minify HTML template content for html`` templates.
- * Removes comments, collapses whitespace, preserves pre/code/script/style/textarea.
- */
-function minifyHTMLTemplate(html) {
-    const preserved = [];
-    let result = html;
-
-    // Extract and preserve content from special tags
-    // In one pass, so that a block inside another stays part of it
-    result = result.replace(/<(pre|code|script|style|textarea)(?=[\s>])[^>]*>[\s\S]*?<\/\1\s*>/gi, (match) => {
-        const placeholder = `__PRESERVE_${preserved.length}__`;
-        preserved.push(match);
-        return placeholder;
-    });
-
-    // Remove HTML comments
-    result = result.replace(/<!--[\s\S]*?-->/g, '');
-
-    // Collapse whitespace
-    result = result.replace(/\s+/g, ' ');
-    result = result.replace(/>\s+</g, '><');
-    result = result.replace(/>\s+\$/g, '>$');
-    result = result.replace(/\}\s+</g, '}<');
-    result = result.replace(/\}\s+\$/g, '}$');
-    // NOTE: Do NOT trim - trailing space may be significant for expressions in attributes
-
-    // Squash whitespace within opening tags
-    result = result.replace(/<([a-zA-Z][\w-]*)((?:\s+[^>]*?)?)\s*>/g, (match, tag, attrs) => {
-        if (!attrs) return `<${tag}>`;
-        const squashedAttrs = attrs.replace(/\s+/g, ' ').trim();
-        return `<${tag}${squashedAttrs ? ' ' + squashedAttrs : ''}>`;
-    });
-
-    // Restore preserved content
-    for (let i = 0; i < preserved.length; i++) {
-        result = result.replace(`__PRESERVE_${i}__`, () => preserved[i]);
-    }
-
-    return result;
-}
-
-/**
- * Minify embedded CSS and HTML within JavaScript code.
- * Finds styles: `...` and html`...` templates and minifies their content.
- */
-function minifyEmbeddedContent(code) {
-    // Which backtick opens an html`` template or a styles block is tools/js-tokens.js's answer
-    return rewriteEmbedded(code, { css: minifyCSS, html: minifyHTMLTemplate });
-}
-
-/**
  * Minify code and optionally generate source map
  * @param {string} code - Source code to minify
  * @param {boolean} generateMap - Whether to generate source map
@@ -1373,7 +1308,7 @@ function minifyCode(code, generateMap = false, fileMap = null, collapseHtml = tr
     // What is a string, a comment, a regex or a line break is tools/js-tokens.js's answer;
     // this function only keeps the source map.
     minify(code, {
-        // false when minifyEmbeddedContent already ran: one pass owns the template text
+        // false when minifyEmbedded already ran: one pass owns the template text
         collapseHtml,
         // by UTF-16 unit, not code point: that is what a source map column counts
         emit: (text) => { for (let k = 0; k < text.length; k++) emit(text[k]); },
@@ -1798,7 +1733,7 @@ function bundleSingleFile(options) {
             bundleContent += `\n//# sourceMappingURL=${path.basename(outputFile)}.map\n`;
         } else {
             // Without source maps, minify everything for smallest size
-            bundleContent = minifyEmbeddedContent(bundleContent);
+            bundleContent = minifyEmbedded(bundleContent);
             const minified = minifyCode(bundleContent, false, null, false);
             bundleContent = minified.code;
         }

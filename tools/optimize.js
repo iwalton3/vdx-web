@@ -34,7 +34,7 @@ import {
     slotsInTags,
     suppressions,
 } from './template-lint.js';
-import { tokenize, allTokens, minify, rewriteEmbedded, TokenizeError, isP, isId, isMember, closing, evalOptCalls } from './js-tokens.js';
+import { tokenize, allTokens, minify, minifyCSS, minifyMarkup, minifyEmbedded, TokenizeError, isP, isId, isMember, closing, evalOptCalls } from './js-tokens.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -150,7 +150,8 @@ Examples:
 Options:
   --input, -i       Input directory (required)
   --output, -o      Output directory (required, except with --lint-only)
-  --minify, -m      Minify JavaScript, CSS and HTML
+  --minify, -m      Minify JavaScript files; take comments and excess whitespace
+                    out of pages, their scripts, and CSS
   --sourcemap, -s   Generate source maps (implies --minify)
   --lint-only, -l   Lint ALL files, writing nothing. Exit code 2 on any error,
                     1 when there was no file to lint; warnings do not affect it
@@ -172,7 +173,7 @@ Options:
 
 What the build does:
   1. With --minify, minifies; with --sourcemap, writes source maps too
-  2. Checks that each .js file, and each page script it changed, parses
+  2. Checks that each .js file parses
   3. Names each eval(opt()), which is deprecated; it is left as written
 
 Captured names (lint): contain() re-runs without the template, so a copy of state can be old in it
@@ -696,143 +697,6 @@ function vlqEncode(value) {
 }
 
 /**
- * Minify CSS by removing comments, collapsing whitespace, and removing unnecessary chars.
- */
-function minifyCSS(css) {
-    let result = css;
-
-    // Remove CSS comments /* ... */
-    result = result.replace(/\/\*[\s\S]*?\*\//g, '');
-
-    // Collapse whitespace around special chars
-    result = result.replace(/\s*([{};:,>+~])\s*/g, '$1');
-
-    // Collapse multiple whitespace to single space
-    result = result.replace(/\s+/g, ' ');
-
-    // Remove space after opening brace and before closing brace
-    result = result.replace(/\{\s+/g, '{');
-    result = result.replace(/\s+\}/g, '}');
-
-    // Remove trailing semicolons before closing braces
-    result = result.replace(/;}/g, '}');
-
-    // Remove leading/trailing whitespace
-    result = result.trim();
-
-    return result;
-}
-
-/**
- * Minify HTML template content for html`` templates.
- * - Removes HTML comments (<!-- ... -->)
- * - Removes whitespace between tags
- * - Squashes whitespace within tags to single space
- * - Preserves whitespace in <pre>, <code>, <script>, <style>, <textarea> tags
- */
-function minifyHTMLTemplate(html) {
-    // Tags where whitespace must be preserved
-    const preserved = [];
-    let result = html;
-
-    // Extract and preserve content from special tags
-    // In one pass, so that a block inside another stays part of it
-    result = result.replace(/<(pre|code|script|style|textarea)(?=[\s>])[^>]*>[\s\S]*?<\/\1\s*>/gi, (match) => {
-        const placeholder = `__PRESERVE_${preserved.length}__`;
-        preserved.push(match);
-        return placeholder;
-    });
-
-    // Remove HTML comments (<!-- ... -->)
-    result = result.replace(/<!--[\s\S]*?-->/g, '');
-
-    // Collapse whitespace: multiple spaces/newlines -> single space
-    result = result.replace(/\s+/g, ' ');
-
-    // Remove space between tags: >   < becomes ><
-    result = result.replace(/>\s+</g, '><');
-
-    // Remove space between tag and expression: >   ${ becomes >${
-    result = result.replace(/>\s+\$/g, '>$');
-
-    // Remove space between expression and tag: }   < becomes }<
-    result = result.replace(/\}\s+</g, '}<');
-
-    // Remove space between adjacent expressions: }   ${ becomes }${
-    result = result.replace(/\}\s+\$/g, '}$');
-
-    // NOTE: Do NOT trim leading/trailing whitespace here - it may be significant
-    // when the text part is inside an attribute value with expressions
-    // e.g., class="tab ${condition}" needs the space before ${
-
-    // Squash whitespace within opening tags (between attributes)
-    // <div   class="foo"   id="bar"> becomes <div class="foo" id="bar">
-    // But be careful to preserve quoted attribute values
-    result = result.replace(/<([a-zA-Z][\w-]*)((?:\s+[^>]*?)?)\s*>/g, (match, tag, attrs) => {
-        if (!attrs) return `<${tag}>`;
-        // Squash whitespace between attributes to single space
-        const squashedAttrs = attrs.replace(/\s+/g, ' ').trim();
-        return `<${tag}${squashedAttrs ? ' ' + squashedAttrs : ''}>`;
-    });
-
-    // Restore preserved content (use function to avoid $-pattern issues)
-    for (let i = 0; i < preserved.length; i++) {
-        result = result.replace(`__PRESERVE_${i}__`, () => preserved[i]);
-    }
-
-    return result;
-}
-
-/**
- * Minify a standalone HTML file: inline <style> content and HTML whitespace.
- * Its inline scripts are processHtmlFile's.
- */
-function minifyHTMLFile(html) {
-    let result = html;
-
-    // Collapse whitespace in HTML (but preserve <pre>, <code>, etc.)
-    const preserved = [];
-
-    // In one pass, so that a block inside another stays part of it
-    result = result.replace(/<(pre|code|textarea|script|style)(?=[\s>])[^>]*>[\s\S]*?<\/\1\s*>/gi, (match, tag) => {
-        const placeholder = `__HTML_PRESERVE_${preserved.length}__`;
-        preserved.push(tag.toLowerCase() === 'style' ? match.replace(/^(<[^>]*>)([\s\S]*)(<\/[^>]*>)$/, (m, open, css, close) => open + minifyCSS(css) + close) : match);
-        return placeholder;
-    });
-
-    // Remove HTML comments (<!-- ... -->)
-    result = result.replace(/<!--[\s\S]*?-->/g, '');
-
-    // Collapse whitespace
-    result = result.replace(/\s+/g, ' ');
-    result = result.replace(/>\s+</g, '><');
-
-    // Restore preserved content
-    // Use function replacer to avoid special $-pattern interpretation
-    for (let i = 0; i < preserved.length; i++) {
-        result = result.replace(`__HTML_PRESERVE_${i}__`, () => preserved[i]);
-    }
-
-    return result;
-}
-
-/**
- * Minify a standalone CSS file.
- */
-function minifyCSSFile(css) {
-    return minifyCSS(css);
-}
-
-/**
- * Minify embedded CSS and HTML within JavaScript code.
- * Finds styles: `...` blocks and html`...` templates and minifies their content.
- */
-function minifyEmbeddedContent(code) {
-    // Which backtick opens an html`` template or a styles block is tools/js-tokens.js's answer
-    return rewriteEmbedded(code, { css: minifyCSS, html: minifyHTMLTemplate });
-}
-
-/**
  * Minify code and optionally generate source map.
  */
 function minifyCode(code, generateMap = false, filename = 'source.js', collapseHtml = true) {
@@ -911,7 +775,7 @@ function minifyCode(code, generateMap = false, filename = 'source.js', collapseH
     // (the emitter bundler-esm.js shares); this function only keeps the source map.
     minify(code, {
         moduleSpaces: true,
-        // false when minifyEmbeddedContent already ran: one pass owns the template text
+        // false when minifyEmbedded already ran: one pass owns the template text
         collapseHtml,
         // by UTF-16 unit, not code point: that is what a source map column counts
         emit: (text) => { for (let k = 0; k < text.length; k++) emit(text[k]); },
@@ -941,27 +805,30 @@ function minifyCode(code, generateMap = false, filename = 'source.js', collapseH
 // HTML File Processing
 // =============================================================================
 
-// A quoted attribute value may hold a `>`
-const PAGE_SCRIPT = /(<script(?=[\s/>])(?:"[^"]*"|'[^']*'|[^'">])*>)([\s\S]*?)(<\/script\s*>)/gi;
-
-/** 'module' or 'script' for a <script ...> tag that holds JavaScript, else null: JSON, an import map, a text template is kept as written. */
-function scriptKind(openTag) {
+/** Does this <script ...> hold JavaScript? JSON, an import map or a text template is kept as written. */
+function isJavaScript(openTag) {
     const attrs = new Map();
     for (const m of openTag.slice('<script'.length).matchAll(/([^\s=>"'/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
         const name = m[1].toLowerCase();
         if (!attrs.has(name)) attrs.set(name, m[2] ?? m[3] ?? m[4] ?? '');
     }
     const type = (attrs.get('type') || '').trim().toLowerCase();
-    if (attrs.has('src')) return null;
-    return type === 'module' ? type : type === '' || /^(?:text|application)\/(?:x-)?(?:java|ecma)script$/.test(type) ? 'script' : null;
+    return !attrs.has('src') && (type === '' || type === 'module' || /^(?:text|application)\/(?:x-)?(?:java|ecma)script$/.test(type));
 }
 
-/** The page with fn(text, kind, offset) in place of the text of each inline script that is JavaScript. */
-function mapInlineScripts(html, fn) {
-    return html.replace(PAGE_SCRIPT, (all, open, js, close, at) => {
-        const kind = js.trim() && scriptKind(open);
-        return kind ? open + fn(js, kind, at + open.length) + close : all;
-    });
+/**
+ * A page's script with its comments, indentation, blank lines and repeated spaces out. Every line break
+ * between two tokens stays and no text is read, so it means the same as a module and as a classic script.
+ */
+function squashScript(js) {
+    let out = '', prev = null;
+    for (const t of tokenize(js, { comments: true })) {
+        if (t.t === 'com' && !js.startsWith('/*!', t.s)) continue;       // a licence stays, as in a file
+        if (prev && t.s > prev.e) out += t.nl ? '\n' : ' ';
+        out += js.slice(t.s, t.e);
+        prev = t;
+    }
+    return out;
 }
 
 // =============================================================================
@@ -1005,7 +872,7 @@ function processJsFile(inputPath, outputPath, options) {
             content += `\n//# sourceMappingURL=${path.basename(outputPath)}.map\n`;
         } else {
             // Without source maps, minify everything for smallest size
-            content = minifyEmbeddedContent(content);
+            content = minifyEmbedded(content);
             const minified = minifyCode(content, false, filename, false);
             content = minified.code;
         }
@@ -1047,21 +914,14 @@ function processHtmlFile(inputPath, outputPath, options) {
     let content = fs.readFileSync(inputPath, 'utf-8');
     const originalSize = content.length;
 
-    let broken = null;
-    const evalOpts = [], original = content, lineBefore = (at) => original.slice(0, at).split('\n').length - 1;
-    content = mapInlineScripts(content, (js, kind, at) => {
-        evalOpts.push(...evalOptLines(js).map(line => line + lineBefore(at)));
-        let out = js;
-        if (options.minify) out = minifyCode(minifyEmbeddedContent(out), false, 'source.js', false).code
-            .replace(/<(?=\/script[\s/>])/gi, '< ');    // `a < /script/`: an end tag the source did not hold
-        if (out !== js) broken ??= parseError(out, kind);
-        return out;
+    const evalOpts = [], lineBefore = (at) => content.slice(0, at).split('\n').length - 1;
+    const minified = minifyMarkup(content, (text, openTag, tag, at) => {
+        if (tag === 'style') return minifyCSS(text);
+        if (tag !== 'script' || !isJavaScript(openTag)) return text;
+        evalOpts.push(...evalOptLines(text).map(line => line + lineBefore(at)));
+        return options.minify ? squashScript(text) : text;
     });
-
-    // Minify HTML if requested
-    if (options.minify) {
-        content = minifyHTMLFile(content);
-    }
+    if (options.minify) content = minified;
 
     if (!options.dryRun) {
         const outputDir = path.dirname(outputPath);
@@ -1075,8 +935,7 @@ function processHtmlFile(inputPath, outputPath, options) {
         originalSize,
         outputSize: content.length,
         hasSourceMap: false,
-        evalOpts,
-        parseError: broken
+        evalOpts
     };
 }
 
@@ -1088,7 +947,7 @@ function processCssFile(inputPath, outputPath, options) {
     const originalSize = content.length;
 
     if (options.minify) {
-        content = minifyCSSFile(content);
+        content = minifyCSS(content);
     }
 
     if (!options.dryRun) {
@@ -1369,7 +1228,6 @@ function main() {
                 continue;
             }
             htmlCount++;
-            if (result.parseError) brokenFiles.push({ path: relativePath, why: `inline <script>: ${result.parseError}` });
             if (options.verbose) {
                 console.log(`  HTML: ${relativePath}`);
             }
