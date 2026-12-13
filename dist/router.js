@@ -71,7 +71,9 @@ if (!shallowEqual(existingElement.query,query)){next.query=query;}
 if (typeof existingElement.setProps==='function'){if (next.params||next.query){existingElement.setProps(next);}}else{if (next.params) existingElement.params=next.params;if (next.query) existingElement.query=next.query;}}else{const element=document.createElement(component);element.params=params;element.query=query;this.outletElement.innerHTML='';this.outletElement.appendChild(element);}}
 url(path,query={}){const queryString=stringifyQuery(query);const fullPath=queryString?`${path}?${queryString}`:path;if (this.useHTML5){return this.base+fullPath;}else{return`#${fullPath}`;}}}
 function init(){defineComponent('router-link',{props:{to:'/'},methods:{handleClick(e){if (e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey){return;}
-if (_router&&_router.useHTML5){e.preventDefault();_router.navigate(this.props.to);}}},template(){const href=_router?_router.url(this.props.to):`#${this.props.to}`;return html` <a href="${href}" on-click="handleClick">${this.props.children}</a>`;}});if (customElements.get('router-outlet')){return;}
+if (_router&&_router.useHTML5){e.preventDefault();_router.navigate(this.props.to);}}},template(){const href=_router?_router.url(this.props.to):`#${this.props.to}`;return html`
+<a href="${href}" on-click="handleClick">${this.props.children}</a>
+`;}});if (customElements.get('router-outlet')){return;}
 class RouterOutlet extends HTMLElement{connectedCallback(){}}
 customElements.define('router-outlet',RouterOutlet);}
 init();export function enableRouting(outlet,routes,options={}){if (_router){console.warn('[Router] enableRouting() called again - merging routes into the '+'existing router and reattaching the outlet. Call getRouter().destroy() '+'first if you want a fresh router.');if (options.checkCapability) _router.checkCapability=options.checkCapability;if (options.onUnauthorized) _router.onUnauthorized=options.onUnauthorized;_router.addRoutes(routes);_router.setOutlet(outlet);return _router;}
