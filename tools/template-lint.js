@@ -1435,7 +1435,8 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                     report(line, 't9-list-item', 'error',
                         `${call[1]}() item template returns ${badDirective[1]}() directly - it needs a `
                         + 'slot to own its state, which a list item root is not. Wrap it: '
-                        + 'item => html`<li>${' + badDirective[1] + '(...)}</li>`');
+                        + 'item => html`<li>${' + badDirective[1] + '(...)}</li>`'
+                        + (badDirective[1] === 'contain' ? ', and read nothing of the row inside it: it would keep the old one' : ''));
                 } else if (/^['"`]/.test(body.trim())) {
                     report(line, 't9-list-item', 'error',
                         `${call[1]}() item template returns a string, not an html\`\` template - `

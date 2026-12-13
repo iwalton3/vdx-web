@@ -704,8 +704,8 @@ For virtual scrolling, memoEach invalidation strategies (composite keys, deps, v
 
 ## Build and Lint
 
-`optimize.js` writes a minified copy of your source and lints it. It does not change when anything
-re-renders, except a template wrapped in the deprecated `eval(opt())`. See
+`optimize.js` writes a minified copy of your source, or with `--lint-only` lints it. The copy does not
+change when anything re-renders, except a template wrapped in the deprecated `eval(opt())`. See
 [docs/optimization.md](docs/optimization.md).
 
 ```bash
@@ -718,9 +718,9 @@ node vdx/tools/optimize.js -i ./app --lint-only
 
 **Lint mode (`--lint-only`)** reports, beside the template checks, a name captured by `contain()`:
 ```javascript
-// ❌ ERROR: frozen inside the boundary (a warning where `count` is used for more than one thing)
+// ❌ ERROR: state copied outside the contain(), used inside it: the copy can be old there
 const { count } = this.state;
-${contain(() => html`<p>${count}</p>`)}  // count never updates
+${contain(() => html`<p>${count}</p>`)}
 
 // ✅ Read state inside contain()
 ${contain(() => html`<p>${this.state.count}</p>`)}
@@ -729,6 +729,8 @@ ${contain(() => html`<p>${this.state.count}</p>`)}
 const { items } = this.state;
 ${each(items, item => html`...`)}  // the template re-runs when items changes
 ```
+
+Weaker cases are warnings: [docs/optimization.md](docs/optimization.md#captured-names).
 
 **Coding assistants should run lint mode to verify contain() callbacks access state correctly.**
 

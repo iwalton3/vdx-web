@@ -322,7 +322,16 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
 - [ ] **A throw in a `contain()` does not reach `renderError()`.** The slot keeps
       its last value, the error is logged, and the slot recovers when its state does; in a plain slot
       the fallback renders. The fix has to settle how a
-      boundary that failed on its first render recovers, so it needs a design.
+      boundary that failed on its first render recovers, so it needs a design. With it: **a `when()`
+      branch that throws leaves the other branch live** (blank, frozen or live after a throw?); probe C5,
+      `triage/2026-12-12-v1-4-regroup-review-r2/probe-critical.test.js`.
+- [ ] **A check at runtime for a copy of state a `contain()` uses.** It would see what the lint cannot: run
+      the old and the new callback when the template hands a live `contain()` a new one, and compare.
+      Owner (2026-12-12): "backlog, it's probably pretty heavy". Spike:
+      `triage/2026-12-12-v1-4-regroup-review-r2/fable-lint/runtime-probe.diff`.
+- [ ] **A list update during a drag wipes the drag classes** (`dragging`, `drag-over`) in a windowed list:
+      the row's class binding writes over the gesture controller's. The drop still reports right. Older
+      than 1.4. Probe C22 in the same `probe-critical.test.js`.
 - [ ] **`<style>${[css]}</style>` and `<style>${html`${css}`}</style>` pass a CSS construct the plain
       string is refused for** (`@import`, `expression()`), in any slot. Owner (2026-12-12): "backlog is
       fine for the other two style forms, someone putting content into <style> like that is already
@@ -333,7 +342,9 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
       method; `extends /re/`; `class C{async` newline `*f(){}}` merged silently; `()=>{}/*` newline
       `*/++x`. The limits are listed at the top of `tools/js-tokens.js`.
 - [ ] **One pass that owns template text.** The minifier's HTML and CSS handling works on text: `</pre>`
-      inside an attribute, `$ {`, `styles:` as a label.
+      inside an attribute, `$ {`, `styles:` as a label. So does the build's reading of a page: a
+      `<script>` in a comment or a `<textarea>` is built as a script, `type="&#109;odule"` is not. 0 live
+      instances.
 - [ ] **Compare minified output with its source by parse tree** (dev-time, TypeScript from another
       checkout, as `tools/scripts/oracle-js-tokens.mjs`). It would check what the line-break flags
       assume.

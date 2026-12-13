@@ -173,8 +173,8 @@ Options:
   --help, -h        Show this help message
 
 What the build does:
-  1. Strips eval(opt()) wrappers
-  2. With --minify, minifies, with source maps
+  1. Strips eval(opt()) in its documented form, and refuses a file with another
+  2. With --minify, minifies; with --sourcemap, writes source maps too
   3. Checks that each .js file, and each page script it changed, parses
 
 Captured names (lint): contain() re-runs without the template, so a copy of state can be old in it

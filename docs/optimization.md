@@ -16,8 +16,9 @@ node vdx/tools/optimize.js -i ./app -o ./dist -m -s
 
 `optimize.js` copies a source tree and:
 
-1. **Minifies** JavaScript, CSS and HTML (`-m`), with source maps (`-s`).
-2. **Strips `eval(opt())`**, so the output needs no `'unsafe-eval'`.
+1. **Minifies** JavaScript, CSS and HTML (`-m`). `-s` writes source maps too.
+2. **Strips `eval(opt())`** in its [documented form](#opt-deprecated), so the output needs no
+   `'unsafe-eval'`. A file with any other form is refused.
 3. **Checks that the JavaScript parses**: every `.js` file, and each page script it changed. It exits
    non-zero if one does not.
 
@@ -41,7 +42,7 @@ it is not:
    ```
 
    Keep the `html` wrapper inside: a list directly in `contain()` is rebuilt whole on every change.
-   Two things differ inside it: a name captured outside freezes ([below](#captured-names)), and an
+   Two things differ inside it: a name captured outside can be old ([below](#captured-names)), and an
    error thrown there does not reach `renderError()` - the boundary keeps its last content and the
    error is logged.
 
@@ -56,7 +57,7 @@ it is not:
 | `--lint-only` | `-l` | Check for issues without transforming |
 | `--strict`, `--wrapped-only` | | Accepted and change nothing |
 | `--templates-only` | | Run only the template binding lint (implies --lint-only) |
-| `--disable` | | Skip template-lint checks by id, e.g. `--disable t1-handler` |
+| `--disable` | | Skip checks by id, e.g. `--disable t1-handler` |
 | `--include-tests` | | Template-lint `tests/` trees too (skipped by default) |
 | `--verbose` | `-v` | Show detailed processing info, and `info` findings |
 | `--dry-run` | | Preview without writing files |
@@ -73,30 +74,45 @@ check. Warnings and `info` findings never affect the exit code; `info` is shown 
 
 ### Captured Names
 
-A name `template()` takes from state and a hand-written `contain()` reads is an **error**. The boundary
-re-runs without the template, so the name freezes there:
+`c1-capture`: state copied into a name outside a hand-written `contain()` and used inside it. The
+boundary re-runs without the template, so the copy can be old there:
 
 ```javascript
 const { count } = this.state;
-// error - this will never update
+// error - copied outside, used inside
 ${contain(() => html`<p>${count}</p>`)}
 // correct - read it inside
 ${contain(() => html`<p>${this.state.count}</p>`)}
 ```
 
-A value computed from state is the same case: compute it inside the `contain()`, or make it a getter.
-So is an object: `const user = this.state.user` and `${user.name}` inside shows an edit of the name,
-but not another user.
+**What it says.** An error says the pattern is there, not that the text will go stale. Reading the
+state inside the `contain()` is always a safe fix; so is a getter, for a computed value.
 
-It is only a **warning** when the lint cannot be sure, because it does not resolve scopes: the name is
-bound or written more than once in that `template()` (a callback parameter of the same name, say), or
-the state is read in a function or handed over whole (`pick(this.state)`). Not reported: the whole of
-`this.state` or of a store, which is read where it is used (`const cart = this.stores.cart`, then
-`${cart.count}`), and a name that is called. Not seen: a name read from `this.props` or a getter, and
-captures outside `template()`.
+| Inside the `contain()` | |
+|---|---|
+| a value from `this.state` or a store, or one computed from it without a call (arithmetic, a comparison, a ternary, a template string), shown or computed with | **error** |
+| the same, where the `contain()` also reads that state itself (one key of `this.state`, one store) | warning |
+| what a call returned (`pick(this.state.n)`, `items.filter(…)`) | warning |
+| a member of the name (`user.name`: an edit shows, another user does not), or the name handed to a call, a handler or a component's prop (`each(items, …)`) | warning |
+| a name bound more than once in that `template()`, or made from another such name | warning |
+| the item or index of an `each()` or `memoEach()` row, in a `contain()` inside that row: a row replaced under its key keeps the old one | warning |
+| the whole of `this.state` or of a store (`cart`, then `cart.count`), a name that is called, a `contain()` in an attribute | nothing |
 
-Anywhere else a captured name is correct, except under the deprecated
-[`opt()`](templates.md#opt---automatic-fine-grained-reactivity).
+**Not seen**, so silence proves nothing: a name from `this.props` or a getter; a read behind a local
+function (`contain(draw)`, `contain(() => draw())`); a name declared further down than the
+`contain(`; `contain` under another name; a copy made by
+`({ n } = this.state)`, by a default (`{ n = this.state.n } = this.props`) or by `for (… of …)`; a
+factory store's own field named `state`; anything outside `template()`.
+
+**What counts as a bug in this check:** a crash, or an error on something that is not a copy of state
+taken outside. An error on a copy that happens to keep up (two `when()` branches on the same condition,
+a row key that holds the name) is the rule working: follow it, or say it is meant with
+`vdx-lint-disable-next-line c1-capture` on the line above the `contain(`. A spelling it misses goes on
+the list above; it is not a bug.
+
+In an ordinary slot, a `when()` or an `each()` callback a captured name is correct. A `memoEach()` row
+keeps the names it captured until it renders again ([templates.md](templates.md#important-reactive-access-inside-contain)),
+and the deprecated [`opt()`](templates.md#opt---automatic-fine-grained-reactivity) puts slots in a `contain()`.
 
 ### Class Components
 
@@ -172,7 +188,8 @@ Checks (design spec: `docs/proposals/template-lint-spec.md`). Severities:
 - **t9-list-item** (error) — an `each()` / `memoEach()` item template that
   returns `contain()` or `memoEach()` directly, or a bare string. Those
   directives keep their state on the slot they occupy and a list item root is
-  not a slot; a string has no compiled template. Both throw at render. Wrap the item: `item => html\`<li>${contain(…)}</li>\``.
+  not a slot; a string has no compiled template. Both throw at render. Wrap the item: `item => html\`<li>${contain(…)}</li>\``,
+  and read nothing of the row inside that `contain()` ([Captured Names](#captured-names)).
   `when()` as a whole item is fine — `each()` resolves it to the branch
   template.
 - **t10-inline-events** (error) — inline DOM handler attributes (`onclick=`,
@@ -212,8 +229,9 @@ and for superclass chains across files.
 methods, getters, state keys, `@fires`/CustomEvent names) as JSON — the
 groundwork for future editor tooling.
 
-Suppress a finding of this lint with a comment on the line above it, naming the
-check id (or bare, to suppress all checks but `t0-scan`, which is about the whole file):
+Suppress a finding of this lint, or of `c1-capture`, with a comment on the line above it, naming the
+check id (or bare, to suppress all checks but `t0-scan`, which is about the whole file). In markup it
+is an HTML comment, in code a JavaScript one:
 
 ```html
 <!-- vdx-lint-disable-next-line t1-handler -->
@@ -234,7 +252,16 @@ Exclude directories to copy them as they are: `-x vendor,tests`.
 
 Still working in all of 1.x, with no build-time replacement: use components or `contain()` instead.
 `eval(opt(fn))` puts the `${}` of one template in `contain()` at runtime and needs `'unsafe-eval'`.
-The build strips it, and the built template is then an ordinary one. What it does, its limits, and how
+The build strips it, and the built template is then an ordinary one. It strips one form: `eval(opt(fn))`
+as a whole value, after `=` or `:`, with `fn` written in place as `function() { … }` or `() => …`:
+
+```javascript
+Counter.prototype.template = eval(opt(function() { return html`…`; }));
+defineComponent('x-a', { template: eval(opt(() => html`…`)) });
+```
+
+Any other `eval()` with an `opt()` in it refuses the file: the build names the line, writes nothing for
+that file and exits 1. `--lint-only` does not report it, since the page works unbuilt. What it does, its limits, and how
 built and unbuilt can differ: [templates.md](templates.md#opt---automatic-fine-grained-reactivity).
 
 ## Workflow Recommendations
@@ -294,10 +321,11 @@ Without `--sourcemap`, all content (JS, CSS, HTML templates) is fully minified f
 
 ## Troubleshooting
 
-### "could not be tokenized, nothing written"
+### "file(s) refused, nothing written for them"
 
-The optimizer refuses a file it cannot read rather than guess at it. If the file runs in a browser,
-exclude it with `--exclude` and report it.
+The optimizer refuses a file rather than guess at it. With "at offset", it could not read the file: if
+it runs in a browser, exclude it with `--exclude` and report it. With "the build replaces eval(opt())
+only as a whole value", write that line in the [documented form](#opt-deprecated).
 
 ### CSP "unsafe-eval" Required
 

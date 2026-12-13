@@ -846,11 +846,12 @@ template() {
     // Read HERE to create dependency (during template evaluation)
     const selectedIdx = this.state.selectedIndex;
 
+    // memo: only the two rows that changed render again
     return html`
         ${memoEach(this.state.items, (item, idx) => {
             const isSelected = idx === selectedIdx;  // Uses captured value
             return html`<div class="${isSelected ? 'selected' : ''}">${item.name}</div>`;
-        }, item => item.id, { memo: (item, idx) => idx === selectedIdx })}     // re-renders the two rows that changed
+        }, item => item.id, { memo: (item, idx) => idx === selectedIdx })}
     `;
 }
 ```
@@ -970,7 +971,7 @@ export default defineComponent('opt-counter', Counter);
 - State read in the template body still re-runs the template, and a name captured there freezes in the slots, as in any `contain()`
 - In templates it transforms, event handlers are left alone, so `on-click="${this.inc}"` works, like `on-click="inc"` or an arrow
 - Also left as written: arrow functions, `contain()`, `raw()`, `this.props.children` / `this.props.slots`, a slot with `await` or `yield`, and a whole `when()`, `each()` or `memoEach()` with everything inside it - state read in an `each()` row re-runs the template
-- It reads source text, not JavaScript: a regex holding a brace or a quote in a slot breaks it, with a syntax error
+- It reads source text, not JavaScript: a regex holding a brace or a quote in a slot breaks it, with a syntax error. An escape after an event attribute's `=` (`on-click=\n"${…}"`) leaves the handler dead, an `html` example inside a string is rewritten, and a comment beside the `=>` of `() => …` breaks the function or leaves it an arrow, without the component as `this`
 
 **When to use opt():**
 - Components with many independent reactive values
@@ -981,7 +982,7 @@ export default defineComponent('opt-counter', Counter);
 
 `opt()` requires `eval()`, so your Content Security Policy must allow `'unsafe-eval'`. For strict CSP environments, use manual `contain()` calls instead.
 
-The [build](optimization.md) strips `eval(opt())`, and the template is then an ordinary one: no `eval()`, state re-runs all of it, and a name captured in its body updates.
+The [build](optimization.md#opt-deprecated) strips `eval(opt())` written as above, a whole value after `=` or `:`, and refuses a file with any other form. The template is then an ordinary one: no `eval()`, state re-runs all of it, and a name captured in its body updates.
 
 ### Important: Reactive Access Inside contain()
 
@@ -1005,7 +1006,7 @@ template() {
 }
 ```
 
-`node vdx/tools/optimize.js -i ./src --lint-only` reports the first form: an error, or a warning where the name is used for more than one thing.
+`node vdx/tools/optimize.js -i ./src --lint-only` reports the first form ([what is an error, what a warning](optimization.md#captured-names)).
 
 **In an ordinary slot a captured name is correct**: `${count}` updates, because the template re-runs when `count` changes.
 

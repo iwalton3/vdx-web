@@ -279,6 +279,14 @@ report will raise them again. Each is a decision, and the reasoning is written d
   `node tools/optimize.js --lint-only -i tests/framework` as `[TcShadow]`, which
   exits 2; `tools/template-lint.js` is a different checker and does not flag it.
   The non-zero exit is tolerated rather than suppressed.
+- **The capture lint (`c1-capture`) reports a pattern**: state copied outside a `contain()` and used
+  inside it. A bug in it is a crash, or an error on something that is not a copy of state taken
+  outside. An error on a copy that happens to keep up is the rule working, and a spelling it misses
+  goes on the "Not seen" list in [docs/optimization.md](docs/optimization.md#captured-names); do not
+  report either as a defect. Proving that the text goes stale was tried and rejected: it needs a guard
+  per shape, and then never fires on real code.
+- **The build strips `eval(opt())` in its documented form and refuses any other.** Deprecated, no known
+  uses: do not teach it another spelling.
 - **`applyAttributeDirect` is not to be restructured first** - its side-effect
   ordering is load-bearing and restructuring it would not have prevented any
   finding so far.

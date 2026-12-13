@@ -22,17 +22,24 @@ you have.
   - **a template in `eval(opt())`.** The build still strips the wrapper, so in the built page that
     template is an ordinary one: not isolated, and a name captured in its body, which froze under
     `opt()`, updates. `--wrapped-only` is accepted and does nothing.
+- **`optimize.js` strips `eval(opt())` in one form only**: a whole value, `= eval(opt(function() { … }))`
+  or `: eval(opt(() => …))`. It refuses a file with any other, naming the line; some of those it used to
+  turn into other code ([optimization.md](docs/optimization.md#opt-deprecated)).
 - **`optimize.js --auto-fix` is gone**: it edited source by name. `--lint-only` names each line.
 - **`optimize.js --lint-only` exits 1 when it found no JavaScript file**, and `--strict` changes
-  nothing: every check always runs. A name read in an ordinary slot is no longer reported; one
-  captured by a hand-written `contain()` is an error, or a warning where the name has several uses.
+  nothing: every check always runs. A name read in an ordinary slot is no longer reported. State
+  copied outside a hand-written `contain()` and used inside it is an error, `c1-capture`; weaker cases
+  are warnings ([optimization.md](docs/optimization.md#captured-names)).
 
 ### Fixed
 
-- `cl-virtual-list` shows an item edited or refetched under the same key; it kept the old row. If
+- `cl-virtual-list` shows an item replaced or refetched under the same key; it kept the old row. If
   your app builds new item objects on every render, the visible rows now render each time.
 - The function form of `when()` replaces a `contain()` or `memoEach()` when the condition flips; the
   slot kept the first one.
+- A minified page keeps its JSON, text and `<textarea>` content as written; markup in a script's string
+  was replaced by a placeholder. A classic page script is checked as one, a module as a module.
+- A `vdx-lint-disable-next-line` that is text in a template, not a comment, no longer hides a finding.
 
 ## 1.3.0 — 2026-12-22
 

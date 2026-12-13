@@ -119,6 +119,7 @@ toggles - on Android, each checkbox tap scrolled the view up by ~55 rows
 For lists past ~50-100 items, render only the visible window. Use [`cl-virtual-list`](componentlib.md) when its feature set fits (fixed item height; self/parent/window scroll modes; keyboard nav; selection). When you need custom markup, gestures, or loading behavior, use **`createWindowing()`** from `lib/windowing.js` - the shared windowing math (range calculation, bottom-locking, frame-atomic commits, scroll-mode plumbing, `scrollToIndex`) with your own template. cl-virtual-list itself is built on it.
 
 ```javascript
+import { Component, defineComponent, html, memoEach, versionedList } from './vdx/lib/framework.js';
 import { createWindowing } from './vdx/lib/windowing.js';
 
 class SongList extends Component {
@@ -141,6 +142,10 @@ class SongList extends Component {
 
     unmounted() {
         this._win.destroy();    // release until next use
+    }
+
+    maybeLoadMore(end) {
+        // end nears this.state.songs.length: fetch the next page here
     }
 
     template() {
