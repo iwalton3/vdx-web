@@ -189,6 +189,20 @@ describe('opt() - Source Mangling', function(it) {
         assert.ok(!result.includes('html.contain(() => (()'));
     });
 
+    for (const attr of ['on-click="', 'ON-click="', '\\non-click="', '\\ton-click=', 'id="a"on-click="'])
+        it(`leaves an event handler alone: <b ${attr}`, async () => {
+            const source = `function() { return html\`<b ${attr}\${this.inc}">x</b>\`; }`;
+            assert.equal(mangleTemplateSource(source), source);
+        });
+
+    for (const [name, head, expr] of [['await', 'async function()', 'await this.state.p'], ['yield', 'function*()', 'yield this.state.p']])
+        it(`leaves a slot with ${name} alone: an arrow cannot hold it`, async () => {
+            const source = `${head} { return html\`<p>\${${expr}}\${this.state.a}</p>\`; }`;
+            const result = mangleTemplateSource(source);
+            assert.ok(result.includes('${' + expr + '}${html.contain(() => (this.state.a))}'), result);
+            new Function(`return (${result})`);       // parses
+        });
+
     it('handles complex nested expressions', async () => {
         const source = 'function() { return html`<div>${this.state.items.filter(x => x.active).length}</div>`; }';
         const result = mangleTemplateSource(source);

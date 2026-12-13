@@ -39,7 +39,7 @@ if (/^async\s+function\s*[\w]*\s*\(/.test(trimmed)){return true;}
 if (/^this\.props\.(children|slots)\b/.test(trimmed)){return true;}
 return false;}
 function mangleTemplateSource(source){const expressions=extractExpressions(source);let result=source;for (let i=expressions.length-1;i>=0;i--){const{start,end,expr}=expressions[i];if (shouldSkipWrapping(expr)){continue;}
-if (/\son-[^\s=]+\s*=\s*["']?$/.test(source.slice(0,start))) continue;const wrapped='${html.contain(() => ('+expr+'))}';result=result.slice(0,start)+wrapped+result.slice(end);}
+if (/(?:[\s"']|\\[nrt])on-[^\s=]+\s*=\s*["']?$/i.test(source.slice(0,start))) continue;if (/\b(?:await|yield)\b/.test(expr)) continue;const wrapped='${html.contain(() => ('+expr+'))}';result=result.slice(0,start)+wrapped+result.slice(end);}
 return result;}
 export{convertArrowToFunction,extractExpressions,shouldSkipWrapping,mangleTemplateSource};
 //# sourceMappingURL=opt.js.map
