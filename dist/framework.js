@@ -462,9 +462,7 @@ previousValue=value;initialized=true;for (const oldNode of currentNodes){oldNode
 for (const oldEffect of currentEffects){if (oldEffect.dispose) oldEffect.dispose();}
 currentNodes=[];currentEffects=[];currentItemMap=null;const kind=slotKind(value);if (kind==='empty'){cleanupContain();return;}
 if (kind==='contain'){if (containEffectRef){containRenderFnRef=value._renderFn;previousValue=value;return;}
-containRenderFnRef=value._renderFn;let containWasMounted=false;const newContainEffect=createEffect(()=>{const CONTAIN_DEBUG=typeof window!=='undefined'&&window.__SLOT_DEBUG__;if (containWasMounted&&!placeholder.isConnected){return;}
-if (placeholder.isConnected){containWasMounted=true;}
-if (component._propsVersion) track(component._propsVersion,'v');let result=containRenderFnRef();memoState.path=slotPath;for (;;){memoState.path+='/';result=resolveWhen(result,memoState);if (isContain(result)&&result._renderFn){result=result._renderFn();continue;}
+containRenderFnRef=value._renderFn;const newContainEffect=createEffect(()=>{const CONTAIN_DEBUG=typeof window!=='undefined'&&window.__SLOT_DEBUG__;if (component._propsVersion) track(component._propsVersion,'v');let result=containRenderFnRef();memoState.path=slotPath;for (;;){memoState.path+='/';result=resolveWhen(result,memoState);if (isContain(result)&&result._renderFn){result=result._renderFn();continue;}
 break;}
 if (boundaryPath!==memoState.path) clearBoundary();boundaryPath=memoState.path;result=refuseStyleText(result);let resultKind=slotKind(result);if (resultKind==='memoEach'){result=memoEachToFragment(result,memoState,component);resultKind='html';}
 if (resultKind==='empty'){clearBoundary();return;}

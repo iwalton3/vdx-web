@@ -6,7 +6,7 @@
  */
 
 import { describe, assert } from './test-runner.js';
-import { defineComponent, html, Component, createEffect, flushSync } from '../../lib/framework.js';
+import { defineComponent, html, contain, Component, createEffect, flushSync, nextRender } from '../../lib/framework.js';
 import { linked } from '../../lib/utils.js';
 import '../../ui/form/toggle.js';
 import '../../ui/overlay/dialog.js';
@@ -153,5 +153,20 @@ describe('detached components (review r4, D6)', function (it) {
         const after = document.body.style.overflow;
         d.remove();
         assert.deepEqual([during, after], [before, before]);
+    });
+
+    it('a contain() in an element the app takes out and puts back goes on', async () => {
+        const tag = 'dt-part-' + (++n);
+        defineComponent(tag, class extends Component { state = { t: 0 }; template() { return html`<div><p>${contain(() => html`<b>${this.state.t}</b>`)}</p></div>`; } });
+        const el = document.body.appendChild(document.createElement(tag));
+        await nextRender();
+        const box = el.querySelector('div'), p = el.querySelector('p'), write = async (t) => { el.state.t = t; await nextRender(); return p.textContent; };
+        const got = [await write(1)];
+        p.remove();
+        got.push(await write(2));
+        box.appendChild(p);
+        got.push(await write(3));
+        el.remove();
+        assert.deepEqual(got, ['1', '2', '3']);
     });
 });
