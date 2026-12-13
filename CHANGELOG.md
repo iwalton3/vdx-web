@@ -60,7 +60,7 @@ you have.
 - Source maps point to the right place after a `${}` and on each line of a template. With `-s`, a map in the input
   no longer replaces the one the build wrote for the same file.
 - What a `memoEach()` row made itself (an element of your own) goes with the `when()` branch it was in, also when
-  nothing was shown in between.
+  nothing was shown in between, and is released while the branch is hidden.
 - `<p>&nbsp;</p>` shows its nonbreaking space, also between the tags of a component.
 - An `.mjs` file that only parses as a classic script fails the build, and so does a file with a top-level
   `return`. A classic script with an `import()` in it passes. A file that does not parse is not written.

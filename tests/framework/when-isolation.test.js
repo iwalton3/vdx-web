@@ -201,6 +201,23 @@ describe('when() - a flip replaces the branch', function (it) {
         el.remove();
         assert.deepEqual(seen, ['old', 'new']);
     });
+    it('what the rows of a hidden branch held is released while it is hidden', async () => {
+        // The runners start the browser with gc(); a browser opened by hand has none and shows nothing here
+        if (typeof gc !== 'function') { assert.ok(!navigator.webdriver, 'the runner did not expose gc()'); return; }
+        const pause = () => new Promise(r => setTimeout(r, 10));
+        for (const wrap of [v => v(), v => contain(v)]) {
+            let ref;
+            const row = () => { const input = document.createElement('input'); ref = new WeakRef(input); return html`<b>${input}</b>`; };
+            const { el, write } = await mount(s => html`<p>${wrap(() => when(s.state.on, () => memoEach([1], row, i => i)))}</p>`);
+            await pause(); gc();
+            const shown = !!ref.deref();
+            await write(s => { s.on = false; });
+            await pause(); gc(); await pause(); gc();
+            const hidden = !!ref.deref();
+            el.remove();
+            assert.deepEqual([shown, hidden], [true, false]);
+        }
+    });
     it('what a row made goes with its branch, also when the branch between is empty', async () => {
         for (const wrap of [v => v(), v => contain(v)]) {
             const { el, write } = await mount(s => html`<p>${wrap(() => when(s.state.on, () => memoEach([1], () => html`<b>${document.createElement('input')}</b>`, i => i)))}</p>`);

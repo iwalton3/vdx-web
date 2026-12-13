@@ -71,7 +71,8 @@ async function runFrameworkTests() {
         // the bundled Chrome 121 only exercises the move fallback.
         executablePath: process.env.VDX_BROWSER || undefined,
         protocolTimeout: TIMEOUT_MS + 60000,   // puppeteer's own 180 s default would end the wait first
-        args: ['--no-sandbox', '--disable-setuid-sandbox']
+        // gc(): for the tests that ask whether something is still held (when-isolation.test.js)
+        args: ['--no-sandbox', '--disable-setuid-sandbox', '--js-flags=--expose-gc']
     });
 
     try {

@@ -6,7 +6,7 @@ const pos = process.argv.slice(2).filter((a, i, all) => a !== '--browser' && all
 const [tree, file] = pos.length > 1 ? [path.resolve(pos[0]), pos[1]] : [path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..'), pos[0]]; const bi = process.argv.indexOf('--browser');
 if (!file || !fs.statSync(path.join(tree, file), { throwIfNoEntry: false })?.isFile()) { console.error(`no test file: ${path.join(tree, file || '')}`); process.exit(2); }
 const puppeteer = createRequire(new URL('./package.json', import.meta.url).pathname)('puppeteer');
-const b = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox'], executablePath: bi > 0 ? process.argv[bi + 1] : undefined });
+const b = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox', '--js-flags=--expose-gc'], executablePath: bi > 0 ? process.argv[bi + 1] : undefined });
 const p = await b.newPage();
 await p.setRequestInterception(true);
 const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json' };
