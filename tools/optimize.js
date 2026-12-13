@@ -873,189 +873,34 @@ function lintLinkedConstructorWrites(source, filename = '') {
 // =============================================================================
 
 /**
- * Skip over a template literal starting at position i (pointing at opening backtick).
- * Returns the position after the closing backtick.
- */
-function skipTemplateLiteral(source, i) {
-    i++; // Skip opening backtick
-    while (i < source.length && source[i] !== '`') {
-        // Handle escape sequences
-        if (source[i] === '\\') {
-            i += 2;
-            continue;
-        }
-        // Handle ${} expressions
-        if (source[i] === '$' && source[i + 1] === '{') {
-            i = skipTemplateExpression(source, i + 2);
-            continue;
-        }
-        i++;
-    }
-    return i + 1; // Skip closing backtick
-}
-
-/**
- * Skip over a ${} expression starting at position i (pointing just after ${).
- * Returns the position after the closing }.
- */
-function skipTemplateExpression(source, i) {
-    let depth = 1;
-    while (i < source.length && depth > 0) {
-        const ch = source[i];
-
-        // Handle braces
-        if (ch === '{') { depth++; i++; continue; }
-        if (ch === '}') { depth--; i++; continue; }
-
-        // Handle line comments (// ...)
-        if (ch === '/' && source[i + 1] === '/') {
-            i += 2;
-            while (i < source.length && source[i] !== '\n') i++;
-            i++; // Skip newline
-            continue;
-        }
-
-        // Handle block comments (/* ... */)
-        if (ch === '/' && source[i + 1] === '*') {
-            i += 2;
-            while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) i++;
-            i += 2; // Skip */
-            continue;
-        }
-
-        // Handle strings
-        if (ch === '"' || ch === "'") {
-            const quote = ch;
-            i++;
-            while (i < source.length && source[i] !== quote) {
-                if (source[i] === '\\') i++;
-                i++;
-            }
-            i++; // Skip closing quote
-            continue;
-        }
-
-        // Handle template literals (recursive)
-        if (ch === '`') {
-            i = skipTemplateLiteral(source, i);
-            continue;
-        }
-
-        i++;
-    }
-    return i;
-}
-
-/**
- * Strip eval(opt()) wrappers from source.
- * Finds patterns like:
- *   template: eval(opt(function() { ... }))
- *   template: eval(opt(() => html`...`))
- *
- * Replaces with the inner function.
+ * Replace each eval(opt(fn)) by fn, so the output needs no eval(). An arrow becomes a function:
+ * the eval()ed one gets the component as `this` that way too. Found on tokens, so the same words
+ * in a string or a comment are text.
  */
 function stripEvalOptCalls(source) {
-    let result = source;
-
-    // Pattern: eval(opt(...))
-    // We need to find eval(opt( and then match the closing ))
-    const evalOptStart = /eval\s*\(\s*opt\s*\(/g;
-
-    let match;
-    const replacements = [];
-
-    while ((match = evalOptStart.exec(result)) !== null) {
-        const startPos = match.index;
-        const afterEvalOpt = match.index + match[0].length;
-
-        // Parse the function argument to opt()
-        let depth = 1;  // We're after opt(, so depth starts at 1
-        let i = afterEvalOpt;
-        let inString = false;
-        let stringChar = null;
-
-        while (i < result.length && depth > 0) {
-            const ch = result[i];
-
-            // Handle strings
-            if (!inString && (ch === '"' || ch === "'")) {
-                inString = true;
-                stringChar = ch;
-                i++;
-                continue;
-            }
-            if (inString && ch === stringChar && result[i - 1] !== '\\') {
-                inString = false;
-                stringChar = null;
-                i++;
-                continue;
-            }
-            if (inString) {
-                i++;
-                continue;
-            }
-
-            // Handle template literals (use recursive helpers)
-            if (ch === '`') {
-                i = skipTemplateLiteral(result, i);
-                continue;
-            }
-
-            // Handle parens (only when not in template - but templates are now skipped entirely)
-            if (ch === '(') {
-                depth++;
-                i++;
-                continue;
-            }
-            if (ch === ')') {
-                depth--;
-                i++;
-                continue;
-            }
-
-            i++;
+    if (!/\beval\b/.test(source) || !/\bopt\b/.test(source)) return source;     // nothing to read: not tokenized
+    const edits = [];
+    const walk = (toks) => toks.forEach((t, i) => {
+        if (t.t === 'tpl') { for (const ex of t.exprs) walk(ex.tokens); return; }
+        const v = (k) => toks[k]?.v;
+        if (t.t !== 'id' || t.v !== 'eval' || v(i + 1) !== '(' || v(i + 2) !== 'opt' || v(i + 3) !== '(') return;
+        let close = i + 3;
+        for (let depth = 0; close < toks.length; close++) {
+            if (v(close) === '(') depth++;
+            else if (v(close) === ')' && --depth === 0) break;
         }
-
-        // After the loop: i points at the closing ) of eval
-        // The function is between afterEvalOpt and (i - 1) - just before opt's closing )
-        const innerFn = result.slice(afterEvalOpt, i - 1);
-
-        // Convert arrow to regular function if needed
-        const transformedFn = convertArrowToFunction(innerFn.trim());
-
-        replacements.push({
-            start: startPos,
-            end: i + 1,  // Include both closing parens ))
-            replacement: transformedFn
-        });
-    }
-
-    // Apply replacements from end to start
-    for (let i = replacements.length - 1; i >= 0; i--) {
-        const { start, end, replacement } = replacements[i];
-        result = result.slice(0, start) + replacement + result.slice(end);
-    }
-
-    return result;
-}
-
-/**
- * Convert arrow functions to regular functions for proper `this` binding.
- */
-function convertArrowToFunction(source) {
-    const trimmed = source.trim();
-
-    // () => { body }  ->  function() { body }
-    if (/^\(\s*\)\s*=>\s*\{/.test(trimmed)) {
-        return trimmed.replace(/^\(\s*\)\s*=>\s*\{/, 'function() {');
-    }
-
-    // () => expr  ->  function() { return expr; }
-    if (/^\(\s*\)\s*=>\s*/.test(trimmed)) {
-        const expr = trimmed.replace(/^\(\s*\)\s*=>\s*/, '');
-        return 'function() { return ' + expr + '; }';
-    }
-
+        if (close === i + 4 || v(close + 1) !== ')') return;       // opt(), or eval(opt(f) + more)
+        const end = toks[v(close - 1) === ',' ? close - 2 : close - 1].e;
+        let fn = source.slice(toks[i + 4].s, end);
+        if (v(i + 4) === '(' && v(i + 5) === ')' && v(i + 6) === '=>') {
+            const body = source.slice(toks[i + 7].s, end);
+            fn = v(i + 7) === '{' ? `function() ${body}` : `function() { return ${body}; }`;
+        }
+        edits.push([t.s, toks[close + 1].e, fn]);
+    });
+    walk(tokenize(source));
+    edits.sort((a, b) => b[0] - a[0]);
+    for (const [from, to, fn] of edits) source = source.slice(0, from) + fn + source.slice(to);
     return source;
 }
 
@@ -1171,8 +1016,8 @@ function minifyHTMLTemplate(html) {
 }
 
 /**
- * Minify a standalone HTML file.
- * Minifies inline <style> and <script> content, and collapses HTML whitespace.
+ * Minify a standalone HTML file: inline <style> content and HTML whitespace.
+ * Its inline scripts are processHtmlFile's.
  */
 function minifyHTMLFile(html) {
     let result = html;
@@ -1182,35 +1027,12 @@ function minifyHTMLFile(html) {
         return open + minifyCSS(css) + close;
     });
 
-    // Minify inline <script> content (but not type="module" imports or complex scripts)
-    result = result.replace(/(<script[^>]*>)([\s\S]*?)(<\/script>)/gi, (match, open, js, close) => {
-        // Skip empty scripts or scripts with src attribute
-        if (!js.trim() || /\bsrc\s*=/.test(open)) {
-            return match;
-        }
-        // Use the JS minifier for inline scripts
-        try {
-            // First minify embedded CSS and HTML templates inside the script
-            let minifiedJs = minifyEmbeddedContent(js);
-            // Then minify the JS code itself
-            const minified = minifyCode(minifiedJs, false, 'source.js', false);
-            return open + minified.code + close;
-        } catch (e) {
-            // A script that is JavaScript and cannot be tokenized refuses the page (the caller
-            // names it). A data block (JSON, an import map, a text template) is not JavaScript:
-            // it is kept as written.
-            const isJs = !/\btype\s*=/i.test(open) || /\btype\s*=\s*["']?(?:module|text\/javascript|application\/javascript)\b/i.test(open);
-            if (e instanceof TokenizeError && isJs) throw e;
-            return match;
-        }
-    });
-
     // Collapse whitespace in HTML (but preserve <pre>, <code>, etc.)
     const preserveTags = ['pre', 'code', 'textarea', 'script', 'style'];
     const preserved = [];
 
     for (const tag of preserveTags) {
-        const regex = new RegExp(`(<${tag}[^>]*>[\\s\\S]*?</${tag}>)`, 'gi');
+        const regex = new RegExp(`(<${tag}[^>]*>[\\s\\S]*?</${tag}\\s*>)`, 'gi');
         result = result.replace(regex, (match) => {
             const placeholder = `__HTML_PRESERVE_${preserved.length}__`;
             preserved.push(match);
@@ -1359,25 +1181,22 @@ function minifyCode(code, generateMap = false, filename = 'source.js', collapseH
 // HTML File Processing
 // =============================================================================
 
-/**
- * Process HTML file - find and transform inline <script> tags.
- */
-function processHtmlFile(content, options) {
-    const scriptRegex = /<script([^>]*)>([\s\S]*?)<\/script>/gi;
+// A quoted attribute value may hold a `>`
+const PAGE_SCRIPT = /(<script(?=[\s/>])(?:"[^"]*"|'[^']*'|[^'">])*>)([\s\S]*?)(<\/script\s*>)/gi;
 
-    return content.replace(scriptRegex, (match, attrs, scriptContent) => {
-        // Skip external scripts
-        if (/src\s*=/.test(attrs)) {
-            return match;
-        }
+/** Does this <script ...> tag hold JavaScript? Anything else (JSON, an import map, a text template) is kept as written. */
+function isInlineJs(openTag) {
+    const attrs = new Map();
+    for (const m of openTag.slice('<script'.length).matchAll(/([^\s=>"'/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
+        attrs.set(m[1].toLowerCase(), m[2] ?? m[3] ?? m[4] ?? '');
+    }
+    const type = (attrs.get('type') || '').trim().toLowerCase();
+    return !attrs.has('src') && (type === '' || type === 'module' || /^(?:text|application)\/(?:x-)?(?:java|ecma)script$/.test(type));
+}
 
-        // Skip non-JS scripts
-        if (/type\s*=\s*["'](?!text\/javascript|module)/.test(attrs)) {
-            return match;
-        }
-
-        return `<script${attrs}>${stripEvalOptCalls(scriptContent)}</script>`;
-    });
+/** The page with fn applied to the text of each inline script that is JavaScript. */
+function mapInlineScripts(html, fn) {
+    return html.replace(PAGE_SCRIPT, (all, open, js, close) => js.trim() && isInlineJs(open) ? open + fn(js) + close : all);
 }
 
 // =============================================================================
@@ -1402,9 +1221,6 @@ function processJsFile(inputPath, outputPath, options) {
         }
     }
 
-    // Save original content for source map (before eval(opt()) is stripped)
-    const originalContent = content;
-
     content = stripEvalOptCalls(content);
 
     // Minify if requested (CSS/HTML embedded content + JS)
@@ -1417,8 +1233,6 @@ function processJsFile(inputPath, outputPath, options) {
             content = minified.code;
             sourceMap = minified.map;
             sourceMap.file = path.basename(outputPath);
-            // Use original source (before opt transformations) for debugger display
-            sourceMap.sourcesContent = [originalContent];
             content += `\n//# sourceMappingURL=${path.basename(outputPath)}.map\n`;
         } else {
             // Without source maps, minify everything for smallest size
@@ -1458,12 +1272,17 @@ function processJsFile(inputPath, outputPath, options) {
 /**
  * Process a single HTML file.
  */
-function processHtmlFile2(inputPath, outputPath, options) {
+function processHtmlFile(inputPath, outputPath, options) {
     let content = fs.readFileSync(inputPath, 'utf-8');
     const originalSize = content.length;
 
-    // Process inline scripts for opt transformations
-    content = processHtmlFile(content, options);
+    let broken = null;
+    content = mapInlineScripts(content, (js) => {
+        let out = stripEvalOptCalls(js);
+        if (options.minify) out = minifyCode(minifyEmbeddedContent(out), false, 'source.js', false).code;
+        if (out !== js) broken ??= parseError(out);
+        return out;
+    });
 
     // Minify HTML if requested
     if (options.minify) {
@@ -1481,7 +1300,8 @@ function processHtmlFile2(inputPath, outputPath, options) {
     return {
         originalSize,
         outputSize: content.length,
-        hasSourceMap: false
+        hasSourceMap: false,
+        parseError: broken
     };
 }
 
@@ -1752,7 +1572,7 @@ function main() {
             }
         } else if (ext === '.html' || ext === '.htm') {
             try {
-                result = processHtmlFile2(inputPath, outputPath, options);
+                result = processHtmlFile(inputPath, outputPath, options);
             } catch (e) {
                 if (!(e instanceof TokenizeError)) throw e;
                 // an inline <script> the tokenizer refuses: the page is refused with it
@@ -1761,6 +1581,7 @@ function main() {
                 continue;
             }
             htmlCount++;
+            if (result.parseError) brokenFiles.push({ path: relativePath, why: `inline <script>: ${result.parseError}` });
             if (options.verbose) {
                 console.log(`  HTML: ${relativePath}`);
             }

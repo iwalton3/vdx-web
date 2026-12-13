@@ -4,6 +4,7 @@
 // The optional argument runs the same assertions against another optimizer (e.g. main's), which
 // is how each assertion is shown to fail on the code it guards against.
 import { spawnSync } from 'child_process';
+import { SourceMap } from 'module';
 import fs from 'fs'; import path from 'path'; import os from 'os';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -43,8 +44,11 @@ try {
     };
     for (const [name, src, want] of [
         ['a function', 'const a = eval(opt(function() { return html`<p>${this.state.a}</p>`; }));', 'const a = function() { return html`<p>${this.state.a}</p>`; };'],
+        ['an arrow, a trailing comma, a comment, space between the parens', 'const a = eval(opt(() => // why\n  html`<p>${x}</p>`, // end\n) );', 'const a = function() { return html`<p>${x}</p>`; };'],
         ['an arrow with a body', 'const a = eval(opt(() => { return 1; }));', 'const a = function() { return 1; };'],
         ['in a ${}', 'const a = `${eval(opt(() => 1))}`;', 'const a = `${function() { return 1; }}`;'],
+        ['the words in a string and a comment', 'const help = "eval(opt(() => 1))"; // eval(opt(() => 1))', null],
+        ['an eval() of something more', 'const a = eval(opt(f) + "");', null],
     ]) for (const flags of [[], ['--wrapped-only']]) {
         const r = inOut('strip-' + name.replace(/\W+/g, '-'), { 'a.js': src }, ...flags);
         check(`eval(opt()) ${flags.join('')}: ${name}`, r.status === 0 && r.read('a.js') === (want ?? src), `exit ${r.status}: ${r.read('a.js')}`);
@@ -57,6 +61,17 @@ try {
         for (const f of files) if (!fs.existsSync(path.join(to, f)) || !fs.readFileSync(path.join(from, f)).equals(fs.readFileSync(path.join(to, f)))) changed.push(f);
         check(`${tree}: built without -m, every file is there and is the same`, r.status === 0 && files.length > 30 && changed.length === 0,
             `exit ${r.status}, ${changed.length} of ${files.length} differ: ${changed.slice(0, 5).join(', ')}`);
+    }
+    // Which <script> of a page is JavaScript, and that what is written of it parses.
+    {
+        const js = 'const  a  =  eval(opt(() => 1));', built = 'const a=function(){return 1;};', data = '{"a":  "it\'s eval(opt(() => 1))"}';
+        for (const [open, isJs] of [['<script>', true], ['<script type=module>', true], ['<script type="">', true], ['<SCRIPT TYPE="Module">', true], ['<script data-type="json">', true],
+            ['<script data-src="x">', true], ['<script data-note="a > b">', true], ['<script type="text/plain">', false], ['<script type=text/html>', false], ['<script type="application/json">', false], ['<script src="x.js">', false]]) {
+            const text = isJs ? js : data, r = inOut('page' + open.replace(/\W+/g, '-') + isJs, { 'p.html': `${open}${text}</script>` }, '-m');
+            check(`page script ${open} is ${isJs ? 'built' : 'kept as written'}`, r.status === 0 && r.read('p.html') === `${open}${isJs ? built : data}</script>`, `exit ${r.status}: ${r.read('p.html')}`);
+        }
+        const r = inOut('page-broken', { 'p.html': '<script type="module">let x\n+1</script>' }, '-m');      // the minifier's known limit
+        check('a page whose minified script does not parse is reported', r.status === 1 && /p\.html: inline <script>: SyntaxError/.test(r.log), `exit ${r.status}`);
     }
     // The capture lint. --strict is accepted and changes nothing, so every row runs both ways.
     const lintRun = (dir, ...flags) => { const r = spawnSync(process.execPath, [OPT, '-l', '-i', path.join(FIX, dir), ...flags], { encoding: 'utf8' }); return { status: r.status, out: r.stdout || '' }; };
@@ -119,6 +134,9 @@ try {
             if (v.length > 4) { name += v[4]; if (map.names[name] === 'afterIcon') found = col; }
         }
         check('source map: a name after an astral character maps to its UTF-16 column', found !== -1 && found === out.indexOf('afterIcon'), `mapped column ${found}, the name is at ${out.indexOf('afterIcon')}`);
+        const sm = inOut('map-opt', { 'a.js': 'const t = eval(opt(() => html`${this.state.x}`)); const after = 1;\n' }, '-s');
+        const m2 = JSON.parse(sm.read('a.js.map')), at = new SourceMap(m2).findEntry(0, sm.read('a.js').indexOf('after'));
+        check('source map: a name after a stripped eval(opt()) maps to where the embedded source has it', at.originalColumn === m2.sourcesContent[0].indexOf('after'), `column ${at.originalColumn}, the name is at ${m2.sourcesContent[0].indexOf('after')}`);
     }
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(`\n${pass} passed, ${fail} failed (${OPT})`);
