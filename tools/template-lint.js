@@ -1384,21 +1384,33 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                 const text = source.slice(expr.start + 2, expr.end - 1);
                 // Asked of this ${}'s own tokens: what a template nested in it holds is that template's
                 const own = expr.tokens, ps = new Set(own.filter(t => t.t === 'p').map(t => t.v));
-                if (!own.some(t => t.t === 'tpl' && t.tag === 'html')) continue;     // no inline template
+                const member = (k) => /^\??\.$/.test(own[k - 1]?.v || '');
+                // a template tagged html, also as a member (vdx.html`…`), which the tokenizer gives no tag name
+                const first = own.findIndex((t, k) => t.t === 'tpl' && (t.tag === 'html' || (own[k - 1]?.v === 'html' && member(k - 1))));
+                if (first < 0) continue;                        // no inline template
                 if (WRAPPERS.test(text.trim())) continue;       // already an each/when/contain/…
-                const hasMap = own.some((t, k) => t.t === 'id' && t.v === 'map' && /^\??\.$/.test(own[k - 1]?.v || '') && own[k + 1]?.v === '(');
+                // An error only where the slot is seen to get the array: the template is in the .map( )'s own
+                // parentheses and the call is the whole ${}. A .map() elsewhere in it says nothing
+                // (`names.map(String).join(', ') || html`…``), and one that goes on (.join(), a ternary) may.
+                const open = own.findIndex((t, k) => t.v === '(' && own[k - 1]?.v === 'map' && own[k - 1].t === 'id' && member(k - 1));
+                let close = open;
+                for (let depth = 0; open >= 0 && close < own.length; close++) {
+                    if (own[close].v === '(' && own[close].t === 'p') depth++;
+                    else if (own[close].v === ')' && own[close].t === 'p' && --depth === 0) break;
+                }
+                const inMap = open >= 0 && first > open && first < close;
                 const hasTernary = ps.has('?') && ps.has(':');
                 const hasLogical = ps.has('&&') || ps.has('||');
-                if (!hasMap && !hasTernary && !hasLogical) continue;
+                if (!inMap && !hasTernary && !hasLogical) continue;
                 const line = lineOf(expr.start);
-                if (hasMap) {
-                    report(line, 't8-list-control', 'error',
+                if (inMap && (close === own.length - 1 || (!hasTernary && !hasLogical))) {
+                    report(line, 't8-list-control', close === own.length - 1 ? 'error' : 'warn',
                         'raw .map() returning html`` in a slot renders no keyed placeholders and '
                         + 'desyncs the DOM on updates - use each(items, item => html`…`)');
                 } else {
                     // Which operator picks the template: the nearest one before it, not one in a
                     // group that closed
-                    let k = expr.tokens.findIndex(t => t.t === 'tpl' && t.tag === 'html') - 1;
+                    let k = first - 1;
                     for (let depth = 0; k >= 0; k--) {
                         const v = expr.tokens[k].t === 'p' ? expr.tokens[k].v : '';
                         if (/^[)\]}]$/.test(v)) depth++;

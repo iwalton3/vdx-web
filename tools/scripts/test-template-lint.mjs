@@ -134,17 +134,22 @@ for (const entry of entries) {
     got = ids(lintOne('function* view() { return html`${(yield /[}]/) ? html`a` : null}`; }'));
     checked++;
     if (got !== '1:t8-list-control') { console.log(`\x1b[31m✗ a ternary after yield /regex/: expected 1:t8-list-control, got ${got || 'nothing'}\x1b[0m`); failures++; }
-    for (const [what, src, want, opts] of [
+    for (const [what, src, want, opts, severity] of [
         ['a quote escaped in the template closes nothing (F27)', 'html`<input title=\\"hello > ${items.map(i=>html`<i/>`)}\\">`', ''],
         ['... and one that is there does', 'html`<input title=\\"hello\\">${items.map(i=>html`<i/>`)}`', '1:t8-list-control'],
         ['an escape is read as JavaScript reads it: \\X3c is X3c, text', 'html`\\X3c!-- <button @click="x"> -->`', '1:t7-binding'],
         ['... and so opens no tag', 'html`\\X3cbutton @click="x">`', ''],
         ['an escape JavaScript refuses does not hide the template from the checks', 'html`<p @click="x">\\01</p>`', '1:t7-binding'],
+        ['t8: a list of templates tagged as a member', 'html`<ul>${items.map(i => vdx.html`<li>${i}</li>`)}</ul>`', '1:t8-list-control', null, 'error'],
+        ['t8: a joined list of strings beside a template is no list of templates', 'html`<div>${names.map(String).join(", ") || html `<i>empty</i>`}</div>`', '1:t8-list-control', null, 'warn'],
+        ['... nor without the space', 'html`<div>${names.map(String).join(", ") || html`<i>empty</i>`}</div>`', '1:t8-list-control', null, 'warn'],
+        ['t8: a list of templates that goes on is not seen to reach the slot', 'html`<div>${items.map(i => html`<i/>`).filter(Boolean)}</div>`', '1:t8-list-control', null, 'warn'],
         ['t13 off, t14 on: no t13 (F38)', 'html`<button disabled="false">x</button>`', '', { disable: new Set(['t13-bool-false']) }],
         ['t14 off, t13 on', 'html`<button disabled="false" hidden="true">x</button>`', '1:t13-bool-false', { disable: new Set(['t14-bool-string']) }],
     ]) {
-        const p = path.join(fixtureDir, 'inline.js'); got = ids(lintTemplates(src, p, buildRegistry([{ path: p, content: src }]), opts));
+        const p = path.join(fixtureDir, 'inline.js'), found = lintTemplates(src, p, buildRegistry([{ path: p, content: src }]), opts || undefined); got = ids(found);
         checked++;
+        if (severity && found.some(i => i.severity !== severity)) got += ' as ' + found.map(i => i.severity);
         if (got !== want) { console.log(`\x1b[31m✗ ${what}: expected ${want || 'nothing'}, got ${got || 'nothing'}\x1b[0m`); failures++; }
     }
     for (const [src, and] of [['html`${n && ({[key]: html`abc`})[key]}`', true], ['html`${n && ({ a: 1, [f(x)]: html`abc`})[key]}`', true], ['html`${n && (a ? b[0] : html`abc`)}`', false], ['html`${a ? b[0] : html`abc`}`', false]]) {
