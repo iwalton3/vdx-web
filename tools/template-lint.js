@@ -1396,8 +1396,9 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                 if (first < 0) continue;                        // no inline template
                 if (WRAPPERS.test(text.trim())) continue;       // already an each/when/contain/…
                 // An error only where the slot is seen to get the array: the template is in the .map( )'s own
-                // parentheses and the call is the whole ${}. A .map() elsewhere in it says nothing
-                // (`names.map(String).join(', ') || html`…``), and one that goes on (.join(), a ternary) may.
+                // parentheses, and the call is the whole ${} or a whole branch of it (an array is true, so the left
+                // of a || too). A .map() elsewhere says nothing (`names.map(String).join(', ') || html`…``), and one
+                // that goes on (.join()), or that a call takes in, may be anything by then.
                 const open = own.findIndex((t, k) => t.v === '(' && own[k - 1]?.v === 'map' && own[k - 1].t === 'id' && member(k - 1));
                 let close = open;
                 for (let depth = 0; open >= 0 && close < own.length; close++) {
@@ -1405,12 +1406,15 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                     else if (own[close].v === ')' && own[close].t === 'p' && --depth === 0) break;
                 }
                 const inMap = open >= 0 && first > open && first < close;
+                let outer = 0;
+                for (const t of own.slice(0, Math.max(open, 0))) if (t.t === 'p') outer += /^[([{]$/.test(t.v) ? 1 : /^[)\]}]$/.test(t.v) ? -1 : 0;
+                const reaches = inMap && outer === 0 && (close === own.length - 1 || /^(?::|\|\||\?\?)$/.test(own[close + 1]?.v));
                 const hasTernary = ps.has('?') && ps.has(':');
                 const hasLogical = ps.has('&&') || ps.has('||');
                 if (!inMap && !hasTernary && !hasLogical) continue;
                 const line = lineOf(expr.start);
-                if (inMap && (close === own.length - 1 || (!hasTernary && !hasLogical))) {
-                    report(line, 't8-list-control', close === own.length - 1 ? 'error' : 'warn',
+                if (reaches || (inMap && !hasTernary && !hasLogical)) {
+                    report(line, 't8-list-control', reaches ? 'error' : 'warn',
                         'raw .map() returning html`` in a slot renders no keyed placeholders and '
                         + 'desyncs the DOM on updates - use each(items, item => html`…`)');
                 } else {

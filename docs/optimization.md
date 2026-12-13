@@ -191,7 +191,7 @@ standalone CLI), and neither fails the run unless `--fail-on` names the check:
   plain attribute binding instead. Applies to every element.
 - **t8-list-control** (error/warn) — what a content slot returns html`` through.
   A raw `.map()` builds no keyed placeholders, and the runtime throws: an error where that call is
-  the whole slot, a warning where it is only part of it. Use `each(items, item => html\`…\`)`. An inline ternary or `||` (warn) renders
+  the whole slot or a whole branch of it, a warning where it is only part of one. Use `each(items, item => html\`…\`)`. An inline ternary or `||` (warn) renders
   correctly but re-runs the whole template; `&&` (warn) also prints its left side
   when that is `0` or `NaN`. Use `when(cond, () => html\`…\`[, () => html\`…\`])`
   ([performance.md](performance.md#inline-ternaries)).

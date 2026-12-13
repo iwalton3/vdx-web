@@ -73,7 +73,7 @@ you have.
   `<textarea>`, after a stray `<`, or with an escaped quote before it, and JavaScript what an escape in a template
   is. `--disable t13-bool-false` turns it off with `t14-bool-string` on. `t8-list-control` no longer reports a
   `.map()` or a ternary that is inside a template nested in the slot, sees a template tagged `vdx.html`, and is an
-  error only where the `.map()` call that returns templates is the whole slot: else a warning.
+  error only where the `.map()` call that returns templates is the whole slot or a whole branch of it: else a warning.
 
 ### Added
 
