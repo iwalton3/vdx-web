@@ -3,7 +3,7 @@
  */
 
 import { describe, assert } from './test-runner.js';
-import { html, raw, when, awaitThen, Component, defineComponent, flushSync } from '../../lib/framework.js';
+import { html, raw, when, awaitThen, Component, defineComponent, flushSync, nextRender } from '../../lib/framework.js';
 import { instantiateTemplate } from '../../lib/core/template-renderer.js';
 
 // Helper to render template and get HTML string
@@ -612,6 +612,26 @@ describe('memoEach Helper', function(it) {
 
         // Should store explicit cache reference
         assert.equal(result._explicitCache, explicitCache, 'Should store explicit cache');
+    });
+});
+
+describe('Template - whitespace is HTML\'s', function(it) {
+    it('a nonbreaking space is text: alone in an element, between two, as a row', () => {
+        const NB = '\u00a0', text = (t) => { const d = document.createElement('div'); d.append(instantiateTemplate(t._compiled, t._values || [], null).fragment); return d.textContent; };
+        assert.equal(text(html`<p>&nbsp;</p>`), NB);
+        assert.equal(text(html`<b>a</b>&nbsp;<b>b</b>`), 'a' + NB + 'b');
+        assert.equal(text(html`${each([1], () => html`&nbsp;`)}`), NB);
+        assert.equal(text(html`<p> </p>`), '', 'a space still is whitespace');
+    });
+    it('and between the tags of a component defined after its markup was built', async () => {
+        const host = document.createElement('div');
+        host.innerHTML = '<nbsp-late>&nbsp;</nbsp-late><nbsp-late> </nbsp-late>';
+        document.body.appendChild(host);
+        defineComponent('nbsp-late', class extends Component { template() { return html`[${this.props.children}]`; } });
+        await nextRender();
+        const seen = [...host.children].map(c => c.textContent);
+        host.remove();
+        assert.deepEqual(seen, ['[\u00a0]', '[]']);
     });
 });
 
