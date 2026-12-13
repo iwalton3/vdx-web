@@ -98,7 +98,7 @@ const ZIPS = {
                    'tools/js-tokens.js', 'tools/parse-check.js', 'tools/spider-deps.js', 'tools/scripts/remove-opt.mjs',
                    'lib/core/html-parser.js', 'pwa'],
         readme: 'Build-time and PWA tooling (Node scripts, zero npm dependencies):\n' +
-                '  tools/bundler-esm.js   bundle lib/ into single-file ESM + source maps\n' +
+                '  tools/bundler-esm.js   bundle the framework\'s lib/ into dist/ (not a bundler for your app)\n' +
                 '  tools/optimize.js      minified build + lint CLI\n' +
                 '  tools/template-lint.js template linter (also required by optimize.js)\n' +
                 '  tools/spider-deps.js   crawl ES module imports -> cache-manifest.json\n' +

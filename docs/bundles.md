@@ -313,7 +313,7 @@ Bundles are generated with a single command from the repo root:
 node vdx/tools/bundler-esm.js
 ```
 
-Default mode (no arguments) generates all minified bundles in `dist/` with source maps: `framework.js` (tree-shaken), `router.js`, and `utils.js`. Run `node vdx/tools/bundler-esm.js --help` for custom single-file bundling options.
+Default mode (no arguments) generates all minified bundles in `dist/` with source maps: `framework.js` (tree-shaken), `router.js`, and `utils.js`. The bundler is for the framework's own `lib/`: it reads imports and exports as `lib/` writes them, not as JavaScript at large allows. Build your application with [`optimize.js`](optimization.md), which leaves modules as they are.
 
 ## Bundle Demo
 

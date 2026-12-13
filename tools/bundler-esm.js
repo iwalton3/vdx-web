@@ -1,13 +1,21 @@
 #!/usr/bin/env node
 /**
- * ESM Bundler with Tree Shaking
+ * The bundler of this framework's own lib/ into dist/
  *
- * A generic tree-shaking bundler that:
  * - Discovers all dependencies from an entry file
  * - Builds dependency graph with import/export tracking
  * - Performs tree shaking to remove unused exports
  * - Handles circular dependencies
  * - Outputs a single bundle with only the entry file's exports
+ *
+ * It is NOT a general bundler: it finds imports, exports and declarations by pattern, which holds
+ * for lib/ as it is written and not for JavaScript at large. Known not to work, and not used by
+ * lib/: an entry that exports nothing, a module that exports nothing and is imported for its effect,
+ * an imported const under another name, `import (…)` written with a space, a top-level declaration
+ * nothing uses whose initialiser has an effect (it is shaken out), a line of a template's text that
+ * reads like an import or holds only spaces. It refuses a bundle that does not parse; tests/node/dist-check.mjs and the
+ * suite's run through the real bundle say the rest. An application is built with optimize.js, which
+ * leaves modules as they are.
  *
  * Usage:
  *   node tools/bundler-esm.js --entry ./lib/framework.js --output ./dist/framework.js
@@ -104,7 +112,9 @@ ESM Bundler with Tree Shaking
 
 Usage:
   node bundler-esm.js                              # Default: bundle all (framework, router, utils)
-  node bundler-esm.js -e <file> -o <file> [opts]   # Custom: single file bundle
+  node bundler-esm.js -e <file> -o <file> [opts]   # One of the framework's entry files
+
+For the framework's own lib/, not for an application: build that with optimize.js.
 
 Default mode (no arguments):
   Generates minified bundles in dist/ with source maps:
