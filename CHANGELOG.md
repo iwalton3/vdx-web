@@ -47,6 +47,8 @@ you have.
 - `return when(…)`, `contain(…)`, `each(…)` or `memoEach(…)` as a whole `template()` renders and updates; the first
   was blank, two more showed nothing, and `each()` looped. A `template()` that returned
   nothing the first time shows what it returns later, and one that returns text shows it.
+- Every error a component's `template()` throws is logged. Only the first was, also after the component had
+  rendered well in between.
 - `framework.d.ts` declares `contain()`, and lets `template()` return what it can: a helper, text, `null`.
 - A `contain()` in an element that is taken out of the page and put back goes on updating. A template
   whose first build throws no longer leaves the `contain()`s before the throw running.

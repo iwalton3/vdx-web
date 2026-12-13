@@ -1198,7 +1198,7 @@ error is never thrown into a `template()`: it goes on a timer. See **The loop st
 [reactivity.md](reactivity.md).
 
 **Behavior without renderError:**
-- Error is logged to console with component tag name
+- Every error is logged to console with component tag name
 - On its first render the component renders nothing (empty), and renders when its state, a declared store or a
   prop changes. After an error on an update it keeps what it showed, and goes on updating
 - Sibling components continue to render normally

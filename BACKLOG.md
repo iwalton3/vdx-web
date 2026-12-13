@@ -354,8 +354,7 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
       changes twice before one commit is built twice (a ternary, a value-form `when()`); a component whose
       build throws leaves its compute effect running; a build that throws when the whole template is replaced
       is uncaught. Each is its own fix in `component-render.js`, not a routing rule (CLAUDE.md, Settled).
-- [ ] **Render-error logs** (`plan-review-2/report-framework.md` there, F11, F12, F14): after one error of a
-      component's `template()` its later ones are not logged; with `setEffectErrorHandler()` installed a
+- [ ] **Render-error logs** (`plan-review-2/report-framework.md` there, F12, F14): with `setEffectErrorHandler()` installed a
       `contain()` error reaches the handler and not the console; a class getter that throws on first read
       is logged twice.
 - [ ] **Build, from `plan-review-2/report-tools.md`** (numbers there), all older than 1.4:

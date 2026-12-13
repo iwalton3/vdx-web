@@ -3,7 +3,7 @@
  */
 
 import { describe, assert } from './test-runner.js';
-import { defineComponent, html, Component } from '../../lib/framework.js';
+import { defineComponent, html, Component, nextRender } from '../../lib/framework.js';
 
 describe('Error Boundary System', function(it) {
     it('catches template errors and logs them', (done) => {
@@ -175,6 +175,31 @@ describe('Error Boundary System', function(it) {
                 done();
             }, 100);
         }, 100);
+    });
+});
+
+describe('Error Boundary System: every error is logged', function(it) {
+    for (const fallback of [false, true]) it(`a later error of the same template() too, renderError() ${fallback}`, async () => {
+        const tag = 'test-eb-every-' + fallback;
+        class X extends Component {
+            constructor(p) { super(p); this.state = { n: 0 }; }
+            template() { if (this.state.n) { thrown.push('E' + this.state.n); throw new Error('E' + this.state.n); } return html`ok`; }
+        }
+        const thrown = [];
+        let asked = 0;
+        if (fallback) X.prototype.renderError = () => { asked++; return html`fb`; };
+        defineComponent(tag, X);
+        const logs = [], oe = console.error;
+        console.error = (...a) => logs.push(a[a.length - 1].message);
+        const el = document.body.appendChild(document.createElement(tag)), seen = [];
+        try {
+            for (const n of [1, 2, 0, 3]) { await nextRender(); el.state.n = n; await nextRender(); seen.push(el.textContent); }
+        } finally { console.error = oe; el.remove(); }
+        assert.deepEqual(logs, thrown);
+        // with its fallback up, template() is not run again by a state write
+        assert.deepEqual(thrown, fallback ? ['E1'] : ['E1', 'E2', 'E3']);
+        // only the log: what is shown, and renderError()'s one call, are as they were
+        assert.deepEqual([seen, asked], [Array(4).fill(fallback ? 'fb' : 'ok'), fallback ? 1 : 0]);
     });
 });
 
