@@ -129,6 +129,14 @@ try {
             const out = (f) => fs.existsSync(path.join(tmp, 'utf8' + flags.join('') + '-out' + flags.join(''), f));
             check(`a source that is not UTF-8 is refused, ${flags.join(' ') || 'no flag'}`, r.status === 1 && ['a.js: line 2', 'p.html: line 1', 's.css: line 1', 'u.css: line 1'].every(w => r.log.includes(w + ' is not UTF-8')) && !out('a.js') && !out('p.html') && !out('s.css') && !out('u.css') && out('ok.css') && out('other.bin'), `exit ${r.status} ${r.log}`);
         }
+        const old = '{"version":3,"sources":["old.ts"],"names":[],"mappings":"AAAA"}';
+        const maps = inOut('own-map', { 'a.js': 'const x = 1;\n', 'a.js.map': old, 'b.css.map': old, 'c.js.map': old }, '-s');
+        check('-s: the map the build writes is not replaced by the one in the input; other maps are copied', maps.status === 0 && JSON.parse(maps.read('a.js.map')).sources.join() !== 'old.ts' && maps.read('b.css.map') === old && maps.read('c.js.map') === old, maps.read('a.js.map'));
+        const bundle = fs.readFileSync(path.join(HERE, '../../dist/router.js'), 'utf8'), bundleMap = fs.readFileSync(path.join(HERE, '../../dist/router.js.map'), 'utf8');
+        const same = inOut('kept-map', { 'router.js': bundle, 'router.js.map': bundleMap }, '-s');
+        check('-s: a bundle the build leaves byte for byte keeps the map that describes it', same.status === 0 && same.read('router.js') === bundle && same.read('router.js.map') === bundleMap, (same.read('router.js.map') || '').slice(0, 80));
+        const plain = inOut('own-map', {}, '-m');
+        check('-m without -s copies the input map', plain.read('a.js.map') === old, plain.read('a.js.map'));
         const nul = inOut('utf8-nul', { 'a.js': 'export const separator = "\0x";\n'.replace('\\0', '\0'), 'u.js': Buffer.from('export const a = 1;\n', 'utf16le') }, '-m');
         check('a NUL in a string is UTF-8 text; UTF-16 without a mark is still refused', nul.status === 1 && nul.read('a.js') !== null && nul.read('a.js').includes('\0') && nul.read('u.js') === null && /u\.js: line 1 is not UTF-8/.test(nul.log), `exit ${nul.status} ${nul.log}`);
         for (const [tool, ...args] of [['../bundler-esm.js', '-e', path.join(dir, 'latin/a.js'), '-o', path.join(dir, 'out.js')], ['convert-to-class.mjs', path.join(dir, 'latin/a.js')]]) {

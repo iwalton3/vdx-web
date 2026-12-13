@@ -55,7 +55,8 @@ you have.
   result: attribute values, nonbreaking spaces, `<pre>` and `<textarea>` cut by a `${}` are kept, and so is one
   space or line break between two elements (`<b>a</b> <i>b</i>` showed `ab`) and a comment between two texts. With
   `-s` too. Only a tag named `html` is a template.
-- Source maps point to the right place after a `${}` and on each line of a template.
+- Source maps point to the right place after a `${}` and on each line of a template. With `-s`, a map in the input
+  no longer replaces the one the build wrote for the same file.
 - What a `memoEach()` row made itself (an element of your own) goes with the `when()` branch it was in, also when
   nothing was shown in between.
 - `<p>&nbsp;</p>` shows its nonbreaking space, also between the tags of a component.

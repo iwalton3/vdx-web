@@ -325,6 +325,8 @@ When `--sourcemap` is enabled:
 - JavaScript code and `html`` templates are minified as without it
 - CSS in `styles:` blocks is left as written; without `--sourcemap` it loses its comments and excess whitespace
 - Source maps point to original source positions, to the line inside a template
+- An `a.js.map` in the input is not copied over the map the build writes for `a.js`. A file the build leaves byte
+  for byte (a bundle that was minified before) keeps the map it came with
 
 ## Troubleshooting
 

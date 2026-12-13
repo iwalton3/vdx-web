@@ -857,7 +857,7 @@ function evalOptLines(source) {
  */
 function processJsFile(inputPath, outputPath, options) {
     let content = fs.readFileSync(inputPath, 'utf-8');
-    const originalSize = content.length;
+    const source = content, originalSize = content.length;
     const filename = path.basename(inputPath), evalOpts = evalOptLines(content);
 
     // Extract shebang if present (e.g., #!/usr/bin/env node)
@@ -905,7 +905,11 @@ function processJsFile(inputPath, outputPath, options) {
         fs.writeFileSync(outputPath, content);
 
         if (sourceMap) {
-            fs.writeFileSync(outputPath + '.map', JSON.stringify(sourceMap));
+            // A file the build left byte for byte (a bundle minified before, with its map beside it) is
+            // still described by that map, back to its real sources: the new one would stop at the bundle
+            const kept = content === source && fs.existsSync(inputPath + '.map');
+            if (kept) fs.copyFileSync(inputPath + '.map', outputPath + '.map');
+            else fs.writeFileSync(outputPath + '.map', JSON.stringify(sourceMap));
         }
     }
 
@@ -1190,17 +1194,24 @@ function main() {
     const refusedFiles = [];
     const evalOpts = [];
 
+    const isExcludedPath = (p) => options.exclude.some(prefix => p === prefix || p.startsWith(prefix + path.sep));
+    // With -s the build writes a.js.map itself: one in the input describes other code, and copied after
+    // (the directory lists a.js first) it took the place of the one a.js points to
+    const written = new Set(files.filter(f => options.sourcemap && /\.m?js$/i.test(f) && !isExcludedPath(f)).map(f => f + '.map'));
+
     for (const relativePath of files) {
         const inputPath = path.join(inputDir, relativePath);
         const outputPath = path.join(outputDir, relativePath);
         const ext = path.extname(relativePath).toLowerCase();
+        if (written.has(relativePath)) {
+            if (options.verbose) console.log(`  Not copied: ${relativePath} (the build writes this map)`);
+            continue;
+        }
 
         let result;
 
         // Excluded paths are copied verbatim (no optimization, no minification)
-        const isExcluded = options.exclude.some(prefix =>
-            relativePath === prefix || relativePath.startsWith(prefix + path.sep));
-        if (isExcluded) {
+        if (isExcludedPath(relativePath)) {
             result = copyFile(inputPath, outputPath, options);
             otherCount++;
             if (options.verbose) {
