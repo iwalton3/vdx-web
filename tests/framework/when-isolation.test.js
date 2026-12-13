@@ -127,3 +127,69 @@ describe('when() - function form over contain()', function (it) {
         el.remove();
     });
 });
+
+// A flip replaces what the branch showed, also where one helper wrote both branches: each way to write
+// the when(), in each place it can stand. The same branch, rendered again, is kept.
+const card = (v) => html`<label>${contain(() => v)}${memoEach([1], () => html`<b>${v}</b>`, i => i)}<input></label>`;
+const A = () => card('a'), B = () => card('b');
+const shapes = {
+    'functions': on => when(on, A, B),
+    'values': on => when(on, A(), B()),
+    'a when() in a value': on => when(on, when(true, A), when(true, B)),
+    'a value in a function': on => when(true, () => when(on, A(), B())),
+    'one branch deeper': on => when(on, when(false, null, A), B()),
+};
+defineComponent('when-iso-child', class extends Component { template() { return html`<i>${this.props.children}</i>`; } });
+describe('when() - a flip replaces the branch', function (it) {
+    for (const [place, render] of Object.entries({
+        'in a slot': (s, show) => html`<p>${show(s.state.on)}</p>`,
+        'in a contain()': (s, show) => html`<p>${contain(() => show(s.state.on))}</p>`,
+        'in a contain() in a contain()': (s, show) => html`<p>${contain(() => contain(() => show(s.state.on)))}</p>`,
+        'as a whole each() item': (s, show) => html`${each(s.state.items, () => show(s.state.on), i => i.id)}`,
+        'as the whole template': (s, show) => show(s.state.on),
+        'as the children of a component': (s, show) => html`<when-iso-child>${show(s.state.on)}</when-iso-child>`,
+    })) it(place, async () => {
+        for (const [shape, show] of Object.entries(shapes)) {
+            const { el, write } = await mount(s => { void s.state.t; return render(s, show); });
+            const seen = [el.textContent.trim()], inputs = [el.querySelector('input')];
+            for (const step of [s => { s.on = false; }, s => { s.t = 1; }, s => { s.on = true; }]) {
+                seen.push((await write(step)).text);
+                inputs.push(el.querySelector('input'));
+            }
+            el.remove();
+            assert.deepEqual([seen, inputs.map((x, i) => x === inputs[i - 1])], [['aa', 'bb', 'bb', 'aa'], [false, false, true, false]], shape);
+        }
+    });
+    it('a whole template with one branch, and a renderError() that is one', async () => {
+        const { el, write } = await mount(s => when(s.state.on, () => html`<p>shown</p>`));
+        assert.deepEqual([el.textContent.trim(), (await write(s => { s.on = false; })).text, (await write(s => { s.on = true; })).text], ['shown', '', 'shown']);
+        el.remove();
+        defineComponent('when-iso-error', class extends Component { template() { throw new Error('expected by the test'); } renderError() { return when(true, () => html`<p>sorry</p>`); } });
+        const bad = document.body.appendChild(document.createElement('when-iso-error'));
+        await nextRender();
+        assert.equal(bad.textContent.trim(), 'sorry');
+        bad.remove();
+    });
+    // What a list keeps is kept for one path of branches: whose branch it was counts
+    const rows = (text) => memoEach([1], () => html`<b>${text}</b>`, i => i), no = (fn) => when(false, null, fn);
+    const around = on => on ? no(() => contain(() => rows('A'))) : contain(() => no(() => rows('B')));
+    for (const [name, render] of Object.entries({
+        'a when() around a contain(), and in one': s => when(true, () => around(s.state.on)),
+        'the same, in a contain()': s => contain(() => around(s.state.on)),
+        'a list, and one in a contain()': s => when(true, () => s.state.on ? no(() => rows('A')) : contain(() => no(() => rows('B')))),
+    })) it(`the rows are the branch's own: ${name}`, async () => {
+        const { el, write } = await mount(s => html`<p>${render(s)}</p>`);
+        const seen = [el.textContent.trim()];
+        for (const on of [false, true]) seen.push((await write(s => { s.on = on; })).text);
+        el.remove();
+        assert.deepEqual(seen, ['A', 'B', 'A']);
+    });
+    it('a contain() that runs again on the same branch keeps its row cache', async () => {
+        let runs = 0;
+        const list = [{ id: 1 }];
+        const { el, write } = await mount(s => html`<p>${contain(() => { void s.state.t; return when(true, () => memoEach(list, () => { runs++; return html`<b>x</b>`; }, i => i.id)); })}</p>`);
+        for (const t of [1, 2, 3]) await write(s => { s.t = t; });
+        el.remove();
+        assert.equal(runs, 1);
+    });
+});

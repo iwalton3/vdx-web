@@ -332,7 +332,7 @@ describe('Fine-Grained Renderer - when() Control Flow', function(it) {
 
     it('renders truthy branch', async () => {
         const showMessage = true;
-        const result = when(showMessage, html`<p>Visible</p>`);
+        const result = html`${when(showMessage, html`<p>Visible</p>`)}`;
 
         const container = document.createElement('div');
         const { fragment, cleanup } = instantiateTemplate(result._compiled, result._values, null);
@@ -348,10 +348,10 @@ describe('Fine-Grained Renderer - when() Control Flow', function(it) {
 
     it('renders falsy branch', async () => {
         const showMessage = false;
-        const result = when(showMessage,
+        const result = html`${when(showMessage,
             html`<p>Yes</p>`,
             html`<p>No</p>`
-        );
+        )}`;
 
         const container = document.createElement('div');
         const { fragment, cleanup } = instantiateTemplate(result._compiled, result._values, null);
