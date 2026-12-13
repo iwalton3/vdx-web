@@ -30,7 +30,8 @@ you have.
   to live through the switch outside the `when()`
   ([templates.md](docs/templates.md#when---conditional-rendering)).
 - **A suppression is a JavaScript comment.** `<!-- vdx-lint-disable-next-line … -->` no longer hides a finding:
-  write `${/* vdx-lint-disable-next-line … */ ''}` in a template's text.
+  write `// vdx-lint-disable-next-line …` above the template, or `${/* vdx-lint-disable-next-line … */ ''}` in its
+  text. The second is a slot, and between a component's tags one more child.
 - **The tools refuse a source file that is not UTF-8**, with the line and the command that converts it. They used
   to write its accented letters back as `\ufffd`.
 - **`optimize.js --auto-fix` is gone**: it edited source by name. `--lint-only` names each line.

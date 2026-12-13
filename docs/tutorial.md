@@ -2105,10 +2105,14 @@ ${each(rows, row => when(row.urgent,
 Suppress a finding you have deliberately decided on with a comment on the line
 above it, naming the check:
 
-```html
-${/* vdx-lint-disable-next-line t11-attr-stringify */ ''}
-<div data-payload="${JSON.stringify(this.state.config)}"></div>
+```javascript
+// vdx-lint-disable-next-line t11-attr-stringify
+return html`<div data-payload="${JSON.stringify(this.state.config)}"></div>`;
 ```
+
+Further down in a template the comment goes in a slot, `${/* vdx-lint-disable-next-line t11-attr-stringify */ ''}`,
+which is one more child where it stands between a component's tags
+([optimization.md](optimization.md#template-binding-lint)).
 
 ---
 

@@ -241,12 +241,23 @@ groundwork for future editor tooling.
 
 Suppress a finding of this lint, or of `c1-capture`, with a comment on the line above it, naming the
 check id (or bare, to suppress all checks but `t0-scan`, which is about the whole file). It is a
-JavaScript comment; in the text of a template, put it in a `${}`. An HTML comment suppresses nothing.
+JavaScript comment. An HTML comment suppresses nothing. Where the markup can start on the line of the
+`html``, put the comment above the template:
 
 ```javascript
-html`
+// vdx-lint-disable-next-line t1-handler
+return html`<button on-click="attachedAtRuntime">OK</button>`;
+```
+
+Further down in a template's text the comment goes in a `${}`. That `${}` is a slot: it shows nothing, but
+between a component's tags it is **one more child** (`this.props.children.length` counts it). Where a
+component counts or indexes its children, use the form above, or move that element into a template of
+its own.
+
+```javascript
+html`<div>
     ${/* vdx-lint-disable-next-line t1-handler */ ''}
-    <button on-click="attachedAtRuntime">OK</button>`
+    <button on-click="attachedAtRuntime">OK</button></div>`
 ```
 
 Fixture suite: `node tools/scripts/test-template-lint.mjs`.
