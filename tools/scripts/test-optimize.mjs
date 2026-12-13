@@ -73,18 +73,38 @@ try {
         const r = inOut('page-broken', { 'p.html': '<script type="module">let x\n+1</script>' }, '-m');      // the minifier's known limit
         check('a page whose minified script does not parse is reported', r.status === 1 && /p\.html: inline <script>: SyntaxError/.test(r.log), `exit ${r.status}`);
     }
-    // The capture lint. --strict is accepted and changes nothing, so every row runs both ways.
-    const lintRun = (dir, ...flags) => { const r = spawnSync(process.execPath, [OPT, '-l', '-i', path.join(FIX, dir), ...flags], { encoding: 'utf8' }); return { status: r.status, out: r.stdout || '' }; };
-    for (const flags of [[], ['--strict']]) {
-        const label = flags.join('') || 'no flags';
-        const cap = lintRun('capture/contain', ...flags);
-        check(`a name captured by a hand-written contain() is an error (${label})`, cap.status === 2
-            && /'label'[^\n]*read this\.state\.q inside the contain\(\)/.test(cap.out) && /'twice'[^\n]*inside the contain\(\)/.test(cap.out) && /'r' \(this\.state\.r with a default\)/.test(cap.out), `exit ${cap.status} ${cap.out.slice(60, 400)}`);
-        check(`capture lint: the second template() of a file is looked at (${label})`, /second\.js[\s\S]*Line 7: contain\(\) captures 'name'/.test(cap.out), cap.out.slice(60, 400));
-        const clean = lintRun('capture/clean', ...flags);
-        for (const f of fs.readdirSync(path.join(FIX, 'capture/clean')))
-            check(`capture lint: ${f} is clean (${label})`, !clean.out.includes(f), clean.out.slice(60, 500));
-        check(`capture lint: the clean files exit 0 (${label})`, clean.status === 0, `exit ${clean.status}`);
+    // The capture lint, each case with the severity it must have.
+    {
+        const { cases } = await import('./fixtures/optimize/capture-cases.mjs');
+        const dir = path.join(tmp, 'capture');
+        fs.mkdirSync(dir);
+        cases.forEach(([, , src], i) => fs.writeFileSync(path.join(dir, `c${i}.js`), src));
+        const run = (...flags) => spawnSync(process.execPath, [OPT, '-l', '-i', dir, ...flags], { encoding: 'utf8' });
+        const r = run(), found = {};
+        let file;
+        for (const line of r.stdout.replace(/\x1b\[\d+m/g, '').split('\n')) {
+            file = /^(c\d+)\.js$/.exec(line)?.[1] ?? file;
+            const m = /^\s+([✗⚠]) Line \d+: contain\(\) (?:may capture|captures) '(\w+)'/.exec(line);
+            if (m) (found[file] ??= []).push(`${m[1] === '✗' ? 'error' : 'warn'} ${m[2]}`);
+        }
+        cases.forEach(([name, want], i) => check(`capture lint: ${name}`, (found['c' + i] || []).join(', ') === want, `got "${found['c' + i] || ''}", want "${want}"`));
+        check('capture lint: an error exits 2, and --strict changes nothing', r.status === 2 && run('--strict').status === 2 && run('--strict').stdout === r.stdout, `exit ${r.status}`);
+        const warnOnly = path.join(tmp, 'capture-warn');
+        fs.mkdirSync(warnOnly);
+        fs.writeFileSync(path.join(warnOnly, 'a.js'), cases.find(c => c[1].startsWith('warn'))[2]);
+        const shown = spawnSync(process.execPath, [OPT, '-l', '-i', warnOnly], { encoding: 'utf8' });
+        check('capture lint: a warning is shown without --verbose and exits 0', shown.status === 0 && /⚠.*may capture/.test(shown.stdout), `exit ${shown.status}`);
+    }
+    // What the lint reads: a tests/ tree it skips cannot fail it, and nothing read is not a pass.
+    {
+        const dir = path.join(tmp, 'lint-scope');
+        fs.mkdirSync(path.join(dir, 'tests'), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'a.js'), 'const ok = 1;\n'); fs.writeFileSync(path.join(dir, 'tests/incomplete.js'), '(\n');
+        const run = (...flags) => spawnSync(process.execPath, [OPT, ...flags], { encoding: 'utf8' });
+        const r = run('--templates-only', '-i', dir);
+        check('--templates-only: a refused file under tests/ warns and does not fail', r.status === 0 && /Warning: tests.incomplete\.js/.test(r.stderr), `exit ${r.status}`);
+        check('--lint-only reads tests/, so the same file fails it', run('-l', '-i', dir).status === 2);
+        for (const flag of ['--templates-only', '-l']) check(`${flag} over no JavaScript file exits 1`, run(flag, '-i', path.join(FIX, 'html-refused')).status === 1);
     }
     {
         const copy = path.join(tmp, 'auto-fix'), file = path.join(copy, 'a.js');

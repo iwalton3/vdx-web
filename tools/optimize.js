@@ -38,7 +38,7 @@ import {
     serializeRegistry,
     isDefaultExcluded as isTemplateLintExcluded,
 } from './template-lint.js';
-import { tokenize, minify, rewriteEmbedded, TokenizeError } from './js-tokens.js';
+import { tokenize, allTokens, minify, rewriteEmbedded, TokenizeError } from './js-tokens.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -198,391 +198,168 @@ This eliminates the need for 'unsafe-eval' CSP and runtime eval().
 }
 
 // =============================================================================
-// Captured names: locals of template() that hold reactive state
+// Captured names: a local of template() read inside a hand-written contain()
 // =============================================================================
 
-/**
- * Detect the locals that hold reactive state, per template() of the file.
- *
- * Returns { tokens, scopes }: the source's tokens, and for each template() (the whole source when
- * there is none, as in a test file)
- *   - simple: Map of name -> the path it holds (const x = this.state.y, const { x } = this.state)
- *   - computed: Map of name -> { path, reason } (const x = this.state.y + 2, { x = 1 } = this.state)
- *   - range: [start, end] in the source - a local cannot be captured outside its template()
- */
-function detectEarlyDereferences(source) {
-    // Throws TokenizeError on a source the tokenizer refuses: the caller reports the file
-    const tokens = tokenize(source);
-    const starts = codeStarts(tokens);
-    const scopes = [];
-    const templateRe = /\btemplate\s*\(\s*\)\s*\{|\btemplate\s*:\s*function\s*\(\s*\)\s*\{/g;
-    for (let m; (m = templateRe.exec(source)) !== null;) {
-        if (!starts.has(m.index)) continue;         // text in a comment, a string or markup
-        scopes.push(detectInTemplate(source, m.index, closingBrace(tokens, templateRe.lastIndex - 1), starts));
+const isP = (t, ...vs) => !!t && t.t === 'p' && vs.includes(t.v);
+const isId = (t, ...vs) => !!t && t.t === 'id' && vs.includes(t.v);
+const isMember = (t) => isP(t, '.', '?.');
+
+/** Index of the bracket that closes the one at toks[i]. */
+function closing(toks, i) {
+    for (let depth = 0; i < toks.length; i++) {
+        if (isP(toks[i], '(', '[', '{')) depth++;
+        else if (isP(toks[i], ')', ']', '}') && --depth === 0) break;
     }
-    if (scopes.length === 0) {
-        scopes.push({ ...detectDereferencesInSource(source, (i) => starts.has(i)), range: [0, source.length] });
-    }
-    return { tokens, scopes };
+    return i;
 }
 
-/** End offset of the block whose `{` is at `open`, by tokens: a brace in a string or a regex is not one. */
-function closingBrace(tokens, open) {
-    let depth = 0;
-    for (const t of tokens) {
-        if (t.t === 'tpl' && t.s < open && open < t.e) {
-            for (const ex of t.exprs) if (ex.s <= open && open < ex.e) return closingBrace(ex.tokens, open);
-        }
-        if (t.s < open || t.t !== 'p') continue;
-        if (t.v === '{') depth++;
-        else if (t.v === '}' && --depth === 0) return t.e;
-    }
-    return tokens.length ? tokens[tokens.length - 1].e : open;
+function startsFunction(toks, i) {
+    if (isId(toks[i], 'async')) i++;
+    return isId(toks[i], 'function') || (toks[i]?.t === 'id' && isP(toks[i + 1], '=>'))
+        || (isP(toks[i], '(') && isP(toks[closing(toks, i) + 1], '=>'));
 }
 
-/** One scope of detectEarlyDereferences(): the template() at source[start..end]. */
-function detectInTemplate(source, start, end, starts) {
-    const templateBody = source.slice(start, end);
-    const range = [start, end];
-
-    // Find first html`` in template body
-    const firstHtml = templateBody.indexOf('html`');
-    if (firstHtml === -1) return { simple: new Map(), computed: new Map(), range };
-
-    // Only look for dereferences BEFORE the first html`` call
-    const preHtmlSection = templateBody.slice(0, firstHtml);
-
-    const result = detectDereferencesInSource(preHtmlSection, (i) => starts.has(start + i));
-
-    // Also look for dereferences inside callback bodies that contain nested html`` calls.
-    // These are problematic if used in a NESTED contain() (boundary between def and usage).
-    // We track positions so the linter can check if def is inside/outside usage region.
-    // Pass start so positions are in SOURCE coordinates (not templateBody-relative)
-    detectNestedCallbackDereferences(templateBody, result, start, (i) => starts.has(i));
-
-    return { ...result, range };
-}
+/** The whole of this.state or of a store: reads through it are tracked where they happen. */
+const isLive = (path) => /^this\.(?:state|stores(?:\.[\w$]+(?:\.state)?)?)$/.test(path);
 
 /**
- * Find locals holding reactive state inside callback bodies that have nested html`` calls.
- * Modifies the result in place by adding to simple/computed maps.
- * Tracks the callback region (bodyStart, bodyEnd) so we can determine if a usage
- * is in the same region as its definition (which is fine) or a nested region (problematic).
- *
- * @param templateBody - The template function body text
- * @param result - Object with simple/computed Maps to update
- * @param sourceOffset - Offset to add to positions to convert from templateBody coords to source coords
+ * What an initialiser takes from state: null (nothing, or a function), { path } for exactly a path
+ * off this.state or this.stores, else { sure } - sure when a member is read there and then, not when
+ * the read is in a function or all of this.state is handed to something.
  */
-function detectNestedCallbackDereferences(templateBody, result, sourceOffset = 0, isCode = null) {
-    // Find arrow function callbacks: () => { ... } or (args) => { ... }
-    // that contain html`` calls
-    const callbackPattern = /(?:\([^)]*\)|[a-zA-Z_$][\w$]*)\s*=>\s*\{/g;
-    let match;
+function heldState(toks) {
+    if (startsFunction(toks, 0)) return null;
+    let found = null, inFunction = false;
+    const flat = [...allTokens(toks)];
+    for (let k = 0; k < flat.length; k++) {
+        if (isP(flat[k], '=>') || isId(flat[k], 'function')) inFunction = true;
+        if (!isId(flat[k], 'this') || !isMember(flat[k + 1]) || !isId(flat[k + 2], 'state', 'stores')) continue;
+        let path = 'this', end = k + 1;
+        for (; isMember(flat[end]) && flat[end + 1]?.t === 'id'; end += 2) path += '.' + flat[end + 1].v;
+        if (k === 0 && end === flat.length) return { path };
+        found = { sure: !!found?.sure || (!inFunction && (!isLive(path) || isP(flat[end], '['))) };
+    }
+    return found;
+}
 
-    while ((match = callbackPattern.exec(templateBody)) !== null) {
-        const bodyStart = match.index + match[0].length;
+/** The names a pattern binds, each with the path it takes when `path` (what is destructured) is known. */
+function* patternNames(toks, i, path) {
+    if (toks[i].t === 'id') { yield { t: toks[i], path }; return; }
+    const end = closing(toks, i), object = isP(toks[i], '{');
+    for (let k = i + 1; k < end; k++) {
+        if (isP(toks[k], ',')) continue;
+        let key = null;
+        const rest = isP(toks[k], '...');
+        if (rest) k++;
+        else if (object && isP(toks[k], '[')) k = closing(toks, k) + 2;      // a computed key
+        else if (object) { key = toks[k].v; if (isP(toks[k + 1], ':')) k += 2; }
+        const names = [...patternNames(toks, k, path && key ? `${path}.${key}` : null)];
+        if (isP(toks[k], '{', '[')) k = closing(toks, k);
+        const withDefault = isP(toks[k + 1], '=');
+        for (const n of names) yield withDefault ? { ...n, withDefault } : n;
+        while (k + 1 < end && !isP(toks[k + 1], ',')) k = isP(toks[k + 1], '(', '[', '{') ? closing(toks, k + 1) : k + 1;
+    }
+}
 
-        // Find the matching closing brace for this callback body
-        let depth = 1;
-        let i = bodyStart;
-        let inString = false;
-        let stringChar = '';
+/** Index just past the initialiser that starts at toks[i]. */
+function endOfInitialiser(toks, i, to) {
+    for (let k = i; k < to; k++) {
+        const t = toks[k], prev = toks[k - 1];
+        if (isP(t, ',', ';', ')', ']', '}')) return k;
+        if (k > i && t.nl && (prev.operand || prev.arrow) && (t.t === 'id' ? !isId(t, 'in', 'instanceof') : t.t === 'num' || t.t === 'str')) return k;
+        if (isP(t, '(', '[', '{')) k = closing(toks, k);
+    }
+    return to;
+}
 
-        while (i < templateBody.length && depth > 0) {
-            const ch = templateBody[i];
+/** The body of every template(): a method, a property, a prototype assignment, with or without eval(opt()). */
+function* templateBodies(toks) {
+    for (let i = 0; i < toks.length; i++) {
+        if (toks[i].t === 'tpl') for (const ex of toks[i].exprs) yield* templateBodies(ex.tokens);
+        if (!isId(toks[i], 'template')) continue;
+        let k = i + 1;
+        while (isP(toks[k], ':', '=', '(', ')', '=>') || isId(toks[k], 'eval', 'opt', 'function')) k++;
+        if (isP(toks[k], '{') && toks[k].body) yield { toks, from: k + 1, to: closing(toks, k) };
+    }
+}
 
-            // Handle strings (skip their contents)
-            if (!inString && (ch === '"' || ch === "'" || ch === '`')) {
-                inString = true;
-                stringChar = ch;
-                i++;
-                continue;
+const ASSIGN = ['=', '+=', '-=', '*=', '/=', '??=', '||=', '&&=', '++', '--'];
+
+/**
+ * A name template() takes from state and a contain() reads freezes there: the boundary re-runs without
+ * the template. An error when that is certain. A name the template() binds or writes more than once
+ * is only a warning, as is a read this cannot place: no scopes are resolved here. Not reported: the
+ * whole of this.state or of a store, and a function (a name that is called).
+ */
+function lintCapturedNames(source) {
+    const issues = new Map();
+    for (const { toks: body, from: first, to: last } of templateBodies(tokenize(source))) {
+        const bindings = new Map(), boundAt = new Set(), reads = [];
+        const bind = (t, scopeEnd, held = null) => {
+            boundAt.add(t.s);
+            if (!bindings.has(t.v)) bindings.set(t.v, []);
+            bindings.get(t.v).push({ at: t.s, scopeEnd, held });
+        };
+        const declare = (toks, k, to, scopeEnd) => {
+            for (;;) {
+                const patEnd = isP(toks[k], '{', '[') ? closing(toks, k) : k;
+                const hasInit = isP(toks[patEnd + 1], '=');
+                const end = hasInit ? endOfInitialiser(toks, patEnd + 2, to) : patEnd + 1;
+                const from = hasInit ? heldState(toks.slice(patEnd + 2, end)) : null;
+                for (const { t, path, withDefault } of patternNames(toks, k, from?.path ?? null)) {
+                    let held = null;
+                    if (path && !isLive(path)) held = { path, sure: true, withDefault };
+                    else if (from && !path) held = { sure: from.path ? !isLive(from.path) : from.sure };
+                    bind(t, scopeEnd, held);
+                }
+                if (!isP(toks[end], ',') || end >= to) return;
+                k = end + 1;
             }
-            if (inString) {
-                if (ch === '\\' && i + 1 < templateBody.length) {
-                    i += 2; // Skip escape sequence
-                    continue;
-                }
-                if (ch === stringChar) {
-                    inString = false;
-                }
-                // Handle ${} in template literals
-                if (stringChar === '`' && ch === '$' && templateBody[i + 1] === '{') {
-                    i += 2;
-                    let tDepth = 1;
-                    while (i < templateBody.length && tDepth > 0) {
-                        if (templateBody[i] === '{') tDepth++;
-                        else if (templateBody[i] === '}') tDepth--;
-                        i++;
+        };
+        const walk = (toks, from, to, scopeEnd, boundary) => {
+            for (let k = from; k < to; k++) {
+                const t = toks[k], prev = toks[k - 1], next = toks[k + 1];
+                if (t.t === 'tpl') { for (const ex of t.exprs) walk(ex.tokens, 0, ex.tokens.length, scopeEnd, boundary); continue; }
+                if (isP(t, '(')) {
+                    const after = toks[closing(toks, k) + 1];
+                    if (isP(after, '=>') || (isP(after, '{') && after.body)) {
+                        for (let j = k + 1; toks[j] !== after; j++) if (toks[j].t === 'id' && !isMember(toks[j - 1]) && !isP(toks[j + 1], ':')) bind(toks[j], scopeEnd);
                     }
+                }
+                if (isP(t, '{')) { const end = closing(toks, k); walk(toks, k + 1, end, toks[end].s, boundary); k = end; continue; }
+                if (t.t !== 'id' || (isMember(prev) && !(t.v === 'contain' && isId(toks[k - 2], 'html')))) continue;
+                if (isId(t, 'const', 'let', 'var') && (next.t === 'id' || isP(next, '{', '['))) { declare(toks, k + 1, to, scopeEnd); continue; }
+                if (t.v === 'contain' && isP(next, '(') && startsFunction(toks, k + 2)) {
+                    const end = closing(toks, k + 1);
+                    walk(toks, k + 2, end, scopeEnd, { call: t.s, start: next.e });
+                    k = end;
                     continue;
                 }
-                i++;
-                continue;
+                if (boundAt.has(t.s) || (isP(next, ':') && isP(prev, '{', ','))) continue;
+                if (isP(next, '=>') || isP(next, ...ASSIGN)) { bind(t, scopeEnd); continue; }
+                if (boundary && !isP(next, '(')) reads.push({ name: t.v, at: t.s, boundary });
             }
-
-            if (ch === '{') depth++;
-            else if (ch === '}') depth--;
-            i++;
-        }
-
-        const bodyEnd = i - 1; // Position of closing brace
-        const callbackBody = templateBody.slice(bodyStart, bodyEnd);
-
-        // Check if this callback body contains a html`` call
-        const nestedHtmlIdx = callbackBody.indexOf('html`');
-        if (nestedHtmlIdx === -1) continue;
-
-        // Look for dereferences BEFORE the nested html`` call
-        const preNestedHtml = callbackBody.slice(0, nestedHtmlIdx);
-        const nestedResult = detectDereferencesInSource(preNestedHtml, isCode && ((i) => isCode(sourceOffset + bodyStart + i)));
-
-        // Merge into main result, tracking the callback region for each dereference
-        // The region info lets us determine if usage is in same callback (fine) or nested (problematic)
-        // Add sourceOffset to convert from templateBody coordinates to source coordinates
-        for (const [varName, pathOrInfo] of nestedResult.simple) {
-            if (!result.simple.has(varName)) {
-                // Store path with region info (in source coordinates)
-                result.simple.set(varName, {
-                    path: typeof pathOrInfo === 'string' ? pathOrInfo : pathOrInfo.path,
-                    defRegionStart: bodyStart + sourceOffset,
-                    defRegionEnd: bodyEnd + sourceOffset
-                });
-            }
-        }
-        for (const [varName, info] of nestedResult.computed) {
-            if (!result.computed.has(varName)) {
-                result.computed.set(varName, {
-                    ...info,
-                    defRegionStart: bodyStart + sourceOffset,
-                    defRegionEnd: bodyEnd + sourceOffset
-                });
-            }
-        }
-    }
-}
-
-/** Offsets where an identifier token starts: a regex match is code only if it begins at one. */
-function codeStarts(tokens, into = new Set()) {
-    for (const t of tokens) {
-        if (t.t === 'id') into.add(t.s);
-        else if (t.t === 'tpl') for (const ex of t.exprs) codeStarts(ex.tokens, into);
-    }
-    return into;
-}
-
-/**
- * Helper: detect dereferences in a source string.
- * Returns { simple: Map, computed: Map }
- */
-function detectDereferencesInSource(source, isCode = null) {
-    const simple = new Map();
-    const computed = new Map();
-    // isCode(index): the declaration keyword matched at `index` is a real token, not text in a
-    // comment, a string or a template. Without it (callers that pass text only) every match counts.
-    const real = (m) => !isCode || isCode(m.index);
-
-    // Pattern 1: Direct assignment - const/let/var x = this.state.y...
-    // We need to check if it's a simple path or a computed expression
-    const directAssign = /\b(?:const|let|var)\s+(\w+)\s*=\s*(this\.(?:state|stores)(?:\.\w+)+)/g;
-    let match;
-    while ((match = directAssign.exec(source)) !== null) {
-        if (!real(match)) continue;
-        const [fullMatch, varName, path] = match;
-        const afterPath = source.slice(match.index + fullMatch.length);
-
-        // Look past whitespace/newlines for what comes next
-        const nextNonWhitespace = afterPath.match(/^\s*(\S)/);
-        const nextChar = nextNonWhitespace ? nextNonWhitespace[1] : '';
-
-        // If followed by operator or ternary, it's a computed expression
-        // Simple assignments end with ; or have nothing but whitespace/newline
-        const isComputed = nextChar && !/^[;\n]$/.test(nextChar) && nextChar !== '';
-
-        if (isComputed) {
-            const snippet = afterPath.slice(0, 20).replace(/\s+/g, ' ');
-            computed.set(varName, {
-                path,
-                reason: `computed: ${path}${snippet}...`
+        };
+        walk(body, first, last, body[last].s, null);
+        for (const { name, at, boundary } of reads) {
+            const all = bindings.get(name) || [];
+            const held = all.find(b => b.held && b.at < boundary.start && at < b.scopeEnd)?.held;
+            const key = `${boundary.call}:${name}`;
+            if (!held || issues.has(key)) continue;
+            const { path, withDefault } = held, from = path ? path + (withDefault ? ' with a default' : '') : 'computed from state';
+            const fix = path && !withDefault ? `read ${path} inside the contain()` : 'compute it inside the contain()';
+            issues.set(key, {
+                line: source.slice(0, boundary.call).split('\n').length, variable: name,
+                severity: held.sure && all.length === 1 ? 'error' : 'warn',
+                message: held.sure && all.length === 1 ? `contain() captures '${name}' (${from}), which freezes there: ${fix}`
+                    : `contain() may capture '${name}' (${from}), which would freeze there: ${fix}`
+                        + (all.length > 1 ? `. '${name}' is bound or written more than once in this template()` : ''),
             });
-        } else {
-            simple.set(varName, path);
         }
     }
-
-    // Pattern 2: Destructuring - const { x, y } = this.state or this.stores.foo
-    // Simple property access, or computed when it has a default
-    const destructure = /\b(?:const|let|var)\s*\{([^}]+)\}\s*=\s*(this\.(?:state|stores)(?:\.\w+)*)/g;
-    while ((match = destructure.exec(source)) !== null) {
-        if (!real(match)) continue;
-        const [, vars, basePath] = match;
-
-        // Parse destructured variables (handles { a, b: c, d = default })
-        for (const part of vars.split(',')) {
-            const trimmed = part.trim();
-            if (!trimmed) continue;
-
-            let propName, varName;
-
-            if (trimmed.includes(':')) {
-                // Renamed: { prop: varName } or { prop: varName = default }
-                const [left, right] = trimmed.split(':').map(s => s.trim());
-                propName = left;
-                varName = right.split('=')[0].trim();
-            } else {
-                // Simple: { prop } or { prop = default }
-                propName = trimmed.split('=')[0].trim();
-                varName = propName;
-            }
-
-            if (varName && /^\w+$/.test(varName) && propName && /^\w+$/.test(propName)) {
-                const path = `${basePath}.${propName}`;
-                if (trimmed.includes('=')) computed.set(varName, { path, reason: `${path} with a default` });
-                else simple.set(varName, path);
-            }
-        }
-    }
-
-    // Pattern 3: Variable assigned from function/method that uses state
-    // Examples:
-    //   const x = doSomething(this.state.y)
-    //   const x = this.doSomething()  (where doSomething might use state)
-    //   const x = someFunc(a, b, this.stores.foo)
-    const funcWithState = /\b(?:const|let|var)\s+(\w+)\s*=\s*([^;\n]*?)\bthis\.(?:state|stores)\b/g;
-    while ((match = funcWithState.exec(source)) !== null) {
-        if (!real(match)) continue;
-        const [fullMatch, varName, prefix] = match;
-        // Skip if this is a simple assignment we already handled
-        if (simple.has(varName) || computed.has(varName)) continue;
-
-        // Extract a snippet of the expression
-        const exprStart = source.indexOf('=', match.index) + 1;
-        let exprEnd = match.index + fullMatch.length + 30;
-        let expr = source.slice(exprStart, exprEnd).trim();
-        const semicolon = expr.indexOf(';');
-        const newline = expr.indexOf('\n');
-        if (semicolon > 0) expr = expr.slice(0, semicolon);
-        if (newline > 0 && newline < expr.length) expr = expr.slice(0, newline);
-
-        computed.set(varName, {
-            path: 'derived from state',
-            reason: `fn call: ${expr.slice(0, 25)}...`
-        });
-    }
-
-    // Pattern 4: Method call that accesses state internally
-    // const x = this.someMethod()
-    // Only flag if the method body actually accesses this.state or this.stores
-    const methodCall = /\b(?:const|let|var)\s+(\w+)\s*=\s*this\.(\w+)\s*\(/g;
-    while ((match = methodCall.exec(source)) !== null) {
-        if (!real(match)) continue;
-        const [, varName, methodName] = match;
-        // Skip if already handled
-        if (simple.has(varName) || computed.has(varName)) continue;
-
-        // Find the method definition and check if it accesses state
-        // Look for: methodName() { ... } or methodName: function() { ... }
-        const methodDefPattern = new RegExp(
-            `\\b${methodName}\\s*\\([^)]*\\)\\s*\\{|` +
-            `\\b${methodName}\\s*:\\s*function\\s*\\([^)]*\\)\\s*\\{`,
-            'g'
-        );
-        const methodDefMatch = methodDefPattern.exec(source);
-
-        if (methodDefMatch) {
-            // Extract method body by counting braces
-            let braceDepth = 0;
-            let i = methodDefMatch.index + methodDefMatch[0].length - 1;  // Start at {
-            const bodyStart = i;
-
-            while (i < source.length) {
-                if (source[i] === '{') braceDepth++;
-                else if (source[i] === '}') {
-                    braceDepth--;
-                    if (braceDepth === 0) break;
-                }
-                i++;
-            }
-
-            const methodBody = source.slice(bodyStart, i + 1);
-
-            // Check if method body accesses this.state or this.stores
-            if (/\bthis\.(?:state|stores)\b/.test(methodBody)) {
-                computed.set(varName, {
-                    path: `this.${methodName}()`,
-                    reason: `method accesses state/stores internally`
-                });
-            }
-            // If method doesn't access state/stores, it's safe - don't flag it
-        }
-    }
-
-    return { simple, computed };
+    return [...issues.values()];
 }
-
-/**
- * Lint the names template() captures from reactive state:
- *   - captured by a hand-written contain(): an error. The boundary re-runs without the template,
- *     so the name freezes, in the source and in the build.
- *   - read in an ordinary slot: advice (severity info). It is correct, only coarse.
- */
-function lintEarlyDereferences(source, filename = '') {
-    const issues = [];
-    const { tokens, scopes } = detectEarlyDereferences(source);
-    let held, range;            // of the scope being walked
-
-    const isP = (t, ...vs) => !!t && t.t === 'p' && vs.includes(t.v);
-    const seen = new Set();
-    const add = (pos, name, severity, message) => {
-        const line = source.slice(0, pos).split('\n').length;
-        const key = `${severity}:${line}:${name}`;
-        if (!seen.has(key)) issues.push({ line, variable: name, severity, message });
-        seen.add(key);
-    };
-
-    // boundary: the innermost contain( ... ) around these tokens
-    const walk = (toks, from, to, boundary) => {
-        for (let k = from; k < to; k++) {
-            const t = toks[k], prev = toks[k - 1], next = toks[k + 1];
-            if (t.t === 'tpl') {
-                for (const ex of t.exprs) walk(ex.tokens, 0, ex.tokens.length, boundary);
-                continue;
-            }
-            if (t.t !== 'id') continue;
-            if (t.v === 'contain' && isP(next, '(')) {
-                let depth = 0, end = k + 1;
-                for (; end < to; end++) {
-                    if (isP(toks[end], '(')) depth++;
-                    else if (isP(toks[end], ')') && --depth === 0) break;
-                }
-                walk(toks, k + 2, end, { call: t.s, start: next.e });
-                k = end;
-                continue;
-            }
-            const info = held.get(t.v);
-            if (!info || isP(prev, '.', '?.') || (isP(next, ':') && isP(prev, '{', ','))) continue;
-            const inCallback = info.defRegionStart !== undefined;
-            const [lo, hi] = inCallback ? [info.defRegionStart, info.defRegionEnd] : range;
-            if (t.s < lo || t.e > hi) continue;
-            if (boundary) {
-                // declared inside this contain(): read again whenever it re-runs
-                if (new RegExp(`\\b(?:const|let|var)\\s+(?:${t.v}\\b|\\{[^}]*\\b${t.v}\\b)`).test(source.slice(boundary.start, t.e))) continue;
-                add(boundary.call, t.v, 'error', `contain() captures '${t.v}'${info.reason ? ` (${info.reason})` : ''}, which freezes there: `
-                    + (info.reason ? 'compute it inside the contain()' : `read ${info.path} inside the contain()`));
-            }
-        }
-    };
-    for (const scope of scopes) {
-        range = scope.range;
-        held = new Map();       // name -> { path, reason? (computed), defRegionStart?, defRegionEnd? (declared in a callback) }
-        for (const [name, info] of scope.simple) held.set(name, typeof info === 'string' ? { path: info } : info);
-        for (const [name, info] of scope.computed) held.set(name, info);
-        if (held.size) walk(tokens, 0, tokens.length, null);
-    }
-    return issues;
-}
-
-// maskStringsAndComments is imported from template-lint.js (shared scanner)
 
 /**
  * Lint class-authored components for class fields that shadow declared props
@@ -1391,6 +1168,7 @@ function runLintOnly(inputDir, options) {
     let errorCount = 0;
     let templateWarnCount = 0;
     let filesWithIssues = 0;
+    let checked = 0;
 
     // Template lint pass 1: component registry over ALL js files (tags and
     // component shapes may be referenced across files)
@@ -1422,15 +1200,20 @@ function runLintOnly(inputDir, options) {
 
         let issues = [];
         if (!options.templatesOnly && !refused) {
-            issues = lintEarlyDereferences(content, relativePath);
+            issues = lintCapturedNames(content);
             issues = issues.concat(lintClassComponentFields(content, relativePath));
             issues = issues.concat(lintLinkedConstructorWrites(content, relativePath));
         }
-        // tests/ trees are skipped by default - they contain deliberate errors.
-        if (refused || options.includeTests || !isTemplateLintExcluded(relativePath)) {
+        // tests/ trees are skipped by default - they contain deliberate errors. The checks above do
+        // read them, so a refusal there is reported unless only the template lint runs.
+        const templateLinted = options.includeTests || !isTemplateLintExcluded(relativePath);
+        if (templateLinted || !options.templatesOnly) checked++;
+        if (templateLinted || (refused && !options.templatesOnly)) {
             issues = issues.concat(lintTemplates(content, relativePath, templateRegistry, {
                 disable: options.disable,
             }));
+        } else if (refused) {
+            console.error(`Warning: ${relativePath} could not be tokenized - it is excluded from the checks, but its components are missing from the registry`);
         }
 
         // warns and infos are advisory and never affect exit codes; no severity is an error
@@ -1459,8 +1242,14 @@ function runLintOnly(inputDir, options) {
         }
     }
 
+    // As template-lint.js: a run that checked nothing is not a pass
+    if (checked === 0) {
+        console.error(`Error: no lintable files found in ${inputDir} - nothing was checked`);
+        return 1;
+    }
+
     if (templateWarnCount > 0) {
-        console.log(`\x1b[33m⚠ ${templateWarnCount} template warning(s) - advisory, no effect on exit code\x1b[0m\n`);
+        console.log(`\x1b[33m⚠ ${templateWarnCount} warning(s) - advisory, no effect on exit code\x1b[0m\n`);
     }
 
     const what = options.templatesOnly ? 'template binding issue' : 'issue';
