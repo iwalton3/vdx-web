@@ -694,31 +694,38 @@ function lintLinkedConstructorWrites(source, filename = '') {
 // eval(opt()) Stripping
 // =============================================================================
 
+class RefusedOpt extends Error {}
+
 /**
- * Replace each eval(opt(fn)) by fn, so the output needs no eval(). An arrow becomes a function:
- * the eval()ed one gets the component as `this` that way too. Found on tokens, so the same words
- * in a string or a comment are text.
+ * Replace each eval(opt(fn)) by fn, so the output needs no eval(). Only the documented form is: the
+ * whole value after a `=` or a `:`, fn being function() { } or () => .... A function does not fit
+ * everywhere a call does, so any other eval() with an opt() in it refuses the file. An arrow becomes a
+ * function, as opt() makes it: it gets the component as `this`.
  */
 function stripEvalOptCalls(source) {
     if (!/\beval\b/.test(source) || !/\bopt\b/.test(source)) return source;     // nothing to read: not tokenized
     const edits = [];
+    const args = (toks, open) => {
+        const inside = toks.slice(open + 1, closing(toks, open));
+        return isP(inside.at(-1), ',') ? inside.slice(0, -1) : inside;
+    };
     const walk = (toks) => toks.forEach((t, i) => {
         if (t.t === 'tpl') { for (const ex of t.exprs) walk(ex.tokens); return; }
-        const v = (k) => toks[k]?.v;
-        if (t.t !== 'id' || t.v !== 'eval' || v(i + 1) !== '(' || v(i + 2) !== 'opt' || v(i + 3) !== '(') return;
-        let close = i + 3;
-        for (let depth = 0; close < toks.length; close++) {
-            if (v(close) === '(') depth++;
-            else if (v(close) === ')' && --depth === 0) break;
+        const open = isP(toks[i + 1], '?.') ? i + 2 : i + 1;
+        if (!isId(t, 'eval') || !isP(toks[open], '(')) return;
+        const call = args(toks, open), close = closing(toks, open), next = toks[close + 1];
+        if (![...allTokens(call)].some((o, k, all) => isId(o, 'opt') && isP(all[k + 1], '('))) return;
+        const fn = closing(call, 1) === call.length - 1 ? args(call, 1) : [];
+        const arrow = isP(fn[0], '(') && isP(fn[1], ')') && isP(fn[2], '=>') && endOfExpression(fn, 3, fn.length) === fn.length;
+        const plain = isId(fn[0], 'function') && isP(fn[1], '(') && isP(fn[2], ')') && isFunction(fn);
+        if (!isId(call[0], 'opt') || open !== i + 1 || !isP(toks[i - 1], '=', ':') || !(arrow || plain)
+            || !(!next || isP(next, ',', ';', '}') || (next.nl && next.t === 'id' && !isId(next, 'in', 'instanceof')))) {
+            throw new RefusedOpt(`line ${source.slice(0, t.s).split('\n').length}: the build replaces eval(opt()) only as a whole value, holding a `
+                + 'function without parameters: `X.prototype.template = eval(opt(function() { ... }));` or `template: eval(opt(() => ...))`. '
+                + 'Write it so, or use contain(); --exclude copies the file as it is');
         }
-        if (close === i + 4 || v(close + 1) !== ')') return;       // opt(), or eval(opt(f) + more)
-        const end = toks[v(close - 1) === ',' ? close - 2 : close - 1].e;
-        let fn = source.slice(toks[i + 4].s, end);
-        if (v(i + 4) === '(' && v(i + 5) === ')' && v(i + 6) === '=>') {
-            const body = source.slice(toks[i + 7].s, end);
-            fn = v(i + 7) === '{' ? `function() ${body}` : `function() { return ${body}; }`;
-        }
-        edits.push([t.s, toks[close + 1].e, fn]);
+        const text = source.slice(fn[arrow ? 3 : 0].s, fn.at(-1).e);
+        edits.push([t.s, toks[close].e, plain ? text : isP(fn[3], '{') ? `function() ${text}` : `function() { return ${text}; }`]);
     });
     walk(tokenize(source));
     edits.sort((a, b) => b[0] - a[0]);
@@ -1391,7 +1398,7 @@ function main() {
             try {
                 result = processJsFile(inputPath, outputPath, options);
             } catch (e) {
-                if (!(e instanceof TokenizeError)) throw e;
+                if (!(e instanceof TokenizeError || e instanceof RefusedOpt)) throw e;
                 // Refused, never guessed at: nothing is written for this file
                 refusedFiles.push({ path: relativePath, why: e.message });
                 jsCount++;
@@ -1408,8 +1415,8 @@ function main() {
             try {
                 result = processHtmlFile(inputPath, outputPath, options);
             } catch (e) {
-                if (!(e instanceof TokenizeError)) throw e;
-                // an inline <script> the tokenizer refuses: the page is refused with it
+                if (!(e instanceof TokenizeError || e instanceof RefusedOpt)) throw e;
+                // an inline <script> that is refused: the page is refused with it
                 refusedFiles.push({ path: relativePath, why: `inline <script>: ${e.message}` });
                 htmlCount++;
                 continue;
@@ -1453,7 +1460,7 @@ function main() {
     }
 
     if (refusedFiles.length > 0) {
-        console.log(`\n\x1b[31m\u274c ${refusedFiles.length} file(s) refused - could not be tokenized, nothing written for them:\x1b[0m`);
+        console.log(`\n\x1b[31m\u274c ${refusedFiles.length} file(s) refused, nothing written for them:\x1b[0m`);
         for (const { path: filePath, why } of refusedFiles) console.log(`    - ${filePath}: ${why}`);
         if (brokenFiles.length === 0) { console.log(''); process.exit(1); }
     }

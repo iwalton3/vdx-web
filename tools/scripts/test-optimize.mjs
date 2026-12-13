@@ -46,12 +46,28 @@ try {
         ['a function', 'const a = eval(opt(function() { return html`<p>${this.state.a}</p>`; }));', 'const a = function() { return html`<p>${this.state.a}</p>`; };'],
         ['an arrow, a trailing comma, a comment, space between the parens', 'const a = eval(opt(() => // why\n  html`<p>${x}</p>`, // end\n) );', 'const a = function() { return html`<p>${x}</p>`; };'],
         ['an arrow with a body', 'const a = eval(opt(() => { return 1; }));', 'const a = function() { return 1; };'],
-        ['in a ${}', 'const a = `${eval(opt(() => 1))}`;', 'const a = `${function() { return 1; }}`;'],
+        ['on a prototype, no semicolon', 'A.prototype.template = eval(opt(function() {\n    return html`<p>${this.state.a}</p>`;\n}))\n\ndefineComponent("a-b", A);', 'A.prototype.template = function() {\n    return html`<p>${this.state.a}</p>`;\n}\n\ndefineComponent("a-b", A);'],
+        ['two in a file, as a property', 'const a = { template: eval(opt(() => 1)) }, b = { template: eval(opt(() => ({ n: 2 }))), };', 'const a = { template: function() { return 1; } }, b = { template: function() { return ({ n: 2 }); }, };'],
         ['the words in a string and a comment', 'const help = "eval(opt(() => 1))"; // eval(opt(() => 1))', null],
-        ['an eval() of something more', 'const a = eval(opt(f) + "");', null],
+        ['an eval() and an opt() apart', 'const a = eval("1"), b = opt(f);', null],
     ]) for (const flags of [[], ['--wrapped-only']]) {
         const r = inOut('strip-' + name.replace(/\W+/g, '-'), { 'a.js': src }, ...flags);
         check(`eval(opt()) ${flags.join('')}: ${name}`, r.status === 0 && r.read('a.js') === (want ?? src), `exit ${r.status}: ${r.read('a.js')}`);
+    }
+    // Any other eval(opt()) stops the build, with the line and what to write: nothing is written for the file.
+    for (const [name, src] of Object.entries({
+        'called at once': 'const z = eval(opt(() => 1))();', 'a name': 'const z = eval(opt(f));', 'an argument': 'run(eval(opt(() => 1)));', 'a statement': 'eval(opt(function() { }));',
+        'an operator after it': 'const z = eval(opt(() => 1)) instanceof Function;', 'a ( on the next line': 'const z = eval(opt(() => 1))\n(g)();', 'a member': 'const z = x.eval(opt(() => 1));',
+        'an optional call': 'const z = eval?.(opt(() => 1));', 'a parameter': 'const z = eval(opt((x) => x));', 'async': 'const z = eval(opt(async () => 1));', 'a generator': 'const z = eval(opt(function*() { }));',
+        'two arguments': 'const z = eval(opt(() => 1, 2));', 'parentheses': 'const z = eval(opt((() => 1)));', 'more in the eval()': 'const z = eval(opt(() => 1) + "");', 'a ${}': 'const z = `${eval(opt(() => 1))}`;',
+        'a name of its own': 'const z = eval(opt(function f() { }));', 'a call on the function': 'const z = eval(opt(function() { }.bind(1)));', 'a default export': 'export default eval(opt(function() { }));',
+    })) {
+        const r = inOut('refuse-' + name.replace(/\W+/g, '-'), { 'a.js': '\n' + src, 'ok.js': 'const a = 1;' });
+        check(`eval(opt()) refused: ${name}`, r.status === 1 && r.read('a.js') === null && r.read('ok.js') === 'const a = 1;' && /a\.js: line 2: the build replaces eval\(opt\(\)\) only as a whole value/.test(r.log), `exit ${r.status}: ${r.read('a.js')}`);
+    }
+    {
+        const r = inOut('refuse-page', { 'p.html': '<script>eval(opt(() => 1))();</script>' });
+        check('eval(opt()) refused: in a page', r.status === 1 && r.read('p.html') === null && /p\.html: inline <script>: line 1: the build replaces/.test(r.log), `exit ${r.status}: ${r.read('p.html')}`);
     }
     for (const tree of ['ui', 'examples', 'site']) {
         const from = path.join(HERE, '../..', tree), to = path.join(tmp, tree), changed = [];
