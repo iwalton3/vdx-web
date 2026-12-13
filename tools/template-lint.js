@@ -36,7 +36,7 @@ import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
 import { htmlParse } from '../lib/core/html-parser.js';
-import { tokenize, allTokens, templates as templateTokens, TokenizeError } from './js-tokens.js';
+import { tokenize, allTokens, templates as templateTokens, TokenizeError, cooked } from './js-tokens.js';
 
 /** Every check of this lint, for a flag that names one. */
 export const CHECK_IDS = ['t0-scan', 't1-handler', 't2-xmodel', 't3-refs', 't4-modifiers', 't5-props', 't6-events', 't6-prop-docs', 't7-binding',
@@ -175,7 +175,8 @@ function makeLineLookup(source) {
  * parses through a sigil attribute (?attr, .prop, @evt, :attr), which the runtime throws on and t7 reports.
  */
 function parseTemplate(texts) {
-    try { return htmlParse(texts.map(s => s.replace(/\\([`$\\])/g, '$1')), { tolerant: true }); } catch { return null; }
+    // A text with an escape JavaScript refuses is read as written: the template is checked all the same
+    try { return htmlParse(cooked(texts) || texts.map(t => (cooked([t]) || [t])[0]), { tolerant: true }); } catch { return null; }
 }
 
 /**
@@ -922,27 +923,16 @@ function eventAttrName(eventName, modifiers) {
 }
 
 /**
- * (line, checkId) => does a vdx-lint-disable-next-line comment end on the line above? A comment is a
- * JavaScript one, or an <!-- --> in an html`` template: the same words as text are text. Without ids
- * it covers every check.
+ * (line, checkId) => does a JavaScript comment `vdx-lint-disable-next-line <ids>` end on the line above? In
+ * the text of a template it stands in a `${}`: `${/* vdx-lint-disable-next-line t5-props *\/ ''}`. Without
+ * ids it covers every check.
  */
 export function suppressions(source) {
     if (!source.includes('vdx-lint-disable-next-line')) return () => false;
     const lineOf = makeLineLookup(source), ids = new Map();
-    const comment = (text, end) => {
-        const m = /vdx-lint-disable-next-line(?:[ \t]+([\w, \t-]+?))?\s*$/.exec(text);
-        if (m) ids.set(lineOf(end) + 1, m[1]?.split(/[\s,]+/));
-    };
     for (const t of allTokens(tokenize(source, { comments: true }))) {
-        if (t.t === 'com') comment(source.slice(t.s, t.e).replace(/\*\/$/, ''), t.e);
-        else if (t.t === 'tpl' && t.tag === 'html' && source.slice(t.s, t.e).includes('vdx-lint-disable-next-line')) {
-            let text = source.slice(t.s + 1, t.e - 1);        // with its ${} blanked: a comment may hold one
-            for (const { s, e } of t.exprs) text = text.slice(0, s - t.s - 3) + ' '.repeat(e - s + 3) + text.slice(e - t.s);
-            for (const m of text.matchAll(/<!--([^]*?)-->/g)) {
-                // in an attribute's value it is text: a value put there would not be content
-                if (placesIn(parseTemplate([text.slice(0, m.index), text.slice(m.index)]), 1)[0] === 'content') comment(m[1], t.s + 1 + m.index + m[0].length);
-            }
-        }
+        const m = t.t === 'com' && /vdx-lint-disable-next-line(?:[ \t]+([\w, \t-]+?))?\s*(?:\*\/)?$/.exec(source.slice(t.s, t.e));
+        if (m) ids.set(lineOf(t.e) + 1, m[1]?.split(/[\s,]+/));
     }
     return (line, checkId) => ids.has(line) && (ids.get(line)?.includes(checkId) ?? true);
 }
@@ -1309,7 +1299,7 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                 }
             }
 
-            for (const [attrName, def] of Object.entries(node.attrs || {})) {
+            if (on('t13-bool-false')) for (const [attrName, def] of Object.entries(node.attrs || {})) {
                 if (!def || def.value !== 'false') continue;   // literal text only
                 if (!isFlag(attrName)) continue;
                 const line = locate('t13:' + attrName, escapeRegex(attrName) + '\\s*=\\s*["\']false["\']');
@@ -1392,13 +1382,13 @@ export function lintTemplates(source, filePath, registry, options = {}) {
             for (const expr of tpl.exprs) {
                 if (expr.inTag) continue;                       // attribute position
                 const text = source.slice(expr.start + 2, expr.end - 1);
-                if (!/html`/.test(text)) continue;              // no inline template
+                // Asked of this ${}'s own tokens: what a template nested in it holds is that template's
+                const own = expr.tokens, ps = new Set(own.filter(t => t.t === 'p').map(t => t.v));
+                if (!own.some(t => t.t === 'tpl' && t.tag === 'html')) continue;     // no inline template
                 if (WRAPPERS.test(text.trim())) continue;       // already an each/when/contain/…
-                const hasMap = /\.map\s*\(/.test(text);
-                // A real ternary `a ? b : c`, excluding `?.` (optional chain) and
-                // `??` (nullish); paired with a following `:`.
-                const hasTernary = /[^?.]\?[^?.]/.test(text) && text.includes(':');
-                const hasLogical = /&&|\|\|/.test(text);
+                const hasMap = own.some((t, k) => t.t === 'id' && t.v === 'map' && /^\??\.$/.test(own[k - 1]?.v || '') && own[k + 1]?.v === '(');
+                const hasTernary = ps.has('?') && ps.has(':');
+                const hasLogical = ps.has('&&') || ps.has('||');
                 if (!hasMap && !hasTernary && !hasLogical) continue;
                 const line = lineOf(expr.start);
                 if (hasMap) {
@@ -1413,7 +1403,7 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                         const v = expr.tokens[k].t === 'p' ? expr.tokens[k].v : '';
                         if (/^[)\]}]$/.test(v)) depth++;
                         else if (/^[([{]$/.test(v)) depth = Math.max(0, depth - 1);
-                        else if (!depth && /^(?:&&|\|\||\?\??|:)$/.test(v) && !(v === ':' && /^[{,]$/.test(expr.tokens[k - 2]?.v))) break;     // not a key's colon
+                        else if (!depth && /^(?:&&|\|\||\?\??|:)$/.test(v) && !(v === ':' && /^[{,\]]$/.test(expr.tokens[k - (expr.tokens[k - 1]?.v === ']' ? 1 : 2)]?.v))) break;     // not a key's colon
                     }
                     report(line, 't8-list-control', 'warn', expr.tokens[k]?.v === '&&'
                         ? '&& returning html`` in a slot prints its left side when that is 0 or NaN - '

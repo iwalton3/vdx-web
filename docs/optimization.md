@@ -99,8 +99,9 @@ state inside the `contain()` is always a safe fix; so is a getter, for a compute
 
 | Inside the `contain()` | |
 |---|---|
-| a value from `this.state` or a store, or one computed from it without a call (arithmetic, a comparison, a ternary, a template string), shown or computed with | **error** |
+| the plain mistake: a `const` that is a value of `this.state` or a store, or is destructured out of one (`const n = this.state.n`, `const { n } = this.state`), shown or computed with | **error** |
 | the same, where the `contain()` also reads that state itself (one key of `this.state`, one store) | warning |
+| anything more than that: a value computed from state (`this.state.n * 2`, a ternary, a template string), one reached through another copy (`this.state.rows[i]`), a `let`, a name that a function or class has too | warning |
 | what a call or a tag returned (`pick(this.state.n)`, `items.filter(…)`, `` format`${this.state.n}` ``) | warning |
 | a member of the name (`user.name`: an edit shows, another user does not), or the name handed to a call, a tag, a handler or a component's prop (`each(items, …)`) | warning |
 | a name bound more than once in that `template()`, or made from another such name | warning |
@@ -154,8 +155,8 @@ node vdx/tools/template-lint.js ./app
 ```
 
 Checks (design spec: `docs/proposals/template-lint-spec.md`). Severities:
-**error** fails the run, **warn** is printed but never affects exit codes,
-**info** is shown only with `--verbose` (always shown by the standalone CLI):
+**error** fails the run, **warn** is printed and **info** is shown with `--verbose` (always by the
+standalone CLI), and neither fails the run unless `--fail-on` names the check:
 
 - **t0-scan** (error) — the file could not be tokenized, so nothing in it was
   checked. The message names the line. The optimizer and the bundler refuse the
@@ -239,12 +240,13 @@ methods, getters, state keys, `@fires`/CustomEvent names) as JSON — the
 groundwork for future editor tooling.
 
 Suppress a finding of this lint, or of `c1-capture`, with a comment on the line above it, naming the
-check id (or bare, to suppress all checks but `t0-scan`, which is about the whole file). In markup it
-is an HTML comment, in code a JavaScript one:
+check id (or bare, to suppress all checks but `t0-scan`, which is about the whole file). It is a
+JavaScript comment; in the text of a template, put it in a `${}`. An HTML comment suppresses nothing.
 
-```html
-<!-- vdx-lint-disable-next-line t1-handler -->
-<button on-click="attachedAtRuntime">OK</button>
+```javascript
+html`
+    ${/* vdx-lint-disable-next-line t1-handler */ ''}
+    <button on-click="attachedAtRuntime">OK</button>`
 ```
 
 Fixture suite: `node tools/scripts/test-template-lint.mjs`.

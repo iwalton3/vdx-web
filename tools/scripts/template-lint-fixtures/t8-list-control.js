@@ -29,6 +29,8 @@ class ListControl extends Component {
             <ul>${this.state.items.map(i => i.name).join(', ')}</ul>
             <div>${this.state.open ? 'yes' : 'no'}</div>
             <div>${this.renderRow()}</div>
+            <div>${html`<b>${this.state.items.map(String).join(',')}</b>`}</div>
+            <div>${html`<b>${this.state.open ? 'a' : 'b'}${this.state.open && 'c'}</b>`}</div>
         `;
     }
 }

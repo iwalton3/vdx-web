@@ -2106,7 +2106,7 @@ Suppress a finding you have deliberately decided on with a comment on the line
 above it, naming the check:
 
 ```html
-<!-- vdx-lint-disable-next-line t11-attr-stringify -->
+${/* vdx-lint-disable-next-line t11-attr-stringify */ ''}
 <div data-payload="${JSON.stringify(this.state.config)}"></div>
 ```
 

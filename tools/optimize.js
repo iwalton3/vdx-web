@@ -115,9 +115,9 @@ function parseArgs() {
                 break;
             case '--fail-on':
                 // Check ids whose findings fail the run, whatever their level
-                for (const id of (args[++i] || '').split(',').map(s => s.trim()).filter(Boolean)) {
-                    if (id !== CAPTURE && !CHECK_IDS.includes(id)) {      // it would pass CI for good
-                        console.error(`Error: --fail-on ${id}: no such check. They are ${[CAPTURE, ...CHECK_IDS].join(', ')}`);
+                for (const id of (args[++i] || '').split(',').map(s => s.trim())) {
+                    if (id !== CAPTURE && !CHECK_IDS.includes(id)) {      // it would pass CI for good; '' too, from a variable that is not set
+                        console.error(`Error: --fail-on ${id || '(empty)'}: no such check. They are ${[CAPTURE, ...CHECK_IDS].join(', ')}`);
                         process.exit(1);
                     }
                     options.failOn.add(id);
@@ -250,26 +250,24 @@ function* functionBodies(toks) {
 
 /**
  * What an initialiser takes from state: null (nothing, or a function), 'live', or { sure, paths } - sure
- * for state or a value computed from it without a call, not for what another such name is used in. A
- * function in it reads when it is called, so without a call nothing in there is taken.
+ * when it is a path of state and nothing else: anything more takes a parser to be sure of. A function in it
+ * reads when it is called, so without a call nothing in there is taken.
  */
 function copied(source, init, valueOf) {
     if (!init.length || isFunction(init)) return null;
     const whole = pathAt(source, init, 0);
-    if (init.length === (whole ? whole.end : 1) && (whole ? isLive(whole.keys) : valueOf(init[0]) === 'live')) return 'live';
+    const path = !!whole && whole.end === init.length;
+    if (path ? isLive(whole.keys) : init.length === 1 && valueOf(init[0]) === 'live') return 'live';
     const flat = [...allTokens(init)], paths = [], called = flat.some((_, k) => isCall(flat, k));
     const later = called ? [] : [...functionBodies(init)];
-    let sure = !called, derived = false;
+    let derived = false;
     flat.forEach((t, k) => {
         if (later.some(([from, to]) => t.s >= from && t.s < to)) return;
-        const path = pathAt(source, flat, k);
-        if (path && isState(path.keys)) {
-            paths.push(isP(flat[path.end], '(') ? path.keys.slice(0, -1) : path.keys);      // not the method called
-            if (isLive(path.keys)) sure = false;
-        }
+        const read = pathAt(source, flat, k);
+        if (read && isState(read.keys)) paths.push(isP(flat[read.end], '(') ? read.keys.slice(0, -1) : read.keys);      // not the method called
         else if (t.t === 'id' && !isMember(flat[k - 1]) && !isKey(flat, k) && valueOf(t)) derived = true;
     });
-    return derived || paths.length ? { sure: sure && !derived, paths } : null;
+    return derived || paths.length ? { sure: path && isState(whole.keys) && !derived, paths } : null;
 }
 
 /** The names a pattern binds, each with its path when that of what is destructured is known. */
@@ -317,14 +315,15 @@ function* templateBodies(source, toks) {
 
 const ASSIGN = ['=', '+=', '-=', '*=', '/=', '??=', '||=', '&&=', '++', '--'];
 const ROW = { sure: false, row: true, paths: [] };
+const unsure = (held) => held && held !== 'live' ? { ...held, sure: false } : held || null;
 
 /**
  * A contain() re-runs without the template, so state copied into a name outside it and used inside can
- * keep an old value. An error says that pattern is there, not that the text will go stale: state, or
- * a value computed from it without a call, shown or computed with in a contain() that does not itself read that state. A warning:
- * what a call returned, a member of the name, the name handed to a call, a handler or a prop, a name
- * bound more than once or made from another, a row of each(). What it does not see is listed in
- * docs/optimization.md; a missed spelling is a limit, an error on anything but a copy of state is a bug.
+ * keep an old value. An error says that pattern is there, not that the text will go stale, and only where it is
+ * plain: a `const` that is a path of state (`const n = this.state.n`) or is destructured out of one, bound
+ * once, shown or computed with in a contain() that does not itself read that state. All else is a warning:
+ * this walk is no parser. What it does not see is listed in docs/optimization.md; a missed spelling is a
+ * limit, an error on anything but a copy of state is a bug.
  */
 function lintCapturedNames(source) {
     if (!/\bcontain\b/.test(source)) return [];
@@ -337,14 +336,14 @@ function lintCapturedNames(source) {
             if (!bindings.has(t.v)) bindings.set(t.v, []);
             bindings.get(t.v).push({ at: t.s, scopeEnd, held });
         };
-        const declare = (toks, k, to, scopeEnd) => {
+        const declare = (toks, k, to, scopeEnd, constant) => {
             for (;;) {
                 const patEnd = isP(toks[k], '{', '[') ? closing(toks, k) : k;
                 const end = isP(toks[patEnd + 1], '=') ? endOfExpression(toks, patEnd + 2, to) : patEnd + 1;
                 const init = unwrap(toks.slice(patEnd + 2, end)), path = pathAt(source, init, 0), value = copied(source, init, valueOf);
                 for (const { t, keys } of patternNames(source, toks, k, path?.end === init.length ? path.keys : null)) {
                     const own = patEnd === k ? value : keys ? (isLive(keys) ? 'live' : isState(keys) && { sure: true, paths: [keys] }) : value && { sure: false, paths: [] };
-                    bind(t, scopeEnd, own || null);
+                    bind(t, scopeEnd, constant ? own || null : unsure(own));
                 }
                 if (!isP(toks[end], ',') || end >= to) return;
                 k = end + 1;
@@ -384,10 +383,10 @@ function lintCapturedNames(source) {
                 if (t.t !== 'id' || isMember(prev) || boundAt.has(t.s) || isKey(toks, k)) continue;
                 if (isId(t, 'const', 'let', 'var') && (next?.t === 'id' || isP(next, '{', '['))) {
                     const head = isP(prev, '(') ? closing(toks, k - 1) : -1;                 // of a for
-                    declare(toks, k + 1, to, t.v === 'var' ? varEnd : head < 0 ? scopeEnd : toks[isP(toks[head + 1], '{') ? closing(toks, head + 1) : head].s);
+                    declare(toks, k + 1, to, t.v === 'var' ? varEnd : head < 0 ? scopeEnd : toks[isP(toks[head + 1], '{') ? closing(toks, head + 1) : head].s, t.v === 'const');
                 } else if (isP(next, '=>')) bind(t, scopeEnd, rows.has(t) ? ROW : null);
                 else if (isP(next, ...ASSIGN)) {
-                    bind(t, body[last].s, isP(next, '=') ? copied(source, toks.slice(k + 2, endOfExpression(toks, k + 2, to)), valueOf) : null);
+                    bind(t, body[last].s, isP(next, '=') ? unsure(copied(source, toks.slice(k + 2, endOfExpression(toks, k + 2, to)), valueOf)) : null);
                 } else if (isP(next, '(') || (isP(next, '?.') && isP(toks[k + 2], '(')) || next?.t === 'tpl') {
                     if (isId(t, 'each', 'memoEach') && isP(next, '(')) rows.add(toks[endOfExpression(toks, k + 2, to) + 1]);
                 } else if (st.ctx) {
@@ -397,6 +396,8 @@ function lintCapturedNames(source) {
             }
         };
         walk(body, first, last, { ctx: null, scopeEnd: body[last].s, varEnd: body[last].s });
+        // `function n() { }`, `class n { }`: names the walk does not bind
+        const named = new Set([...allTokens(body.slice(first, last))].flatMap((t, k, flat) => isId(t, 'function', 'class') ? [flat[k + 1]?.v, flat[k + 2]?.v] : []));
         for (const { t, ctx, shown } of reads) {
             const all = bindings.get(t.v) || [], line = source.slice(0, ctx.at).split('\n').length, key = `${ctx.at}:${t.v}`;
             const held = all.find(b => b.held && b.held !== 'live' && b.at < ctx.at && t.s < b.scopeEnd)?.held;
@@ -406,7 +407,7 @@ function lintCapturedNames(source) {
                 return read && isState(read.keys) && !isP(arg[read.end], ...ASSIGN) ? [read.keys] : [];
             });
             const follows = ctx.state.some(keys => held.paths.some(p => sameState(p, keys)));
-            const severity = held.sure && all.length === 1 && ctx.sure && shown && !bindings.has('contain') && !follows ? 'error' : 'warn';
+            const severity = held.sure && all.length === 1 && ctx.sure && shown && !bindings.has('contain') && !named.has(t.v) && !follows ? 'error' : 'warn';
             if (severity === 'warn' && issues.has(key)) continue;
             const from = held.paths.map(p => 'this' + p.map(x => x === null ? '[...]' : '.' + x).join('')).join(', ') || 'state';
             issues.set(key, { line, checkId: CAPTURE, variable: t.v, severity,
@@ -1121,7 +1122,7 @@ function runLintOnly(inputDir, options) {
 
     const what = options.templatesOnly ? 'template binding issue' : 'issue';
     if (errorCount === 0) {
-        console.log(`\x1b[32m✓ No ${what}s found\x1b[0m\n`);
+        console.log(`\x1b[32m✓ No ${what}s found${templateWarnCount > 0 ? ' that fail the run' : ''}\x1b[0m\n`);
         return 0;
     }
     console.log(`\x1b[31m✗ Found ${errorCount} ${what}(s)\x1b[0m`);

@@ -280,7 +280,8 @@ report will raise them again. Each is a decision, and the reasoning is written d
   exits 2; `tools/template-lint.js` is a different checker and does not flag it.
   The non-zero exit is tolerated rather than suppressed.
 - **The capture lint (`c1-capture`) reports a pattern**: state copied outside a `contain()` and used
-  inside it. A bug in it is a crash, or an error on something that is not a copy of state taken
+  inside it, an error only for the plain shape (a `const` that is a path of state) and a warning for the rest,
+  which its walk cannot be sure of: teach it no more JavaScript. A bug in it is a crash, or an error on something that is not a copy of state taken
   outside. An error on a copy that happens to keep up is the rule working, and a spelling it misses
   goes on the "Not seen" list in [docs/optimization.md](docs/optimization.md#captured-names); do not
   report either as a defect. Proving that the text goes stale was tried and rejected: it needs a guard

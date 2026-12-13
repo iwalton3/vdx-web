@@ -29,13 +29,15 @@ you have.
   were kept, and a `contain()` or `memoEach()` row in them could keep the old branch. Put a field that has
   to live through the switch outside the `when()`
   ([templates.md](docs/templates.md#when---conditional-rendering)).
+- **A suppression is a JavaScript comment.** `<!-- vdx-lint-disable-next-line … -->` no longer hides a finding:
+  write `${/* vdx-lint-disable-next-line … */ ''}` in a template's text.
 - **The tools refuse a source file that is not UTF-8**, with the line and the command that converts it. They used
   to write its accented letters back as `\ufffd`.
 - **`optimize.js --auto-fix` is gone**: it edited source by name. `--lint-only` names each line.
 - **`optimize.js --lint-only` exits 1 when it found no JavaScript file**, and `--strict` changes
   nothing: every check always runs. A name read in an ordinary slot is no longer reported. State
-  copied outside a hand-written `contain()` and used inside it is an error, `c1-capture`; weaker cases
-  are warnings ([optimization.md](docs/optimization.md#captured-names)).
+  copied outside a hand-written `contain()` and used inside it is reported, `c1-capture`: an error for the plain
+  mistake (`const n = this.state.n`), else a warning ([optimization.md](docs/optimization.md#captured-names)).
 
 ### Fixed
 
@@ -60,10 +62,10 @@ you have.
 - An `.mjs` file that only parses as a classic script fails the build, and so does a file with a top-level
   `return`. A classic script with an `import()` in it passes. A file that does not parse is not written.
 - `remove-opt.mjs` follows no link, also one named outright, and reads only `.js` and `.mjs` files.
-- A `vdx-lint-disable-next-line` that is text in a template or in an attribute, not a comment, no longer
-  hides a finding.
 - The lints ask the framework's parser where a `${}` stands, also after an unquoted `O'Reilly`, in a
-  `<textarea>`, or after a stray `<`.
+  `<textarea>`, after a stray `<`, or with an escaped quote before it, and JavaScript what an escape in a template
+  is. `--disable t13-bool-false` turns it off with `t14-bool-string` on. `t8-list-control` no longer reports a
+  `.map()` or a ternary that is inside a template nested in the slot.
 
 ### Added
 

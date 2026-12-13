@@ -134,7 +134,7 @@ class BestPracticesChapter extends TutChapter {
             <p>
                 Each finding names its check id. Suppress one you have deliberately decided on with a
                 comment on the line above it:
-                <code>&lt;!-- vdx-lint-disable-next-line t11-attr-stringify --&gt;</code>. The full
+                <code>// vdx-lint-disable-next-line t11-attr-stringify</code>. The full
                 table, with what each pattern actually does at runtime, is in
                 <a href="https://github.com/iwalton3/vdx-web/blob/main/docs/tutorial.md#banned-patterns">docs/tutorial.md</a>.
             </p>

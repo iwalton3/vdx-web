@@ -743,7 +743,8 @@ node vdx/tools/template-lint.js ./src     # or: node vdx/tools/optimize.js -i ./
 ```
 
 The lint id is named on each entry; suppress a deliberate one with
-`<!-- vdx-lint-disable-next-line <id> -->` on the line above.
+`// vdx-lint-disable-next-line <id>` on the line above, in a template's text
+`${/* vdx-lint-disable-next-line <id> */ ''}`.
 
 ```javascript
 // DON'T use inline DOM handlers - use on-* [t10-inline-events]

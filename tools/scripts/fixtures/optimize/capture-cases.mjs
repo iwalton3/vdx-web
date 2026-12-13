@@ -1,6 +1,6 @@
 // [what, the finding expected, source, what its line must match?] for test-optimize.mjs: '' is none,
-// 'error x' fails CI, 'warn x' is only shown. The rule: state copied outside a contain() and shown or
-// computed with inside it is an error, unless the contain() reads that state itself.
+// 'error x' fails CI, 'warn x' is only shown. The rule: a const that is a path of state, or is destructured
+// out of one, and is shown or computed with in a contain() that does not read that state itself, is an error.
 const C = (body, name = 'A', head = 'template()') => `class ${name} extends Component {\n ${head} {\n${body}\n }\n}\n`;
 const N = 'const n = this.state.n;\n ', SHOW = 'return html`${contain(() => html`${n}`)}`;';
 export const cases = [
@@ -36,7 +36,7 @@ export const cases = [
         C('const { count } = this.stores.cart; return html`${contain(() => html`${count}`)}`;')],
     ['a member of an object', 'warn user',
         C('const user = this.state.user; return html`${contain(() => html`${user.name}`)}`;')],
-    ['computed', 'error twice',
+    ['computed', 'warn twice',
         C('const twice = this.state.n * 2; return html`${contain(() => html`${twice}`)}`;')],
     ['nested pattern, renamed', 'error c',
         C('const { a: { b: c } } = this.state; return html`${contain(() => html`${c}`)}`;')],
@@ -91,13 +91,13 @@ export const cases = [
     ['read by an if in the contain()', 'error n', C(N + 'return html`${contain(() => { if (this.props.x) { return n; } return 0; })}`;')],
     ['the contain() is in a ternary', 'error n', C(N + 'return html`${this.state.on ? contain(() => n) : ""}`;')],
     ['shown in an attribute of an element', 'error n', C(N + 'return html`${contain(() => html`<b id="${this.props.x}" class="a ${n}">x</b>`)}`;')],
-    ['a let written once', 'error n', C('let n = this.state.n; ' + SHOW)],
-    ['a template literal of state', 'error n', C('const n = `${this.state.a}px`; ' + SHOW)],
-    ['an html`` made from state', 'error n', C('const n = html`<h1>${this.state.title}</h1>`; ' + SHOW)],
+    ['a let written once', 'warn n', C('let n = this.state.n; ' + SHOW)],
+    ['a template literal of state', 'warn n', C('const n = `${this.state.a}px`; ' + SHOW)],
+    ['an html`` made from state', 'warn n', C('const n = html`<h1>${this.state.title}</h1>`; ' + SHOW)],
     ['a string key', 'error u', C('const { "s-t": u } = this.state; return html`${contain(() => html`${u}`)}`;'), /'u' copies this\.state\.s-t outside/],
     ['a computed key', 'error q', C('const { [k]: q } = this.state; return html`${contain(() => html`${q}`)}`;'), /'q' copies this\.state\[\.\.\.\] outside/],
     ['out of this', 'error n', C('const { state: { n } } = this; ' + SHOW)],
-    ['a var in a block', 'error n', C('if (x) { var n = this.state.n }\n ' + SHOW)],
+    ['a var in a block', 'warn n', C('if (x) { var n = this.state.n }\n ' + SHOW)],
     ['template(x = 1)', 'error n', C(N + SHOW, 'A', 'template(x = 1)')],
     ['["template"]()', 'error n', C(N + SHOW, 'A', '["template"]()')],
     ['the callback in parentheses, a trailing comma', 'error n', C(N + 'return html`${contain((() => n),)}`;')],
@@ -130,6 +130,17 @@ export const cases = [
     ['a store picked by state', 'warn tab', C('const tab = this.stores[this.state.tab]; return html`${contain(() => html`${tab.title}`)}`;')],
     ['a row of a list', 'warn item', C('return html`${each(this.state.items, item => html`<p>${contain(() => item.name)}</p>`, i => i.id)}`;'), /'item' is a row of a list/],
     ['the index of a row', 'warn i', C('return html`${memoEach(this.state.items, (item, i) => html`<p>${contain(() => i)}</p>`, i => i.id)}`;')],
+    // not plain, so a warning: r4's F32-F34 and F36, none of them a copy
+    ['a default parameter reads it', 'warn f', C('const f = ok ? (v = this.state.n) => v : null; return html`${contain(() => f ? 1 : 0)}`;')],
+    ['a line break before in', 'warn f', C('const f = [x => x\n in this.state.map]; return html`${contain(() => f ? 1 : 0)}`;')],
+    ['a block after the declaration', 'warn n', C('const n = 1\n { const x = this.state.x }\n let y = 2;\n ' + SHOW)],
+    ['a field of a nested class', 'warn n', 'const n = 7;\n' + C('class Y { n = this.state.n }\n ' + SHOW)],
+    ['a function of that name in the contain()', 'warn n', C(N + 'return html`${contain(() => { function n() { } return n ? 1 : 0; })}`;')],
+    ['... a generator, a class', 'warn n, warn n', C(N + 'return html`${contain(() => { { function* n() { } } return n; })}${contain(() => { class n { } return n; })}`;')],
+    ['a path of props through a copy of state', 'warn name', C('const i = this.state.i; const name = this.props.labels[i]; return html`${contain(() => name)}`;')],
+    ['a path of state through a copy of state', 'warn name', C('const i = this.state.i; const name = this.state.labels[i]; return html`${contain(() => name)}`;')],
+    ['a write is no read', 'warn n', C('const n = (this.state.n = 4); ' + SHOW)],
+    ['a let that a pattern writes', 'warn n', C('let n = this.state.n; ({ n } = this.props);\n ' + SHOW)],
     // nothing: not a copy, or not a boundary
     ['a list read and shown in one contain()', '', C('return html`${contain(() => html`${each(this.state.items, i => html`<p>${i.name}</p>`)}`)}`;')],
     ['a contain() in an attribute', '', C(N + 'return html`<b data-x="a>b" title="> ${contain(() => n)}">x</b>`;')],
@@ -142,12 +153,13 @@ export const cases = [
     ['a parameter of the same name, not read', '', C(N + 'return html`${n}${contain(() => this.state.items.map((n, i) => i).join(","))}`;')],
     ['a function picked by a ternary', '', C('const read = this.props.show ? () => this.state.n : null; return html`${contain(() => html`${read ? "on" : "off"}`)}`;')],
     ['functions in an object', '', C('const o = { a: () => this.state.n, b: () => this.state.m }; return html`${contain(() => html`${o}`)}`;')],
-    ['... beside a copy', 'error o', C('const o = { a: () => this.state.m, n: this.state.n }; return html`${contain(() => html`${o}`)}`;')],
+    ['... beside a copy', 'warn o', C('const o = { a: () => this.state.m, n: this.state.n }; return html`${contain(() => html`${o}`)}`;')],
     ['a var of a function in the template()', '', 'const n = "ready";\n' + C('function helper() { if (x) { var n = this.state.n; } } ' + SHOW)],
     ['let as a name', '', 'var let = 1;\nconst o = { template() { return html`${contain(() => 1)}${let}`; } };'],
     // the comment that says it is meant
     ['suppressed in JavaScript', '', C(N + '// meant: vdx-lint-disable-next-line c1-capture\n const cell = contain(() => n);\n return html`<p>${cell}</p>`;')],
-    ['suppressed in markup', '', C(N + 'return html`\n <!-- vdx-lint-disable-next-line -->\n ${contain(() => n)}`;')],
-    ['the comment names another check', 'error n', C(N + 'return html`\n <!-- vdx-lint-disable-next-line t1-handler -->\n ${contain(() => n)}`;')],
+    ['suppressed in a ${}', '', C(N + 'return html`\n ${/* vdx-lint-disable-next-line */ ""}\n ${contain(() => n)}`;')],
+    ['the comment names another check', 'error n', C(N + 'return html`\n ${/* vdx-lint-disable-next-line t1-handler */ ""}\n ${contain(() => n)}`;')],
+    ['a comment in markup suppresses nothing', 'error n', C(N + 'return html`\n <!-- vdx-lint-disable-next-line -->\n ${contain(() => n)}`;')],
     ['the words are text', 'error n', C(N + 'return html`\n // vdx-lint-disable-next-line\n ${contain(() => n)}`;')],
 ];
