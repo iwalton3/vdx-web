@@ -903,7 +903,7 @@ function processJsFile(inputPath, outputPath, options) {
         outputSize: content.length,
         hasSourceMap: !!sourceMap,
         evalOpts,
-        parseError: parseError(content)
+        parseError: parseError(content, inputPath.endsWith('.mjs') ? 'module' : null)
     };
 }
 

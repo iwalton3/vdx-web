@@ -102,6 +102,10 @@ try {
         const not = run('engine.eval(config.opt("x")); const s = "eval(opt(f))"; // eval(opt(f))');
         check('remove-opt: other methods of those names, a string and a comment are not a use', not.status === 0 && /0 rewritten, 0 left/.test(not.log), not.log);
     }
+    {
+        const src = { 'a.mjs': 'with (obj) {}', 'b.js': 'with (obj) {}' }, r = inOut('mjs', src);
+        check('an .mjs is checked as a module, a .js also as a script', r.status === 1 && /a\.mjs: SyntaxError/.test(r.log) && !/b\.js: /.test(r.log), `exit ${r.status} ${r.log.slice(-200)}`);
+    }
     for (const tree of ['ui', 'examples', 'site']) {
         const from = path.join(HERE, '../..', tree), to = path.join(tmp, tree), changed = [];
         const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.name === 'node_modules' || e.name.startsWith('.') ? []
