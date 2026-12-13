@@ -357,6 +357,11 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
 - [ ] **Render-error logs** (`plan-review-2/report-framework.md` there, F12, F14): with `setEffectErrorHandler()` installed a
       `contain()` error reaches the handler and not the console; a class getter that throws on first read
       is logged twice.
+- [ ] **A list that throws while it is built leaves the rows before the bad one on the page** (F6 of that round's
+      `findings.md`), for good where its `when()` then hides it. 0 sites.
+- [ ] **One false error in the console when a `when()` takes out a component that reads what just went**:
+      `when(store.user, …)` around a child that reads `store.user.name`, or a `contain()` between a component's
+      tags (F52 there). The child's effect runs once before it is removed; the page is right.
 - [ ] **Build, from `plan-review-2/report-tools.md`** (numbers there), all older than 1.4:
       a template nested in a `<pre>`, `<textarea>` or `<style>` of another template has its whitespace
       collapsed, since the build reads each template by itself (1);
