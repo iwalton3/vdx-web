@@ -249,8 +249,8 @@ this.textBuffer='';}}}
 let templateCache=new WeakMap();let templateCacheCount=0;function compileTemplate(strings){const DEBUG=typeof window!=='undefined'&&window.__TEMPLATE_DEBUG__;const cached=templateCache.get(strings);if (cached){if (DEBUG) console.log('[TEMPLATE] cache HIT',{stringsId:strings[0]?.slice(0,50)});return cached;}
 if (DEBUG) console.log('[TEMPLATE] cache MISS - compiling',{stringsId:strings[0]?.slice(0,50),strings:[...strings]});const parsed=htmlParse(strings);const compiled=buildOpTree(parsed);compiled._statics=strings;if (Array.isArray(compiled.children)){for (let i=0;i<compiled.children.length;i++){const child=compiled.children[i];if (child&&typeof child==='object'){child._statics=strings;child._staticsIndex=i;}}}
 templateCache.set(strings,compiled);templateCacheCount++;return compiled;}
-let buildStatic=null;function setStaticBuilder(fn){buildStatic=fn;}
-function buildOpTree(node,inStatic=false){if (!node) return null;if (node.type==='element'&&node.tag==='script'){console.warn('[template] Removed a <script> element - scripts are not allowed in component templates');return null;}
+const isScriptTag=(tag)=>/^(?:[^:]*:)?script$/.test(tag);let buildStatic=null;function setStaticBuilder(fn){buildStatic=fn;}
+function buildOpTree(node,inStatic=false){if (!node) return null;if (node.type==='element'&&isScriptTag(node.tag)){console.warn('[template] Removed a <script> element - scripts are not allowed in component templates');return null;}
 if (!inStatic&&isFullyStatic(node)){const src=buildOpTree(node,true);let dom;return{op:OP.STATIC,get template(){return dom!==undefined?dom:(dom=buildStatic(src));},type:'fragment',children:[],isStatic:true};}
 if (node.type==='text'){if (node.slot!==undefined){return{op:OP.SLOT,index:node.slot,context:node.context||'content',type:'text'};}
 return{op:OP.TEXT,value:node.value,type:'text',isStatic:true};}
@@ -261,7 +261,7 @@ const children=(node.children||[]).map(child=>buildOpTree(child,inStatic)).filte
 return null;}
 function isFullyStatic(node,inSvg=false){if (!node) return true;if (node.type==='text'){return node.slot===undefined;}
 if (node.type==='fragment'){return (node.children||[]).every(c=>isFullyStatic(c,inSvg));}
-if (node.type==='element'){if (node.tag==='script'){return false;}
+if (node.type==='element'){if (isScriptTag(node.tag)){return false;}
 if (!inSvg&&node.tag.includes('-')){return false;}
 if (node.attrs&&node.attrs.slot){return false;}
 for (const attrDef of Object.values(node.attrs||{})){if (attrDef.slot!==undefined||attrDef.slots!==undefined||attrDef.xModel!==undefined||attrDef.refName!==undefined){return false;}}
@@ -443,9 +443,9 @@ if (!allowHtml&&items.some(isHtml)){throw new Error('An array of html`` template
 const nodes=[];const effects=[];for (const item of items){const kind=slotKind(item);if (kind==='empty') continue;const m=materialize(item,kind,component,slotInSvg);insertWithoutParentTracking(insertPoint,m.insert);if (m.nodes.length>0) insertPoint=m.nodes[m.nodes.length-1];nodes.push(...m.nodes);effects.push(...m.effects);}
 return{nodes,effects};}
 function memoEachToFragment(value,memoState,component){const compiledChildren=computeMemoEachChildren(value,memoState,component);memoState.prevChildren=compiledChildren;return{[HTML_MARKER]:true,_compiled:{fromEach:true,hasExplicitKeys:true,children:compiledChildren}};}
-function instantiateSlot(node,values,component,parent,effects,inSvg=false){if (parent&&parent.nodeType===Node.ELEMENT_NODE&&parent.tagName==='SCRIPT'){if (typeof console!=='undefined'){console.warn('[VDX Security] Refused to interpolate into <script> - pass data as props or json-*');}
+function instantiateSlot(node,values,component,parent,effects,inSvg=false){if (parent&&parent.nodeType===Node.ELEMENT_NODE&&parent.localName==='script'){if (typeof console!=='undefined'){console.warn('[VDX Security] Refused to interpolate into <script> - pass data as props or json-*');}
 return;}
-const parentIsStyle=parent&&parent.nodeType===Node.ELEMENT_NODE&&parent.tagName==='STYLE';const placeholder=document.createComment('');parent.appendChild(placeholder);const slotInSvg=inSvg||(parent.namespaceURI===SVG_NS);let currentNodes=[];let currentEffects=[];let previousValue=undefined;let initialized=false;let currentItemMap=null;let currentValuesRef=null;const memoState={prevCache:null,currCache:null,prevDeps:null,prevChildren:null};let containPreviousCompiled=null;let containValuesRef=null;let containNodes=[];let containEffects=[];let containEffectRef=null;let containRenderFnRef=null;let containOwnsText=false;const clearBoundary=()=>{for (const oldNode of containNodes) oldNode.remove();for (const oldEffect of containEffects){if (oldEffect.dispose) oldEffect.dispose();}
+const parentIsStyle=parent&&parent.nodeType===Node.ELEMENT_NODE&&parent.localName==='style';const placeholder=document.createComment('');parent.appendChild(placeholder);const slotInSvg=inSvg||(parent.namespaceURI===SVG_NS);let currentNodes=[];let currentEffects=[];let previousValue=undefined;let initialized=false;let currentItemMap=null;let currentValuesRef=null;const memoState={prevCache:null,currCache:null,prevDeps:null,prevChildren:null};let containPreviousCompiled=null;let containValuesRef=null;let containNodes=[];let containEffects=[];let containEffectRef=null;let containRenderFnRef=null;let containOwnsText=false;const clearBoundary=()=>{for (const oldNode of containNodes) oldNode.remove();for (const oldEffect of containEffects){if (oldEffect.dispose) oldEffect.dispose();}
 containNodes=[];containEffects=[];containPreviousCompiled=null;containValuesRef=null;containOwnsText=false;};const cleanupContain=()=>{if (containEffectRef){containEffectRef.dispose();clearBoundary();containEffectRef=null;containRenderFnRef=null;}};const effect=createEffect(()=>{let value=values[node.index];if (typeof value==='function'&&value[VALUE_GETTER]){value=value();}
 value=resolveWhen(value);if (parentIsStyle&&typeof value==='string'&&DANGEROUS_CSS.test(value)){if (typeof console!=='undefined'){console.warn('[VDX Security] Refused a <style> text value containing a dangerous '+'CSS construct (expression()/javascript:/@import/behavior).');}
 value='';}

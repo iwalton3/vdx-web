@@ -4,7 +4,7 @@
  */
 
 import { describe, assert } from './test-runner.js';
-import { flushSync, defineComponent, html, createStore, Component } from '../../lib/framework.js';
+import { flushSync, defineComponent, html, contain, createStore, Component } from '../../lib/framework.js';
 
 describe('Prototype Pollution Prevention', function(it) {
     it('blocks __proto__ in x-model paths', (done) => {
@@ -320,6 +320,35 @@ describe('XSS Prevention - style and script sinks (pre-v1 hardening)', function(
         el.state.css = 'color: rgb(1, 2, 3);';
         await tick();
         assert.equal(target.style.color, 'rgb(1, 2, 3)', 'benign string styles still apply');
+        el.remove();
+    });
+
+    it('refuses a dangerous <style> text value inside an <svg>', async () => {
+        defineComponent('sec-svg-style', class extends Component {
+            state = { css: '@import url(x.css);' };
+            template() { return html`<svg><style>${this.state.css}</style><x:style>${this.state.css}</x:style></svg>`; }
+        });
+        const el = document.body.appendChild(document.createElement('sec-svg-style'));
+        flushSync(() => {});
+        assert.equal(el.textContent, '');
+        flushSync(() => { el.state.css = 'b{order:1}'; });
+        assert.equal(el.textContent, 'b{order:1}b{order:1}', 'a benign value shows');
+        el.remove();
+    });
+
+    for (const [name, render] of Object.entries({
+        'a value': v => html`<svg><svg:script>${v}</svg:script></svg>`,
+        'a value, any prefix': v => html`<svg><x:script>${v}</x:script></svg>`,
+        'a value in contain()': v => html`<svg><svg:script>${contain(() => v)}</svg:script></svg>`,
+        'static text': () => html`<svg><svg:script>window.__secRan = 1</svg:script></svg>`,
+        'static text beside a slot': v => html`<svg><g id="${v}"><svg:script>window.__secRan = 1</svg:script></g></svg>`,
+    })) it(`a prefixed <script> in an <svg> never runs: ${name}`, async () => {
+        window.__secRan = 0;
+        const tag = `sec-svg-script-${name.replace(/\W+/g, '-')}`;
+        defineComponent(tag, class extends Component { template() { return render('window.__secRan = 1'); } });
+        const el = document.body.appendChild(document.createElement(tag));
+        flushSync(() => {});
+        assert.equal(window.__secRan, 0);
         el.remove();
     });
 

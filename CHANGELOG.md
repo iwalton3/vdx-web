@@ -143,6 +143,9 @@ links to its full entry there, with what to change. The measured cases behind ea
   - `awaitThen()`'s callback no longer runs an extra time with `(resolve, reject)`, and
     `whenMounted()` on an `<x-await-then>` settles. A component member named `then` warns
     ([14](docs/v1.3-migrate.md#14-minor-changes-to-undocumented-behaviour)).
+- **Security:** inside an `<svg>`, a `<script>` with a prefix (`<svg:script>`) is dropped like any
+  other; it ran, a value in it included. A string in a `<style>` there is checked for `@import` and
+  the like, as in an HTML `<style>`. 1.2 and earlier have both.
 - **Scoped styles:** `:host(X)` matches nested parentheses. Also fixed:
   - Styles keep their tail when `:host` is expanded.
   - `@font-face`, `@property`, `@page`, `@import` and `@layer a, b;` pass through unscoped.
