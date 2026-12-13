@@ -1,6 +1,6 @@
 /** The function form of when() isolates its branch - documented, so pinned here (docs/templates.md, when()). */
 import { describe, assert } from './test-runner.js';
-import { defineComponent, html, when, each, Component, nextRender } from '../../lib/framework.js';
+import { defineComponent, html, when, each, contain, memoEach, Component, nextRender } from '../../lib/framework.js';
 
 let n = 0;
 async function mount(render) {
@@ -48,5 +48,42 @@ describe('when() - function form isolates its branch', function (it) {
             assert.deepEqual(await write(change), { runs: 1, text }, name);
             el.remove();
         }
+    });
+});
+
+describe('when() - function form over contain()', function (it) {
+    const shows = async (render) => {
+        const { el, write } = await mount(render);
+        const seen = [el.textContent.trim()];
+        for (const step of [s => { s.on = false; }, s => { s.t = 1; }, s => { s.on = true; }, s => { s.label = 'z'; }]) seen.push((await write(step)).text);
+        el.remove();
+        return seen;
+    };
+    // on: the label, off: t
+    for (const [name, render] of Object.entries({
+        'two contain() branches': s => html`<p>${when(s.state.on, () => contain(() => s.state.label), () => contain(() => s.state.t))}</p>`,
+        'one branch a contain() in value form': s => html`<p>${when(s.state.on, () => contain(() => s.state.label), contain(() => s.state.t))}</p>`,
+        'a when() in the branch': s => html`<p>${when(true, () => when(s.state.on, () => contain(() => s.state.label), () => contain(() => s.state.t)))}</p>`,
+        'inside a contain()': s => html`<p>${contain(() => when(s.state.on, () => contain(() => s.state.label), () => contain(() => s.state.t)))}</p>`,
+    })) it(`flipping the condition replaces the boundary: ${name}`, async () => {
+        assert.deepEqual(await shows(render), ['a', '0', '1', 'a', 'z']);
+    });
+    for (const [name, wrap] of Object.entries({ 'in a slot': v => v(), 'in a contain()': v => contain(v) }))
+        it(`flipping between two memoEach() over the same items renders the other rows: ${name}`, async () => {
+            const { el, write } = await mount(s => html`<p>${wrap(() => when(s.state.on,
+                () => memoEach(s.state.items, i => html`<b>row ${i.id}</b>`, i => i.id), () => memoEach(s.state.items, i => html`<i>tile ${i.id}</i>`, i => i.id)))}</p>`);
+            assert.equal((await write(s => { s.on = false; })).text, 'tile 1');
+            assert.equal((await write(s => { s.on = true; })).text, 'row 1');
+            el.remove();
+        });
+    it('the same branch keeps its boundary when the template re-runs', async () => {
+        let runs = 0;
+        const { el, write } = await mount((s, label) => html`<i>${label}</i>${when(s.state.on, () => contain(() => { runs++; return html`<b>${s.state.t}</b>`; }), () => contain(() => 'off'))}`);
+        const b = el.querySelector('b');
+        runs = 0;
+        await write(s => { s.label = 'z'; });
+        assert.equal(runs, 0, 'not re-run');
+        assert.equal(el.querySelector('b'), b, 'same node');
+        el.remove();
     });
 });
