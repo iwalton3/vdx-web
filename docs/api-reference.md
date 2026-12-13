@@ -297,7 +297,7 @@ ${when(this.state.isLoggedIn,
 )}
 ```
 
-State read in a function-form branch re-runs only the slot, not the template; the condition is still read by the template. See [templates.md](templates.md#when---conditional-rendering).
+When the condition changes, the old branch is removed and the new one built, in both forms. State read in a function-form branch re-runs only the slot, not the template; the condition is still read by the template. See [templates.md](templates.md#when---conditional-rendering).
 
 ### each(array, mapFn, [keyFn], [options])
 

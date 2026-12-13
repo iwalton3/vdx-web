@@ -141,7 +141,7 @@ If you actually want the raw bubbled native events, opt in per-handler with `-de
 ## Template Helpers
 
 ```javascript
-// Conditional (function form preferred - caches by condition)
+// Conditional (function form preferred). A switch replaces the branch, its fields and components too
 ${when(condition, () => html`<p>Yes</p>`, () => html`<p>No</p>`)}
 
 // Lists
@@ -705,8 +705,7 @@ For virtual scrolling, memoEach invalidation strategies (composite keys, deps, v
 ## Build and Lint
 
 `optimize.js` writes a minified copy of your source, or with `--lint-only` lints it. The copy does not
-change when anything re-renders, except a template wrapped in the deprecated `eval(opt())`. See
-[docs/optimization.md](docs/optimization.md).
+change when anything re-renders. See [docs/optimization.md](docs/optimization.md).
 
 ```bash
 # Production build

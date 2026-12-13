@@ -16,15 +16,18 @@ node vdx/tools/optimize.js -i ./app -o ./dist -m -s
 
 `optimize.js` copies a source tree and:
 
-1. **Minifies** JavaScript, CSS and HTML (`-m`). `-s` writes source maps too.
-2. **Strips `eval(opt())`** in its [documented form](#opt-deprecated), so the output needs no
-   `'unsafe-eval'`. A file with any other form is refused.
-3. **Checks that the JavaScript parses**: every `.js` file, and each page script it changed. It exits
-   non-zero if one does not.
+1. **Minifies** (`-m`). A `.js` file is fully minified. CSS and the scripts in a page lose their
+   comments, indentation, blank lines and repeated spaces. A page's markup, and that of an `html``
+   template, loses its comments, and each run of whitespace becomes one space. Nothing else in them
+   changes. JSON and other
+   data in a `<script>`, `<pre>`, `<code>` and `<textarea>` are copied as written. `-s` writes source
+   maps for the `.js` files too.
+2. **Checks that each `.js` file parses**, an `.mjs` as a module. It exits non-zero if one does not.
+   The script of a page is not checked.
+3. **Names each `opt()` in a call written `eval(…)`**, which is [deprecated](#opt-deprecated), and leaves
+   it as it is.
 
-Without `-m`, every byte that is not an `eval(opt())` is copied as it is. The build does not change
-when anything re-renders, with one exception: a template wrapped in the deprecated `eval(opt())` is an
-ordinary template in the build ([templates.md](templates.md#opt---automatic-fine-grained-reactivity)).
+Without `-m` every byte is copied as it is. The build does not change when anything re-renders.
 (Builds made by earlier releases also isolated slots; what that means for an upgrade is in the
 [changelog](../CHANGELOG.md).)
 
@@ -52,12 +55,13 @@ it is not:
 |--------|-------|-------------|
 | `--input` | `-i` | Input directory (required) |
 | `--output` | `-o` | Output directory (required for build) |
-| `--minify` | `-m` | Minify JavaScript output |
+| `--minify` | `-m` | Minify ([what](#what-the-build-does)) |
 | `--sourcemap` | `-s` | Generate source maps (implies --minify) |
 | `--lint-only` | `-l` | Check for issues without transforming |
 | `--strict`, `--wrapped-only` | | Accepted and change nothing |
 | `--templates-only` | | Run only the template binding lint (implies --lint-only) |
 | `--disable` | | Skip checks by id, e.g. `--disable t1-handler` |
+| `--fail-on` | | Let a finding of these checks fail the lint, warnings too, e.g. `--fail-on c1-capture` |
 | `--include-tests` | | Template-lint `tests/` trees too (skipped by default) |
 | `--verbose` | `-v` | Show detailed processing info, and `info` findings |
 | `--dry-run` | | Preview without writing files |
@@ -70,7 +74,8 @@ node vdx/tools/optimize.js -i ./app -l
 ```
 
 Exit codes: `0` when there are no errors, `2` when there are, `1` when there was no JavaScript file to
-check. Warnings and `info` findings never affect the exit code; `info` is shown with `--verbose`.
+check. Warnings and `info` findings do not affect the exit code; `info` is shown with `--verbose`. To let
+the findings of one check fail your CI whatever their level, name it: `--fail-on c1-capture`.
 
 ### Captured Names
 
@@ -92,11 +97,11 @@ state inside the `contain()` is always a safe fix; so is a getter, for a compute
 |---|---|
 | a value from `this.state` or a store, or one computed from it without a call (arithmetic, a comparison, a ternary, a template string), shown or computed with | **error** |
 | the same, where the `contain()` also reads that state itself (one key of `this.state`, one store) | warning |
-| what a call returned (`pick(this.state.n)`, `items.filter(…)`) | warning |
-| a member of the name (`user.name`: an edit shows, another user does not), or the name handed to a call, a handler or a component's prop (`each(items, …)`) | warning |
+| what a call or a tag returned (`pick(this.state.n)`, `items.filter(…)`, `` format`${this.state.n}` ``) | warning |
+| a member of the name (`user.name`: an edit shows, another user does not), or the name handed to a call, a tag, a handler or a component's prop (`each(items, …)`) | warning |
 | a name bound more than once in that `template()`, or made from another such name | warning |
 | the item or index of an `each()` or `memoEach()` row, in a `contain()` inside that row: a row replaced under its key keeps the old one | warning |
-| the whole of `this.state` or of a store (`cart`, then `cart.count`), a name that is called, a `contain()` in an attribute | nothing |
+| the whole of `this.state` or of a store (`cart`, then `cart.count`), a name that is called, a function that reads state when it is called, a `contain()` in an attribute or where the framework shows nothing (after a stray `<`) | nothing |
 
 **Not seen**, so silence proves nothing: a name from `this.props` or a getter; a read behind a local
 function (`contain(draw)`, `contain(() => draw())`); a name declared further down than the
@@ -252,17 +257,16 @@ Exclude directories to copy them as they are: `-x vendor,tests`.
 
 Still working in all of 1.x, with no build-time replacement: use components or `contain()` instead.
 `eval(opt(fn))` puts the `${}` of one template in `contain()` at runtime and needs `'unsafe-eval'`.
-The build strips it, and the built template is then an ordinary one. It strips one form: `eval(opt(fn))`
-as a whole value, after `=` or `:`, with `fn` written in place as `function() { … }` or `() => …`:
+The build leaves it as it is and names the file and the line of every call written `eval(…)`. A codemod takes it out of your source:
 
-```javascript
-Counter.prototype.template = eval(opt(function() { return html`…`; }));
-defineComponent('x-a', { template: eval(opt(() => html`…`)) });
+```bash
+node vdx/tools/scripts/remove-opt.mjs [--dry-run] ./app
 ```
 
-Any other `eval()` with an `opt()` in it refuses the file: the build names the line, writes nothing for
-that file and exits 1. `--lint-only` does not report it, since the page works unbuilt. What it does, its limits, and how
-built and unbuilt can differ: [templates.md](templates.md#opt---automatic-fine-grained-reactivity).
+It rewrites the documented form, `eval(opt(fn))` as a whole value after `=` or a key's `:`, with `fn`
+written in place as `function() { … }` or `() => …`. Any other call written `eval(…)` with an `opt()` in it is listed and left to you; `(eval)(opt(…))` is not seen. It reads
+`.js` and `.mjs` files, not pages. The template is then an ordinary one: state re-runs all of it.
+What `opt()` does, and its limits: [templates.md](templates.md#opt---automatic-fine-grained-reactivity).
 
 ## Workflow Recommendations
 
@@ -293,7 +297,7 @@ node vdx/tools/optimize.js -i ./app -l || exit 1
 When using `--sourcemap`:
 
 1. Source maps are generated alongside minified files (`.js.map`)
-2. The source is embedded in `sourcesContent`, as it is once `eval(opt())` is stripped
+2. The source is embedded in `sourcesContent`
 3. Identifier names are tracked in the `names` array for debugger support
 4. Debuggers can map minified code back to original source
 
@@ -314,18 +318,17 @@ When `--sourcemap` is enabled:
 
 - JavaScript code is fully minified
 - Whitespace in `html`` templates is collapsed (multiple spaces/newlines → single space)
-- CSS in `styles:` blocks remains readable (full CSS minification skipped)
+- CSS in `styles:` blocks remains readable (it is left as written)
 - Source maps accurately point to original source positions
 
-Without `--sourcemap`, all content (JS, CSS, HTML templates) is fully minified for smallest size.
+Without `--sourcemap`, `html`` templates also lose their comments, and CSS in `styles:` blocks its comments and excess whitespace.
 
 ## Troubleshooting
 
 ### "file(s) refused, nothing written for them"
 
-The optimizer refuses a file rather than guess at it. With "at offset", it could not read the file: if
-it runs in a browser, exclude it with `--exclude` and report it. With "the build replaces eval(opt())
-only as a whole value", write that line in the [documented form](#opt-deprecated).
+The optimizer refuses a file it cannot read rather than guess at it. If the file runs in a browser,
+exclude it with `--exclude` and report it.
 
 ### CSP "unsafe-eval" Required
 
@@ -335,7 +338,7 @@ If using runtime `eval(opt())`, you need:
 <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-eval'">
 ```
 
-To avoid this, drop `opt()`, or ship the built copy, which has no `eval()`.
+The built copy needs it too. To avoid it, [drop `opt()`](#opt-deprecated).
 
 ## Framework Internals
 

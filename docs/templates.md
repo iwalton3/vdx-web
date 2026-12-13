@@ -627,7 +627,9 @@ ${when(condition, html`<a>...</a>`, html`<b>...</b>`)}
 ${when(condition, () => html`<a>...</a>`, () => html`<b>...</b>`)}
 ```
 
-**Choosing between two `contain()` or two `memoEach()`** needs the function form: `when(cond, () => contain(…), () => contain(…))`. With a ternary or the value form the slot cannot tell one from the other and keeps showing the first. Give each branch its own `html` there: `${cond ? html`${contain(…)}` : html`${contain(…)}`}`.
+**A switch replaces.** When the condition changes, what the old branch showed is dropped and the new branch is built, also when both branches call one helper. The old branch's child components are removed and the new branch's are created; focus and typed text in it are lost. While the branch stays the same it is updated in place. This holds for both forms, for a `when()` that is a whole `each()` item, and for one that is the whole `template()`. Put a field that has to live through the switch outside the `when()`.
+
+**An inline ternary does not say which branch it shows.** Between templates written apart it replaces. Between two made by one helper, two `contain()` or two `memoEach()`, it patches or keeps the first: a field keeps its text, a `contain()` or a `memoEach()` row keeps the old branch. Use `when()` there. The same goes for a `when()` you hand to a component as a prop: the component gets the chosen template, not the branch.
 
 **Nested conditionals:**
 ```javascript
@@ -721,8 +723,7 @@ fire and the list stays empty. That routing is shared by every slot-level guard
 in the framework.
 
 `when()` is fine as the whole item, in either form. `each()` resolves it to the
-branch template, so a branch flip is an ordinary item shape change and keyed
-reconciliation handles it:
+branch template, and an item that switches branch is built anew; the others stay:
 
 ```javascript
 ${each(rows, row => when(row.urgent,
@@ -982,7 +983,7 @@ export default defineComponent('opt-counter', Counter);
 
 `opt()` requires `eval()`, so your Content Security Policy must allow `'unsafe-eval'`. For strict CSP environments, use manual `contain()` calls instead.
 
-The [build](optimization.md#opt-deprecated) strips `eval(opt())` written as above, a whole value after `=` or `:`, and refuses a file with any other form. The template is then an ordinary one: no `eval()`, state re-runs all of it, and a name captured in its body updates.
+The [build](optimization.md#opt-deprecated) leaves `eval(opt())` as it is and names each call written so. To take it out of your source, run `node vdx/tools/scripts/remove-opt.mjs <files>`: the template is then an ordinary one, so state re-runs all of it, and a name captured in its body updates.
 
 ### Important: Reactive Access Inside contain()
 

@@ -364,7 +364,7 @@ node vdx/tools/bundler-esm.js
 
 ### What the Build Does
 
-`optimize.js` copies your source, minified (`-s` adds source maps), and strips `eval(opt())` calls. It does not change when anything re-renders, except a template wrapped in the deprecated `eval(opt())`. It is also the linter.
+`optimize.js` copies your source, minified (`-s` adds source maps). It does not change when anything re-renders. It is also the linter.
 
 ### Why No Dependencies?
 

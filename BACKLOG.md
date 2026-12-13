@@ -341,10 +341,16 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
       music app. A concise arrow's `await`/`yield` reading carried across a ternary; `*if(){}` as a
       method; `extends /re/`; `class C{async` newline `*f(){}}` merged silently; `()=>{}/*` newline
       `*/++x`. The limits are listed at the top of `tools/js-tokens.js`.
-- [ ] **One pass that owns template text.** The minifier's HTML and CSS handling works on text: `</pre>`
-      inside an attribute, `$ {`, `styles:` as a label. So does the build's reading of a page: a
-      `<script>` in a comment or a `<textarea>` is built as a script, `type="&#109;odule"` is not. 0 live
-      instances.
+- [ ] **One pass that owns template text.** The minifier's HTML handling works on text: `</pre>` inside an
+      attribute, `styles:` as a label, and an unclosed `<pre>`, `<code>` or `<script>`, whose whitespace is
+      collapsed (F14 of `triage/2026-12-13-v1-4-regroup-review-r3/findings.md`). 0 live instances.
+- [ ] **`flushSync()` inside a render function, on a component's first render, can make two boundaries.**
+      A `contain()` whose first run flips its own `when()` that way leaves the old text up once, and the new
+      branch runs twice per write. Older than 1.4, 0 sites. Probe:
+      `triage/2026-12-13-v1-4-regroup-review-r3/fable/zz-probe-slot-4.test.js`.
+- [ ] **A template handed to a component as a prop can run its old `when()` branch once more**, on state the
+      condition now excludes: one logged error, the page is right. Older than 1.4, 0 sites. Probe:
+      `zz-probe-slot-6.test.js` there.
 - [ ] **Compare minified output with its source by parse tree** (dev-time, TypeScript from another
       checkout, as `tools/scripts/oracle-js-tokens.mjs`). It would check what the line-break flags
       assume.

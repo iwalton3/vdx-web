@@ -285,8 +285,16 @@ report will raise them again. Each is a decision, and the reasoning is written d
   goes on the "Not seen" list in [docs/optimization.md](docs/optimization.md#captured-names); do not
   report either as a defect. Proving that the text goes stale was tried and rejected: it needs a guard
   per shape, and then never fires on real code.
-- **The build strips `eval(opt())` in its documented form and refuses any other.** Deprecated, no known
-  uses: do not teach it another spelling.
+- **The build leaves `eval(opt())` as written**. It names every call written `eval(…)`, and
+  `tools/scripts/remove-opt.mjs` rewrites the documented form in the source and lists the rest of those;
+  `(eval)(opt(…))` is seen by neither. Deprecated, no known uses: teach neither another
+  spelling.
+- **The build takes only comments and excess whitespace out of a page, its scripts and CSS.** Do not
+  propose shrinking them further: each attempt needed to know what else a page can hold. Size is the
+  `.js` files' business.
+- **A `when()` that switches branch replaces, never patches**, also where both branches share a template.
+  Documented (docs/templates.md), not defects: a ternary cannot tell its branches apart, and a `when()`
+  handed to a component as a prop still patches.
 - **`applyAttributeDirect` is not to be restructured first** - its side-effect
   ordering is load-bearing and restructuring it would not have prevented any
   finding so far.

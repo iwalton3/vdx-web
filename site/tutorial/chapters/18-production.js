@@ -77,8 +77,7 @@ class ProductionChapter extends TutChapter {
             <p>
                 For a production build you can run <code>optimize.js</code> (in
                 <code>vdx-tools.zip</code>) over your own source. It writes a minified copy —
-                your dev files stay untouched. The copy re-renders when the source does, except a
-                template wrapped in the deprecated <code>eval(opt())</code>:
+                your dev files stay untouched. The copy re-renders when the source does:
             </p>
             <pre class="ex"><code># minify + source maps into an output dir
 node vdx/tools/optimize.js -i ./src -o ./dist -m -s

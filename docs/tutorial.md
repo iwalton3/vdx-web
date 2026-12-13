@@ -1827,7 +1827,7 @@ defineComponent('music-player', MusicPlayer);
 
 ### Production Build
 
-`optimize.js` writes a minified copy of your source (`-s` adds source maps) and strips `eval(opt())`. It does not change when anything re-renders, except a template wrapped in the deprecated `eval(opt())`:
+`optimize.js` writes a minified copy of your source (`-s` adds source maps). It does not change when anything re-renders:
 
 ```bash
 node vdx/tools/optimize.js -i ./src -o ./dist --minify --sourcemap

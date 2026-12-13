@@ -9,8 +9,8 @@ you have.
 
 ### Breaking changes
 
-- **The build no longer isolates slots.** `optimize.js` minifies, strips `eval(opt())` and lints; a
-  built page re-renders when its source does, except a template wrapped in `eval(opt())` (below).
+- **The build no longer isolates slots.** `optimize.js` minifies and lints; a built page re-renders when
+  its source does.
   In 1.2 and 1.3 the build wrapped each reactive `${}` in a `contain()`, which could also freeze a
   name or show a row the source did not. Check a built app for:
   - **a `memoEach()` row that reads state or a prop in a slot.** It updated in a 1.2 or 1.3 build and
@@ -19,12 +19,16 @@ you have.
   - **a big template with fast-changing state.** State a slot reads re-runs the whole template
     again. Where that shows, split the template or put the part in a `contain()`
     ([optimization.md](docs/optimization.md#when-a-template-is-too-expensive-to-re-run)).
-  - **a template in `eval(opt())`.** The build still strips the wrapper, so in the built page that
-    template is an ordinary one: not isolated, and a name captured in its body, which froze under
-    `opt()`, updates. `--wrapped-only` is accepted and does nothing.
-- **`optimize.js` strips `eval(opt())` in one form only**: a whole value, `= eval(opt(function() { … }))`
-  or `: eval(opt(() => …))`. It refuses a file with any other, naming the line; some of those it used to
-  turn into other code ([optimization.md](docs/optimization.md#opt-deprecated)).
+- **`optimize.js` no longer strips `eval(opt())`.** It leaves each one as it is, and names
+  every call written `eval(…)`. A built app that has one now needs `'unsafe-eval'` in its CSP and the `opt` import, and its template is isolated
+  as in the source. `tools/scripts/remove-opt.mjs` takes it out of your source
+  ([optimization.md](docs/optimization.md#opt-deprecated)). `--wrapped-only` is accepted and does nothing.
+- **A `when()` that switches branch replaces what it showed**, in both forms and wherever it stands, except
+  when it is handed to a component as a prop. Two
+  branches made by one helper used to be patched into each other: focus, typed text and child components
+  were kept, and a `contain()` or `memoEach()` row in them could keep the old branch. Put a field that has
+  to live through the switch outside the `when()`
+  ([templates.md](docs/templates.md#when---conditional-rendering)).
 - **`optimize.js --auto-fix` is gone**: it edited source by name. `--lint-only` names each line.
 - **`optimize.js --lint-only` exits 1 when it found no JavaScript file**, and `--strict` changes
   nothing: every check always runs. A name read in an ordinary slot is no longer reported. State
@@ -35,11 +39,23 @@ you have.
 
 - `cl-virtual-list` shows an item replaced or refetched under the same key; it kept the old row. If
   your app builds new item objects on every render, the visible rows now render each time.
-- The function form of `when()` replaces a `contain()` or `memoEach()` when the condition flips; the
-  slot kept the first one.
-- A minified page keeps its JSON, text and `<textarea>` content as written; markup in a script's string
-  was replaced by a placeholder. A classic page script is checked as one, a module as a module.
-- A `vdx-lint-disable-next-line` that is text in a template, not a comment, no longer hides a finding.
+- `return when(cond, () => …)` as a whole `template()` renders; it was blank.
+- A `contain()` in an element that is taken out of the page and put back goes on updating. A template
+  whose first build throws no longer leaves the `contain()`s before the throw running.
+- `optimize.js -m` on pages and CSS takes out only comments and excess whitespace, so `calc(1px + 2px)`,
+  `.a :hover` and CSS strings come out right, and a page keeps its JSON, text, `<textarea>` and every
+  string in a script as written. Pages come out a little larger.
+- `optimize.js -m` keeps one space between two elements (`<b>a</b> <i>b</i>` showed `ab`), and the one before
+  a `$` or a `}` in a template's text (`<b>Total</b> $5`).
+- An `.mjs` file that only parses as a classic script fails the build.
+- A `vdx-lint-disable-next-line` that is text in a template or in an attribute, not a comment, no longer
+  hides a finding.
+- The lints ask the framework's parser where a `${}` stands, also after an unquoted `O'Reilly`, in a
+  `<textarea>`, or after a stray `<`.
+
+### Added
+
+- `optimize.js --lint-only --fail-on <checks>`: findings of those checks fail the run whatever their level.
 
 ## 1.3.0 — 2026-12-22
 
