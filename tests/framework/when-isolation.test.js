@@ -1,6 +1,7 @@
 /** The function form of when() isolates its branch - documented, so pinned here (docs/templates.md, when()). */
 import { describe, assert } from './test-runner.js';
-import { defineComponent, html, when, each, contain, memoEach, Component, nextRender } from '../../lib/framework.js';
+import { defineComponent, html, when, each, contain, memoEach, Component, nextRender, reactive } from '../../lib/framework.js';
+import { instantiateTemplate, VALUE_GETTER } from '../../lib/core/template-renderer.js';
 
 let n = 0;
 async function mount(render) {
@@ -76,6 +77,45 @@ describe('when() - function form over contain()', function (it) {
             assert.equal((await write(s => { s.on = true; })).text, 'row 1');
             el.remove();
         });
+    const rows = (text) => memoEach([1], () => html`<b>${text}</b>`, i => i);
+    for (const [name, render] of Object.entries({
+        'contain(), each returning the list': s => when(s.state.on, () => contain(() => rows('A')), () => contain(() => rows('B'))),
+        'the same inside a contain()': s => contain(() => when(s.state.on, () => contain(() => rows('A')), () => contain(() => rows('B')))),
+        'a list and a contain() returning one': s => when(s.state.on, () => rows('A'), () => contain(() => rows('B'))),
+    })) it(`flipping does not keep the rows of the other branch: ${name}`, async () => {
+        const { el, write } = await mount(s => html`<p>${render(s)}</p>`);
+        const seen = [el.textContent.trim()];
+        for (const on of [false, true]) seen.push((await write(s => { s.on = on; })).text);
+        el.remove();
+        assert.deepEqual(seen, ['A', 'B', 'A']);
+    });
+    it('the slot holds the branch, not the marker: one marker in two slots', async () => {
+        const a = contain(() => 'A'), b = contain(() => 'B');
+        const { el, write } = await mount(s => html`${when(s.state.on, () => a, () => b)}${when(false, null, () => a)}`);
+        const seen = [el.textContent.trim()];
+        for (const on of [false, true]) seen.push((await write(s => { s.on = on; })).text);
+        el.remove();
+        assert.deepEqual(seen, ['AA', 'BA', 'AA']);
+    });
+    it('a frozen marker renders', async () => {
+        const marker = Object.freeze(contain(() => 'F'));
+        const { el } = await mount(s => html`<p>${when(s.state.on, () => marker)}</p>`);
+        assert.equal(el.textContent.trim(), 'F');
+        el.remove();
+    });
+    it('a replaced boundary is not kept in the effects of its template', async () => {
+        const state = reactive({ on: true }), value = () => when(state.on, () => contain(() => 'A'), () => contain(() => 'B'));
+        value[VALUE_GETTER] = true;
+        const { fragment, effects, cleanup } = instantiateTemplate(html`<p>${0}</p>`._compiled, [value], {});
+        const p = fragment.firstChild, before = effects.length;
+        document.body.appendChild(p);
+        for (let i = 0; i < 5; i++) { state.on = !state.on; await nextRender(); }
+        assert.equal(p.textContent, 'B');
+        assert.equal(effects.length, before);
+        cleanup();
+        assert.equal(p.textContent, '', 'the slot disposed its boundary');
+        p.remove();
+    });
     it('the same branch keeps its boundary when the template re-runs', async () => {
         let runs = 0;
         const { el, write } = await mount((s, label) => html`<i>${label}</i>${when(s.state.on, () => contain(() => { runs++; return html`<b>${s.state.t}</b>`; }), () => contain(() => 'off'))}`);
