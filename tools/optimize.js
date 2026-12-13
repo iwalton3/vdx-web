@@ -2,9 +2,8 @@
 /**
  * VDX Optimizer
  *
- * Copies a source tree for production: minified, without eval(opt()), its JavaScript
- * checked to parse. A built page re-renders when its source does, except a template that
- * was wrapped in eval(opt()). Also the lints. See docs/optimization.md.
+ * Copies a source tree for production: minified, its JavaScript checked to parse. A built
+ * page re-renders when its source does. Also the lints. See docs/optimization.md.
  *
  * Usage:
  *   node optimize.js -i ./src -o ./dist --minify --sourcemap
@@ -35,7 +34,7 @@ import {
     slotsInTags,
     suppressions,
 } from './template-lint.js';
-import { tokenize, allTokens, minify, rewriteEmbedded, TokenizeError } from './js-tokens.js';
+import { tokenize, allTokens, minify, rewriteEmbedded, TokenizeError, isP, isId, isMember, closing, evalOptCalls } from './js-tokens.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -137,9 +136,8 @@ function showHelp() {
     console.log(`
 VDX Optimizer
 
-Copies a source tree for production: minified, without eval(opt()), its JavaScript
-checked to parse. A built page re-renders when its source does, except a template that
-was wrapped in eval(opt()). Also the lints.
+Copies a source tree for production: minified, its JavaScript checked to parse. A built
+page re-renders when its source does. Also the lints.
 
 Usage:
   node optimize.js --input <dir> --output <dir> [options]
@@ -173,15 +171,14 @@ Options:
   --help, -h        Show this help message
 
 What the build does:
-  1. Strips eval(opt()) in its documented form, and refuses a file with another
-  2. With --minify, minifies; with --sourcemap, writes source maps too
-  3. Checks that each .js file, and each page script it changed, parses
+  1. With --minify, minifies; with --sourcemap, writes source maps too
+  2. Checks that each .js file, and each page script it changed, parses
+  3. Names each eval(opt()), which is deprecated; it is left as written
 
 Captured names (lint): contain() re-runs without the template, so a copy of state can be old in it
     const { count } = this.state;
     \${contain(() => html\`\${count}\`)}        // read this.state.count in there
 
-The output needs no 'unsafe-eval' in its CSP.
 `);
 }
 
@@ -191,20 +188,8 @@ The output needs no 'unsafe-eval' in its CSP.
 
 const CAPTURE = 'c1-capture';
 
-const isP = (t, ...vs) => !!t && t.t === 'p' && vs.includes(t.v);
-const isId = (t, ...vs) => !!t && t.t === 'id' && vs.includes(t.v);
-const isMember = (t) => isP(t, '.', '?.');
 const isKey = (toks, k) => isP(toks[k + 1], ':') && isP(toks[k - 1], '{', ',');
 const isCall = (toks, k) => isP(toks[k], '(') && (toks[k - 1]?.operand || isP(toks[k - 1], '?.'));
-
-/** Index of the bracket that closes the one at toks[i]. */
-function closing(toks, i) {
-    for (let depth = 0; i < toks.length; i++) {
-        if (isP(toks[i], '(', '[', '{')) depth++;
-        else if (isP(toks[i], ')', ']', '}') && --depth === 0) break;
-    }
-    return i;
-}
 
 function unwrap(toks) {
     while (isP(toks[0], '(') && closing(toks, 0) === toks.length - 1) toks = toks.slice(1, -1);
@@ -691,49 +676,6 @@ function lintLinkedConstructorWrites(source, filename = '') {
 }
 
 // =============================================================================
-// eval(opt()) Stripping
-// =============================================================================
-
-class RefusedOpt extends Error {}
-
-/**
- * Replace each eval(opt(fn)) by fn, so the output needs no eval(). Only the documented form is: the
- * whole value after a `=` or a `:`, fn being function() { } or () => .... A function does not fit
- * everywhere a call does, so any other eval() with an opt() in it refuses the file. An arrow becomes a
- * function, as opt() makes it: it gets the component as `this`.
- */
-function stripEvalOptCalls(source) {
-    if (!/\beval\b/.test(source) || !/\bopt\b/.test(source)) return source;     // nothing to read: not tokenized
-    const edits = [];
-    const args = (toks, open) => {
-        const inside = toks.slice(open + 1, closing(toks, open));
-        return isP(inside.at(-1), ',') ? inside.slice(0, -1) : inside;
-    };
-    const walk = (toks) => toks.forEach((t, i) => {
-        if (t.t === 'tpl') { for (const ex of t.exprs) walk(ex.tokens); return; }
-        const open = isP(toks[i + 1], '?.') ? i + 2 : i + 1;
-        if (!isId(t, 'eval') || !isP(toks[open], '(')) return;
-        const call = args(toks, open), close = closing(toks, open), next = toks[close + 1];
-        if (![...allTokens(call)].some((o, k, all) => isId(o, 'opt') && isP(all[k + 1], '('))) return;
-        const fn = closing(call, 1) === call.length - 1 ? args(call, 1) : [];
-        const arrow = isP(fn[0], '(') && isP(fn[1], ')') && isP(fn[2], '=>') && endOfExpression(fn, 3, fn.length) === fn.length;
-        const plain = isId(fn[0], 'function') && isP(fn[1], '(') && isP(fn[2], ')') && isFunction(fn);
-        if (!isId(call[0], 'opt') || open !== i + 1 || !isP(toks[i - 1], '=', ':') || !(arrow || plain)
-            || !(!next || isP(next, ',', ';', '}') || (next.nl && next.t === 'id' && !isId(next, 'in', 'instanceof')))) {
-            throw new RefusedOpt(`line ${source.slice(0, t.s).split('\n').length}: the build replaces eval(opt()) only as a whole value, holding a `
-                + 'function without parameters: `X.prototype.template = eval(opt(function() { ... }));` or `template: eval(opt(() => ...))`. '
-                + 'Write it so, or use contain(); --exclude copies the file as it is');
-        }
-        const text = source.slice(fn[arrow ? 3 : 0].s, fn.at(-1).e);
-        edits.push([t.s, toks[close].e, plain ? text : isP(fn[3], '{') ? `function() ${text}` : `function() { return ${text}; }`]);
-    });
-    walk(tokenize(source));
-    edits.sort((a, b) => b[0] - a[0]);
-    for (const [from, to, fn] of edits) source = source.slice(0, from) + fn + source.slice(to);
-    return source;
-}
-
-// =============================================================================
 // Minification (ported from bundler-esm.js)
 // =============================================================================
 
@@ -1014,11 +956,11 @@ function scriptKind(openTag) {
     return type === 'module' ? type : type === '' || /^(?:text|application)\/(?:x-)?(?:java|ecma)script$/.test(type) ? 'script' : null;
 }
 
-/** The page with fn(text, kind) in place of the text of each inline script that is JavaScript. */
+/** The page with fn(text, kind, offset) in place of the text of each inline script that is JavaScript. */
 function mapInlineScripts(html, fn) {
-    return html.replace(PAGE_SCRIPT, (all, open, js, close) => {
+    return html.replace(PAGE_SCRIPT, (all, open, js, close, at) => {
         const kind = js.trim() && scriptKind(open);
-        return kind ? open + fn(js, kind) + close : all;
+        return kind ? open + fn(js, kind, at + open.length) + close : all;
     });
 }
 
@@ -1026,13 +968,19 @@ function mapInlineScripts(html, fn) {
 // File Processing
 // =============================================================================
 
+/** The line of each eval(opt()), which the build leaves as it is. */
+function evalOptLines(source) {
+    if (!/\beval\b/.test(source) || !/\bopt\b/.test(source)) return [];       // nothing to read: not tokenized
+    return [...evalOptCalls(tokenize(source))].map(({ toks, i }) => source.slice(0, toks[i].s).split('\n').length);
+}
+
 /**
  * Process a single JavaScript file.
  */
 function processJsFile(inputPath, outputPath, options) {
     let content = fs.readFileSync(inputPath, 'utf-8');
     const originalSize = content.length;
-    const filename = path.basename(inputPath);
+    const filename = path.basename(inputPath), evalOpts = evalOptLines(content);
 
     // Extract shebang if present (e.g., #!/usr/bin/env node)
     let shebang = '';
@@ -1043,8 +991,6 @@ function processJsFile(inputPath, outputPath, options) {
             content = content.slice(newlineIdx + 1);
         }
     }
-
-    content = stripEvalOptCalls(content);
 
     // Minify if requested (CSS/HTML embedded content + JS)
     let sourceMap = null;
@@ -1089,6 +1035,7 @@ function processJsFile(inputPath, outputPath, options) {
         originalSize,
         outputSize: content.length,
         hasSourceMap: !!sourceMap,
+        evalOpts,
         parseError: parseError(content)
     };
 }
@@ -1101,8 +1048,10 @@ function processHtmlFile(inputPath, outputPath, options) {
     const originalSize = content.length;
 
     let broken = null;
-    content = mapInlineScripts(content, (js, kind) => {
-        let out = stripEvalOptCalls(js);
+    const evalOpts = [], original = content, lineBefore = (at) => original.slice(0, at).split('\n').length - 1;
+    content = mapInlineScripts(content, (js, kind, at) => {
+        evalOpts.push(...evalOptLines(js).map(line => line + lineBefore(at)));
+        let out = js;
         if (options.minify) out = minifyCode(minifyEmbeddedContent(out), false, 'source.js', false).code
             .replace(/<(?=\/script[\s/>])/gi, '< ');    // `a < /script/`: an end tag the source did not hold
         if (out !== js) broken ??= parseError(out, kind);
@@ -1126,6 +1075,7 @@ function processHtmlFile(inputPath, outputPath, options) {
         originalSize,
         outputSize: content.length,
         hasSourceMap: false,
+        evalOpts,
         parseError: broken
     };
 }
@@ -1368,6 +1318,7 @@ function main() {
     let totalOriginal = 0, totalOutput = 0;
     const brokenFiles = [];
     const refusedFiles = [];
+    const evalOpts = [];
 
     for (const relativePath of files) {
         const inputPath = path.join(inputDir, relativePath);
@@ -1394,7 +1345,7 @@ function main() {
             try {
                 result = processJsFile(inputPath, outputPath, options);
             } catch (e) {
-                if (!(e instanceof TokenizeError || e instanceof RefusedOpt)) throw e;
+                if (!(e instanceof TokenizeError)) throw e;
                 // Refused, never guessed at: nothing is written for this file
                 refusedFiles.push({ path: relativePath, why: e.message });
                 jsCount++;
@@ -1411,7 +1362,7 @@ function main() {
             try {
                 result = processHtmlFile(inputPath, outputPath, options);
             } catch (e) {
-                if (!(e instanceof TokenizeError || e instanceof RefusedOpt)) throw e;
+                if (!(e instanceof TokenizeError)) throw e;
                 // an inline <script> that is refused: the page is refused with it
                 refusedFiles.push({ path: relativePath, why: `inline <script>: ${e.message}` });
                 htmlCount++;
@@ -1439,6 +1390,7 @@ function main() {
             }
         }
 
+        for (const line of result.evalOpts || []) evalOpts.push(`${relativePath}: line ${line}`);
         totalOriginal += result.originalSize;
         totalOutput += result.outputSize;
     }
@@ -1453,6 +1405,12 @@ function main() {
         const saved = totalOriginal - totalOutput;
         const percent = Math.round((saved / totalOriginal) * 100);
         console.log(`Size reduction: ${(saved / 1024).toFixed(2)} KB (${percent}%)`);
+    }
+
+    if (evalOpts.length > 0) {
+        console.log(`\n\x1b[33m\u26a0 ${evalOpts.length} eval(opt()) left as written; the page needs 'unsafe-eval' in its CSP:\x1b[0m`);
+        for (const where of evalOpts) console.log(`    - ${where}`);
+        console.log('   opt() is deprecated: VDX\'s tools/scripts/remove-opt.mjs takes it out of the source.');
     }
 
     if (refusedFiles.length > 0) {

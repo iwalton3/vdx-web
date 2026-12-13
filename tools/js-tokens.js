@@ -365,6 +365,32 @@ export function* templates(tokens) {
     for (const t of allTokens(tokens)) if (t.t === 'tpl') yield t;
 }
 
+export const isP = (t, ...vs) => !!t && t.t === 'p' && vs.includes(t.v);
+export const isId = (t, ...vs) => !!t && t.t === 'id' && vs.includes(t.v);
+export const isMember = (t) => isP(t, '.', '?.');
+
+/** Index of the bracket that closes the one at toks[i]. */
+export function closing(toks, i) {
+    for (let depth = 0; i < toks.length; i++) {
+        if (isP(toks[i], '(', '[', '{')) depth++;
+        else if (isP(toks[i], ')', ']', '}') && --depth === 0) break;
+    }
+    return i;
+}
+
+/**
+ * Every call of eval() on an opt() - deprecated, and it needs 'unsafe-eval' - as { toks, i }: the `eval` is
+ * toks[i]. What optimize.js warns about and scripts/remove-opt.mjs rewrites.
+ */
+export function* evalOptCalls(toks) {
+    for (const [i, t] of toks.entries()) {
+        if (t.t === 'tpl') for (const ex of t.exprs) yield* evalOptCalls(ex.tokens);
+        if (!isId(t, 'eval') || isMember(toks[i - 1]) || !isP(toks[i + 1], '(', '?.')) continue;
+        const inside = [...allTokens(toks.slice(i + 2, closing(toks, i + 1)))];
+        if (inside.some((o, k) => isId(o, 'opt') && !isMember(inside[k - 1]) && isP(inside[k + 1], '(', '?.'))) yield { toks, i };
+    }
+}
+
 // =============================================================================
 // Minified text from tokens - the one emitter optimize.js and bundler-esm.js share
 // =============================================================================

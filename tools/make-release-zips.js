@@ -95,12 +95,14 @@ const ZIPS = {
         // dep - self-contained), so those ship too; sw.js consumes the manifest
         // spider-deps.js generates.
         contents: ['tools/bundler-esm.js', 'tools/optimize.js', 'tools/template-lint.js',
-                   'tools/js-tokens.js', 'tools/parse-check.js', 'tools/spider-deps.js', 'lib/core/html-parser.js', 'pwa'],
+                   'tools/js-tokens.js', 'tools/parse-check.js', 'tools/spider-deps.js', 'tools/scripts/remove-opt.mjs',
+                   'lib/core/html-parser.js', 'pwa'],
         readme: 'Build-time and PWA tooling (Node scripts, zero npm dependencies):\n' +
                 '  tools/bundler-esm.js   bundle lib/ into single-file ESM + source maps\n' +
                 '  tools/optimize.js      minified build + lint CLI\n' +
                 '  tools/template-lint.js template linter (also required by optimize.js)\n' +
                 '  tools/spider-deps.js   crawl ES module imports -> cache-manifest.json\n' +
+                '  tools/scripts/remove-opt.mjs  take the deprecated eval(opt()) out of your source\n' +
                 '  pwa/sw.js              generic versioned offline service worker\n\n' +
                 'Run each with `node vdx/tools/<script>.js`. sw.js caches the files\n' +
                 'listed in the manifest spider-deps.js produces. Unlike the other\n' +

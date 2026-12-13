@@ -35,39 +35,72 @@ try {
     const dry = spawnSync(process.execPath, [OPT, '-i', path.join(FIX, 'class-asi'), '-o', path.join(tmp, 'never-created'), '--dry-run', '-m'], { encoding: 'utf8' });
     check('--dry-run into a directory that does not exist: exit 0, nothing written',
         dry.status === 0 && !fs.existsSync(path.join(tmp, 'never-created')), `exit ${dry.status} ${(dry.stderr || '').split('\n').slice(0, 2).join(' | ')}`);
-    // Without -m the build copies: only eval(opt(fn)) is replaced, by fn, and only where it is code.
     const inOut = (name, files, ...flags) => {
         const from = path.join(tmp, name), to = path.join(tmp, name + '-out' + flags.join(''));
         for (const [f, text] of Object.entries(files)) { fs.mkdirSync(from, { recursive: true }); fs.writeFileSync(path.join(from, f), text); }
         const r = spawnSync(process.execPath, [OPT, '-i', from, '-o', to, ...flags], { encoding: 'utf8' });
         return { status: r.status, log: r.stdout + r.stderr, read: (f) => fs.existsSync(path.join(to, f)) ? fs.readFileSync(path.join(to, f), 'utf8') : null };
     };
-    for (const [name, src, want] of [
-        ['a function', 'const a = eval(opt(function() { return html`<p>${this.state.a}</p>`; }));', 'const a = function() { return html`<p>${this.state.a}</p>`; };'],
-        ['an arrow, a trailing comma, a comment, space between the parens', 'const a = eval(opt(() => // why\n  html`<p>${x}</p>`, // end\n) );', 'const a = function() { return html`<p>${x}</p>`; };'],
-        ['an arrow with a body', 'const a = eval(opt(() => { return 1; }));', 'const a = function() { return 1; };'],
-        ['on a prototype, no semicolon', 'A.prototype.template = eval(opt(function() {\n    return html`<p>${this.state.a}</p>`;\n}))\n\ndefineComponent("a-b", A);', 'A.prototype.template = function() {\n    return html`<p>${this.state.a}</p>`;\n}\n\ndefineComponent("a-b", A);'],
-        ['two in a file, as a property', 'const a = { template: eval(opt(() => 1)) }, b = { template: eval(opt(() => ({ n: 2 }))), };', 'const a = { template: function() { return 1; } }, b = { template: function() { return ({ n: 2 }); }, };'],
-        ['the words in a string and a comment', 'const help = "eval(opt(() => 1))"; // eval(opt(() => 1))', null],
-        ['an eval() and an opt() apart', 'const a = eval("1"), b = opt(f);', null],
-    ]) for (const flags of [[], ['--wrapped-only']]) {
-        const r = inOut('strip-' + name.replace(/\W+/g, '-'), { 'a.js': src }, ...flags);
-        check(`eval(opt()) ${flags.join('')}: ${name}`, r.status === 0 && r.read('a.js') === (want ?? src), `exit ${r.status}: ${r.read('a.js')}`);
-    }
-    // Any other eval(opt()) stops the build, with the line and what to write: nothing is written for the file.
-    for (const [name, src] of Object.entries({
-        'called at once': 'const z = eval(opt(() => 1))();', 'a name': 'const z = eval(opt(f));', 'an argument': 'run(eval(opt(() => 1)));', 'a statement': 'eval(opt(function() { }));',
-        'an operator after it': 'const z = eval(opt(() => 1)) instanceof Function;', 'a ( on the next line': 'const z = eval(opt(() => 1))\n(g)();', 'a member': 'const z = x.eval(opt(() => 1));',
-        'an optional call': 'const z = eval?.(opt(() => 1));', 'a parameter': 'const z = eval(opt((x) => x));', 'async': 'const z = eval(opt(async () => 1));', 'a generator': 'const z = eval(opt(function*() { }));',
-        'two arguments': 'const z = eval(opt(() => 1, 2));', 'parentheses': 'const z = eval(opt((() => 1)));', 'more in the eval()': 'const z = eval(opt(() => 1) + "");', 'a ${}': 'const z = `${eval(opt(() => 1))}`;',
-        'a name of its own': 'const z = eval(opt(function f() { }));', 'a call on the function': 'const z = eval(opt(function() { }.bind(1)));', 'a default export': 'export default eval(opt(function() { }));',
-    })) {
-        const r = inOut('refuse-' + name.replace(/\W+/g, '-'), { 'a.js': '\n' + src, 'ok.js': 'const a = 1;' });
-        check(`eval(opt()) refused: ${name}`, r.status === 1 && r.read('a.js') === null && r.read('ok.js') === 'const a = 1;' && /a\.js: line 2: the build replaces eval\(opt\(\)\) only as a whole value/.test(r.log), `exit ${r.status}: ${r.read('a.js')}`);
+    // eval(opt()) is deprecated: the build leaves it as written and names it, and remove-opt.mjs takes it out.
+    {
+        const files = {
+            'a.js': '#!/usr/bin/env node\nconst a = eval(opt(function() { const b = eval(opt(() => 1)); return b; }),);\nalert(12);',
+            'b.js': '// eval(opt(() => 1))\nconst b = run(`${eval(opt(f))}`), s = "eval(opt(f))", o = opt(f), e = eval("1");',
+            'not.js': 'engine.eval(config.opt("theme")); class R { eval(x = this.opt()) { return x; } }',
+            'p.html': '<p>\n</p>\n<script type="module">\n  import "x";\n  const z = eval(opt(() => 1))();\n</script>',
+        };
+        for (const flags of [[], ['-m'], ['-s']]) {
+            const r = inOut('eval-opt', files, ...flags), named = r.log.split('\n').filter(l => /^ +- /.test(l)).map(l => l.trim()).join(' ');
+            check(`eval(opt()) ${flags}: named by file and line, with the codemod, and exit 0`, r.status === 0 && named === '- a.js: line 2 - a.js: line 2 - b.js: line 2 - p.html: line 5'
+                && /tools\/scripts\/remove-opt\.mjs/.test(r.log), `exit ${r.status}: ${named}`);
+            check(`eval(opt()) ${flags}: ${flags.length ? 'nothing after it is lost' : 'the file is the same'}`,
+                flags.length ? /alert\(12\);/.test(r.read('a.js')) && r.read('a.js').split('eval(opt(').length === 3 : Object.keys(files).every(f => r.read(f) === files[f]), r.read('a.js'));
+        }
     }
     {
-        const r = inOut('refuse-page', { 'p.html': '<script>eval(opt(() => 1))();</script>' });
-        check('eval(opt()) refused: in a page', r.status === 1 && r.read('p.html') === null && /p\.html: inline <script>: line 1: the build replaces/.test(r.log), `exit ${r.status}: ${r.read('p.html')}`);
+        // What opt() makes of a minified function is what it makes of the source: text in, text out
+        const { opt } = await import('../../lib/opt.js');
+        const of = (text) => { const html = (s, ...v) => [s.raw.join('|'), ...v].join('').replace(/\s+/g, ''); html.contain = (fn) => `[${fn()}]`;
+            return new Function('opt', 'html', 'each', `${text}; return f.call({ a: 1, b: { c: 2 }, go() { return "went"; } });`)(opt, html, (l, fn) => l.map(fn)); };
+        for (const [name, body] of Object.entries({
+            'a function': 'function() { const t = this.a; // why\n return html`\n <p class="x ${t}">\n ${this.b.c /* two */}</p> ${each([1, 2], (i) => html`<i>${i}</i>`)}`; }',
+            'an arrow': '() =>\n html`<b on-click="${() => this.a}">${this.a + 1}</b>`',
+        })) {
+            const src = `const f = eval(opt(${body}))`, r = inOut('eval-opt-min-' + name.replace(/\W+/g, '-'), { 'a.js': src }, '-m');
+            check(`eval(opt()) -m: opt() reads the minified text of ${name} as it read the source`, r.status === 0 && of(r.read('a.js')) === of(src), `${r.read('a.js')}`);
+        }
+    }
+    {
+        const dir = path.join(tmp, 'remove-opt'), file = path.join(dir, 'a.js');
+        fs.mkdirSync(dir);
+        const run = (src, ...flags) => { fs.writeFileSync(file, src); const r = spawnSync(process.execPath, [path.join(HERE, 'remove-opt.mjs'), ...flags, dir], { encoding: 'utf8' }); return { status: r.status, log: r.stdout + r.stderr, now: fs.readFileSync(file, 'utf8') }; };
+        for (const [name, src, want] of [
+            ['a function', 'const a = eval(opt(function() { return html`<p>${this.state.a}</p>`; }));', 'const a = function() { return html`<p>${this.state.a}</p>`; };'],
+            ['an arrow, trailing commas', 'const a = eval(opt(() => html`<p>${x}</p>`,\n) , );', 'const a = function() { return html`<p>${x}</p>`; };'],
+            ['an arrow over a line break', 'const f = eval(opt(() => x\nin obj));', 'const f = function() { return x\nin obj; };'],
+            ['an arrow with a body', 'const a = eval(opt(() => { return 1; /* kept */ }));', 'const a = function() { return 1; /* kept */ };'],
+            ['on a prototype, no semicolon', 'A.prototype.template = eval(opt(function() {\n    return html``;\n}))\n\ndefineComponent("a-b", A);', 'A.prototype.template = function() {\n    return html``;\n}\n\ndefineComponent("a-b", A);'],
+            ['two in a file, as a property', 'const a = { template: eval(opt(() => 1)) }, b = { template: eval(opt(() => ({ n: 2 }))), };', 'const a = { template: function() { return 1; } }, b = { template: function() { return ({ n: 2 }); }, };'],
+        ]) {
+            const dry = run(src, '--dry-run'), r = run(src);
+            check(`remove-opt: ${name}`, r.status === 0 && r.now === want && dry.status === 0 && dry.now === src, `exit ${r.status}: ${r.now}`);
+        }
+        // Left for a person: listed with its line, not edited, exit 1
+        for (const [name, src] of Object.entries({
+            'called at once': 'const z = eval(opt(() => 1))();', 'a name': 'const z = eval(opt(f));', 'an argument': 'run(eval(opt(() => 1)));', 'a statement': 'eval(opt(function() { }));',
+            'an operator after it': 'const z = eval(opt(() => 1)) instanceof Function;', 'a ( on the next line': 'const z = eval(opt(() => 1))\n(g)();', 'an optional call': 'const z = eval?.(opt(() => 1));',
+            'an optional opt': 'const z = eval(opt?.(() => 1));', 'a parameter': 'const z = eval(opt((x) => x));', 'async': 'const z = eval(opt(async () => 1));', 'a generator': 'const z = eval(opt(function*() { }));',
+            'two arguments': 'const z = eval(opt(() => 1, 2));', 'parentheses': 'const z = eval(opt((() => 1)));', 'more in the eval()': 'const z = eval(opt(() => 1) + "");', 'in a ${}': 'const z = `${eval(opt(() => 1))}`;',
+            'a name of its own': 'const z = eval(opt(function f() { }));', 'a call on the function': 'const z = eval(opt(function() { }.bind(1)));', 'a default export': 'export default eval(opt(function() { }));',
+            'a label': 'label: eval(opt(() => 1));', 'a case': 'switch (1) { case 1: eval(opt(() => 1)); }', 'a comment that would go': 'const z = eval(opt(() => // why\n 1));',
+        })) {
+            const r = run('\n' + src);
+            check(`remove-opt leaves ${name}`, r.status === 1 && r.now === '\n' + src && /^left +\S+a\.js:2$/m.test(r.log), `exit ${r.status}: ${r.log} ${r.now}`);
+        }
+        const r = run('const a = eval(opt(function(){const b=eval(opt(function(){}));return b;}),);alert(12);');
+        check('remove-opt: one inside another is listed, and nothing after it is lost', r.status === 1 && r.now === 'const a = function(){const b=eval(opt(function(){}));return b;};alert(12);' && /a\.js:1: inside another/.test(r.log), `${r.log} ${r.now}`);
+        const not = run('engine.eval(config.opt("x")); const s = "eval(opt(f))"; // eval(opt(f))');
+        check('remove-opt: other methods of those names, a string and a comment are not a use', not.status === 0 && /0 rewritten, 0 left/.test(not.log), not.log);
     }
     for (const tree of ['ui', 'examples', 'site']) {
         const from = path.join(HERE, '../..', tree), to = path.join(tmp, tree), changed = [];
@@ -80,7 +113,7 @@ try {
     }
     // Which <script> of a page is JavaScript, and that what is written of it parses.
     {
-        const js = 'const  a  =  eval(opt(() => 1));', built = 'const a=function(){return 1;};', data = '{"a":  "it\'s eval(opt(() => 1))"}';
+        const js = 'const  a  =  1;', built = 'const a=1;', data = '{"a":  "it\'s"}';
         for (const [open, isJs] of [['<script>', true], ['<script type=module>', true], ['<script type="">', true], ['<SCRIPT TYPE="Module">', true], ['<script data-type="json">', true],
             ['<script data-src="x">', true], ['<script data-note="a > b">', true], ['<script type="text/plain">', false], ['<script type=text/html>', false], ['<script type="application/json">', false], ['<script src="x.js">', false]]) {
             const text = isJs ? js : data, r = inOut('page' + open.replace(/\W+/g, '-') + isJs, { 'p.html': `${open}${text}</script>` }, '-m');
@@ -200,9 +233,6 @@ try {
         const sb = inOut('map-shebang', { 'a.js': '#!/usr/bin/env node\nconst ans = 42;\n' }, '-s');
         const entry = new SourceMap(JSON.parse(sb.read('a.js.map'))).findEntry(1, sb.read('a.js').split('\n')[1].indexOf('ans'));
         check('source map: a hashbang line moves the mappings down', entry.originalLine === 0 && entry.originalColumn === 6, JSON.stringify(entry));
-        const sm = inOut('map-opt', { 'a.js': 'const t = eval(opt(() => html`${this.state.x}`)); const after = 1;\n' }, '-s');
-        const m2 = JSON.parse(sm.read('a.js.map')), at = new SourceMap(m2).findEntry(0, sm.read('a.js').indexOf('after'));
-        check('source map: a name after a stripped eval(opt()) maps to where the embedded source has it', at.originalColumn === m2.sourcesContent[0].indexOf('after'), `column ${at.originalColumn}, the name is at ${m2.sourcesContent[0].indexOf('after')}`);
     }
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 console.log(`\n${pass} passed, ${fail} failed (${OPT})`);
