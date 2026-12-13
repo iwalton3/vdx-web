@@ -17,7 +17,7 @@
 import fs from 'fs';
 import path from 'path';
 import { tokenize, evalOptCalls, closing, isP, isId } from '../js-tokens.js';
-import { parseError } from '../parse-check.js';
+import { parseError, notUtf8 } from '../parse-check.js';
 
 /** What replaces the eval() call at toks[i], as [from, to, text], or null when it is not the documented form. */
 function rewrite(source, toks, i) {
@@ -42,13 +42,22 @@ function rewrite(source, toks, i) {
     return [toks[i].s, toks[end].e, !arrow ? text : block ? `function() ${text}` : `function() { return ${text}; }`];
 }
 
-function* collect(target) {
-    if (!fs.statSync(target).isDirectory()) { yield target; return; }
-    for (const name of fs.readdirSync(target)) {
-        const at = path.join(target, name);
-        if (name.startsWith('.') || name === 'node_modules') continue;
-        if (fs.statSync(at).isDirectory() || /\.m?js$/.test(name)) yield* collect(at);
+const isSource = (name) => /\.m?js$/i.test(name);
+// Not through a link: what it points at may be another project's
+function* sourcesIn(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const at = path.join(dir, entry.name);
+        if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+        if (entry.isDirectory()) yield* sourcesIn(at);
+        else if (entry.isFile() && isSource(entry.name)) yield at;
     }
+}
+function* collect(target) {
+    const stat = fs.lstatSync(target);
+    if (stat.isSymbolicLink()) console.log(`skipped   ${target}: a link`);
+    else if (stat.isDirectory()) yield* sourcesIn(target);
+    else if (isSource(target)) yield target;
+    else console.log(`skipped   ${target}: not a .js or .mjs file`);
 }
 
 const args = process.argv.slice(2), dryRun = args.includes('--dry-run'), targets = args.filter(a => a !== '--dry-run');
@@ -56,8 +65,11 @@ if (!targets.length) { console.error('usage: node tools/scripts/remove-opt.mjs [
 let rewritten = 0, left = 0;
 for (const file of targets.flatMap(t => [...collect(t)])) {
     const source = fs.readFileSync(file, 'utf8');
-    if (!/\beval\b/.test(source) || !/\bopt\b/.test(source)) continue;
     const leave = (at, why) => { left++; console.log(`left      ${file}:${source.slice(0, at).split('\n').length}${why}`); };
+    // before the words are looked for: UTF-16 holds neither, to this reader
+    const notText = notUtf8(file);
+    if (notText) { leave(0, `: ${notText}`); continue; }
+    if (!/\beval\b/.test(source) || !/\bopt\b/.test(source)) continue;
     let calls, out = '', at = 0, until = 0, edits = 0;
     try { calls = [...evalOptCalls(tokenize(source))]; } catch (e) { leave(e.pos ?? 0, `: ${e.message}`); continue; }
     for (const { toks, i } of calls) {
@@ -70,7 +82,7 @@ for (const file of targets.flatMap(t => [...collect(t)])) {
     }
     if (!edits) continue;
     out += source.slice(at);
-    const why = parseError(out, file.endsWith('.mjs') ? 'module' : null);
+    const why = parseError(out, file);
     if (why) { leave(0, `: not written, the result does not parse: ${why}`); continue; }
     if (!dryRun) fs.writeFileSync(file, out);
     rewritten += edits;

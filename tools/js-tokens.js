@@ -384,11 +384,13 @@ export function closing(toks, i) {
 export function* evalOptCalls(toks) {
     for (const [i, t] of toks.entries()) {
         if (t.t === 'tpl') for (const ex of t.exprs) yield* evalOptCalls(ex.tokens);
-        if (!isId(t, 'eval') || isMember(toks[i - 1]) || !isP(toks[i + 1], '(', '?.')) continue;
-        const inside = [...allTokens(toks.slice(i + 2, closing(toks, i + 1)))];
-        if (inside.some((o, k) => isId(o, 'opt') && !isMember(inside[k - 1]) && isP(inside[k + 1], '(', '?.'))) yield { toks, i };
+        if (!isId(t, 'eval') || isMember(toks[i - 1]) || !isCall(toks, i + 1)) continue;
+        const end = closing(toks, i + 1), inside = [...allTokens(toks.slice(i + 2, end))];
+        if (isP(toks[end + 1], '{') && !toks[end + 1].nl) continue;        // a method of that name
+        if (inside.some((o, k) => isId(o, 'opt') && !isMember(inside[k - 1]) && isCall(inside, k + 1))) yield { toks, i };
     }
 }
+const isCall = (toks, k) => isP(toks[k], '(') || (isP(toks[k], '?.') && isP(toks[k + 1], '('));
 
 // =============================================================================
 // Minified text from tokens - the one emitter optimize.js and bundler-esm.js share

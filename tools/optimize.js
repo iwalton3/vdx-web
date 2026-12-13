@@ -23,7 +23,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { parseError } from './parse-check.js';
+import { parseError, notUtf8 } from './parse-check.js';
 import {
     maskStringsAndComments,
     findComponentClasses,
@@ -892,7 +892,9 @@ function processJsFile(inputPath, outputPath, options) {
         if (sourceMap) sourceMap.mappings = ';' + sourceMap.mappings;
     }
 
-    if (!options.dryRun) {
+    // Output a browser would refuse at load is not written
+    const broken = parseError(content, inputPath);
+    if (!options.dryRun && !broken) {
         // Ensure output directory exists
         const outputDir = path.dirname(outputPath);
         if (!fs.existsSync(outputDir)) {
@@ -911,7 +913,7 @@ function processJsFile(inputPath, outputPath, options) {
         outputSize: content.length,
         hasSourceMap: !!sourceMap,
         evalOpts,
-        parseError: parseError(content, inputPath.endsWith('.mjs') ? 'module' : null)
+        parseError: broken
     };
 }
 
@@ -1208,6 +1210,12 @@ function main() {
             continue;
         }
 
+        const notText = /^\.(?:m?js|css|html?)$/.test(ext) && notUtf8(inputPath);
+        if (notText) {
+            refusedFiles.push({ path: relativePath, why: notText });
+            continue;
+        }
+
         if (ext === '.js' || ext === '.mjs') {
             try {
                 result = processJsFile(inputPath, outputPath, options);
@@ -1226,15 +1234,7 @@ function main() {
                 console.log(`  JS: ${relativePath} (${percent}% saved${result.hasSourceMap ? ' +map' : ''})`);
             }
         } else if (ext === '.html' || ext === '.htm') {
-            try {
-                result = processHtmlFile(inputPath, outputPath, options);
-            } catch (e) {
-                if (!(e instanceof TokenizeError)) throw e;
-                // an inline <script> that is refused: the page is refused with it
-                refusedFiles.push({ path: relativePath, why: `inline <script>: ${e.message}` });
-                htmlCount++;
-                continue;
-            }
+            result = processHtmlFile(inputPath, outputPath, options);
             htmlCount++;
             if (options.verbose) {
                 console.log(`  HTML: ${relativePath}`);
@@ -1287,7 +1287,7 @@ function main() {
 
     // Output a browser would refuse at load: never report success over it
     if (brokenFiles.length > 0) {
-        console.log(`\n\x1b[31m❌ ${brokenFiles.length} output file(s) do not parse:\x1b[0m`);
+        console.log(`\n\x1b[31m❌ ${brokenFiles.length} output file(s) do not parse, and were not written:\x1b[0m`);
         for (const { path: filePath, why } of brokenFiles) console.log(`    - ${filePath}: ${why}`);
         console.log('   If the source itself parses, this is a minifier bug: exclude the file, and report it.\n');
         process.exit(1);

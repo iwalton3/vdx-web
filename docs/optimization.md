@@ -25,7 +25,8 @@ node vdx/tools/optimize.js -i ./app -o ./dist -m -s
    see your CSS or your code: text styled `white-space: pre`, or read with `textContent`, has its
    whitespace collapsed too. **A page (`.html`) is copied as it is**, its scripts and styles included.
    `-s` writes source maps for the `.js` files too.
-2. **Checks that each `.js` file parses**, an `.mjs` as a module. It exits non-zero if one does not.
+2. **Checks that each `.js` file parses**, an `.mjs` as a module. One that does not is not written, and the build
+   exits non-zero.
    The script of a page is not checked.
 3. **Names each `opt()` in a call written `eval(…)`**, which is [deprecated](#opt-deprecated), and leaves
    it as it is.
@@ -268,7 +269,7 @@ node vdx/tools/scripts/remove-opt.mjs [--dry-run] ./app
 
 It rewrites the documented form, `eval(opt(fn))` as a whole value after `=` or a key's `:`, with `fn`
 written in place as `function() { … }` or `() => …`. Any other call written `eval(…)` with an `opt()` in it is listed and left to you; `(eval)(opt(…))` is not seen. It reads
-`.js` and `.mjs` files, not pages. The template is then an ordinary one: state re-runs all of it.
+`.js` and `.mjs` files, not pages, and follows no link. The template is then an ordinary one: state re-runs all of it.
 What `opt()` does, and its limits: [templates.md](templates.md#opt---automatic-fine-grained-reactivity).
 
 ## Workflow Recommendations
@@ -329,6 +330,10 @@ When `--sourcemap` is enabled:
 
 The optimizer refuses a file it cannot read rather than guess at it. If the file runs in a browser,
 exclude it with `--exclude` and report it.
+
+**"is not UTF-8 text"**: a `.js`, `.mjs`, `.css` or `.html` file in another encoding. A browser reads every
+module as UTF-8, so its accented letters are wrong there too. Convert it; the message has the command for
+a Windows "ANSI" file, `iconv -f WINDOWS-1252 -t UTF-8`. If it is another encoding, name that one.
 
 ### CSP "unsafe-eval" Required
 

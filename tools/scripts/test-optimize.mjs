@@ -106,6 +106,58 @@ try {
         const src = { 'a.mjs': 'with (obj) {}', 'b.js': 'with (obj) {}' }, r = inOut('mjs', src);
         check('an .mjs is checked as a module, a .js also as a script', r.status === 1 && /a\.mjs: SyntaxError/.test(r.log) && !/b\.js: /.test(r.log), `exit ${r.status} ${r.log.slice(-200)}`);
     }
+    // Names that are no call; a directory's links, other extensions and case
+    {
+        const dir = path.join(tmp, 'remove-opt-files'), use = 'const a = eval(opt(() => 1));', done = 'const a = function() { return 1; };';
+        const put = (name, text) => { fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); fs.writeFileSync(path.join(dir, name), text); };
+        const codemod = (...args) => { const r = spawnSync(process.execPath, [path.join(HERE, 'remove-opt.mjs'), ...args], { encoding: 'utf8' }); return { status: r.status, log: r.stdout + r.stderr }; };
+        const now = (name) => fs.readFileSync(path.join(dir, name), 'utf8');
+        put('other/a.js', use); put('app/a.MJS', use); put('app/b.txt', use); put('app/eval.js', 'eval?.name;\n' + use + '\nf(eval(opt?.source)); class R { eval(x = opt(f)) { } }');
+        fs.symlinkSync('../other', path.join(dir, 'app/dir')); fs.symlinkSync('../other/a.js', path.join(dir, 'app/file.js')); fs.symlinkSync('nowhere', path.join(dir, 'app/gone.js')); fs.symlinkSync('.', path.join(dir, 'app/loop'));
+        const r = codemod(path.join(dir, 'app'));
+        check('remove-opt: what is no call is no use (F21), and a link is not followed (F25)', r.status === 0 && now('app/eval.js').includes(done) && now('app/a.MJS') === done && now('other/a.js') === use, r.log);
+        const named = codemod(path.join(dir, 'app/b.txt'));
+        check('remove-opt: a file named outright is a .js or .mjs too, or said to be skipped (F20)', named.status === 0 && now('app/b.txt') === use && /^skipped .*b\.txt/m.test(named.log), named.log);
+        // bytes a tool would not give back
+        const latin = Buffer.concat([Buffer.from('// x\n' + use + ' // caf'), Buffer.from([0xe9]), Buffer.from('\n')]);
+        put('latin/a.js', latin);
+        const l = codemod(path.join(dir, 'latin'));
+        check('remove-opt: a file that is not UTF-8 is left, with the line and the command (F24)', l.status === 1 && /a\.js:1: line 2 is not UTF-8.*iconv -f WINDOWS-1252 -t UTF-8/.test(l.log) && fs.readFileSync(path.join(dir, 'latin/a.js')).equals(latin), l.log);
+        const bad = Buffer.from([0x61, 0xe9, 0x0a]), utf16 = Buffer.from('a{}', 'utf16le'), good = '\ufeff/* \u00e9 \ud83d\ude00 \ufffd */ a {}';
+        for (const flags of [[], ['-m']]) {
+            const r = inOut('utf8' + flags.join(''), { 'a.js': latin, 'p.html': bad, 's.css': bad, 'u.css': utf16, 'ok.css': good, 'other.bin': bad }, ...flags);
+            const out = (f) => fs.existsSync(path.join(tmp, 'utf8' + flags.join('') + '-out' + flags.join(''), f));
+            check(`a source that is not UTF-8 is refused, ${flags.join(' ') || 'no flag'}`, r.status === 1 && ['a.js: line 2', 'p.html: line 1', 's.css: line 1', 'u.css: line 1'].every(w => r.log.includes(w + ' is not UTF-8')) && !out('a.js') && !out('p.html') && !out('s.css') && !out('u.css') && out('ok.css') && out('other.bin'), `exit ${r.status} ${r.log}`);
+        }
+        for (const [tool, ...args] of [['../bundler-esm.js', '-e', path.join(dir, 'latin/a.js'), '-o', path.join(dir, 'out.js')], ['convert-to-class.mjs', path.join(dir, 'latin/a.js')]]) {
+            const r = spawnSync(process.execPath, [path.join(HERE, tool), ...args], { encoding: 'utf8' });
+            check(`${path.basename(tool)} refuses it too`, r.status === 1 && /line 2 is not UTF-8/.test(r.stdout + r.stderr) && !fs.existsSync(path.join(dir, 'out.js')), r.stdout + r.stderr);
+        }
+        // the same, where the words the codemod looks for are not in it, and a link named outright
+        put('quiet/a.js', Buffer.from('const a = "\u00e9";', 'latin1')); put('quiet/b.js', Buffer.from(use, 'utf16le'));
+        const q = codemod('--dry-run', path.join(dir, 'quiet'));
+        check('remove-opt: a file that is not UTF-8 is left before its text is searched', q.status === 1 && /a\.js:1: line 1 is not UTF-8/.test(q.log) && /b\.js:1: line 1 is not UTF-8/.test(q.log), q.log);
+        const linked = codemod(path.join(dir, 'app/file.js'), path.join(dir, 'app/dir'));
+        check('remove-opt: a link named outright is skipped, a file or a directory', linked.status === 0 && now('other/a.js') === use && (linked.log.match(/^skipped .*: a link$/gm) || []).length === 2, linked.log);
+        // the bundler's other way in: a module it only minifies
+        fs.mkdirSync(path.join(dir, 'fw/lib'), { recursive: true }); fs.mkdirSync(path.join(dir, 'fw/dist'), { recursive: true });
+        fs.cpSync(path.join(HERE, '../../lib'), path.join(dir, 'fw/lib'), { recursive: true });
+        fs.appendFileSync(path.join(dir, 'fw/lib/router.js'), Buffer.from('\nconst bad = "\u00e9";\n', 'latin1'));
+        const whole = spawnSync(process.execPath, [path.join(HERE, '../bundler-esm.js')], { encoding: 'utf8', cwd: path.join(dir, 'fw') });
+        check('bundler-esm.js refuses a module it only minifies', whole.status === 1 && /router\.js: line \d+ is not UTF-8/.test(whole.stdout + whole.stderr) && !fs.existsSync(path.join(dir, 'fw/dist/router.js')), (whole.stdout + whole.stderr).slice(-300));
+        // what does not parse is not written: the bundle by its own name, a file over the one from the build before
+        put('with/in.mjs', 'with ({}) {}');
+        const sloppy = spawnSync(process.execPath, [path.join(HERE, '../bundler-esm.js'), '-e', path.join(dir, 'with/in.mjs'), '-o', path.join(dir, 'with/out.mjs')], { encoding: 'utf8' });
+        check('bundler-esm.js: an .mjs bundle that parses only as a classic script is refused', sloppy.status === 1 && !fs.existsSync(path.join(dir, 'with/out.mjs')), sloppy.stdout + sloppy.stderr);
+        fs.mkdirSync(path.join(tmp, 'keep-out'), { recursive: true }); fs.writeFileSync(path.join(tmp, 'keep-out/a.mjs'), 'ok()');
+        const kept = spawnSync(process.execPath, [OPT, '-i', (inOut('keep-in', { 'a.mjs': 'return 1' }), path.join(tmp, 'keep-in')), '-o', path.join(tmp, 'keep-out')], { encoding: 'utf8' });
+        check('a file that does not parse is not written over the one that did', kept.status === 1 && fs.readFileSync(path.join(tmp, 'keep-out/a.mjs'), 'utf8') === 'ok()', kept.stdout);
+    }
+    {
+        const { parseError } = await import('../parse-check.js');
+        for (const [src, name, ok] of [['return 1;', 'a.js', false], ['with(o){}\nimport("./a.js")', 'a.js', true], ['with(o){}', 'a.MJS', false], ['with(o){}\nimport a from "b"', 'a.js', false], ['#!/usr/bin/env node\nwith(o){}', 'a.js', true], ['export const a = await 1;', 'a.js', true]])
+            check(`parses in a browser: ${JSON.stringify(src)} as ${name}: ${ok}`, (parseError(src, name) === null) === ok, parseError(src, name));
+    }
     for (const tree of ['ui', 'examples', 'site']) {
         const from = path.join(HERE, '../..', tree), to = path.join(tmp, tree), changed = [];
         const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.name === 'node_modules' || e.name.startsWith('.') ? []

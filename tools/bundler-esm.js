@@ -29,7 +29,7 @@ import fs from 'fs';
  * hits at load. Refuse loudly, with a non-zero exit.
  */
 function assertParses(content, file) {
-    const why = parseError(content);
+    const why = parseError(content, file);
     if (!why) return;
     console.error(`\n✗ refusing to write ${file}: it does not parse\n  ${why}`);
     process.exit(1);
@@ -38,9 +38,19 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { maskStringsAndComments } from './template-lint.js';
 import { minify, minifyEmbedded, TokenizeError } from './js-tokens.js';
-import { parseError } from './parse-check.js';
+import { parseError, notUtf8 } from './parse-check.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+/** A source file's text. One that is not UTF-8 would be written back with its bytes lost: refused. */
+function readSource(file) {
+    const notText = notUtf8(file);
+    if (notText) {
+        console.error(`\n✗ refusing ${file}: ${notText}`);
+        process.exit(1);
+    }
+    return fs.readFileSync(file, 'utf-8');
+}
 
 // Parse CLI arguments
 function parseArgs() {
@@ -344,7 +354,7 @@ function discoverDependencies(entryFile, baseDir, verbose) {
         }
 
         const module = new ModuleInfo(filePath);
-        module.content = fs.readFileSync(absolutePath, 'utf-8');
+        module.content = readSource(absolutePath);
         // Scan code, not prose. A JSDoc `@example` line reading `import { x }
         // from './y.js'` is not a dependency, but both scanners are regexes
         // over the whole file, so it used to become one - and a phantom edge
@@ -1824,7 +1834,7 @@ function verifyDistImports(distDir) {
  */
 function processSimpleFile(srcPath, destPath, version) {
     // Read source file (keep original formatting for source map)
-    const originalContent = fs.readFileSync(srcPath, 'utf-8');
+    const originalContent = readSource(srcPath);
 
     // Minify JS with source map, skipping embedded content minification
     // to ensure accurate position mapping. The source map will contain

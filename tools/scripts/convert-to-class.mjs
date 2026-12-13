@@ -38,6 +38,7 @@ import path from 'path';
 import os from 'os';
 import { spawnSync } from 'child_process';
 import { startsRegexLiteral } from '../js-scan.js';
+import { notUtf8 } from '../parse-check.js';
 
 
 // Scan starting at index of an open bracket char; return index of its matching close.
@@ -392,6 +393,8 @@ function buildCodeMask(src) {
 }
 
 function processFile(filePath) {
+    const notText = notUtf8(filePath);
+    if (notText) throw new Error(notText);
     let src = fs.readFileSync(filePath, 'utf8');
     const codeMask = buildCodeMask(src);
     // find all defineComponent( occurrences (top-level, in real code)
