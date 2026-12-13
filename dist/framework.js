@@ -379,8 +379,9 @@ function isDeferredChild(value){return value&&typeof value==='object'&&value[DEF
 function valuesCell(values){return{current:values};}
 function setCellValues(cell,values){cell.current=values;trigger(cell,'current');}
 function wrapReactiveValues(rawValues,valuesRef){return rawValues.map((_,index)=>{const getter=()=>{track(valuesRef,'current');return wrapNested(valuesRef.current[index]);};getter[VALUE_GETTER]=true;return getter;});}
-function instantiateTemplate(compiled,values,component,inSvg=false){const effects=[];const fragment=document.createDocumentFragment();instantiateNode(compiled,values,component,fragment,effects,inSvg);return{fragment,effects,cleanup(){for (const effect of effects){if (effect.dispose) effect.dispose();}
-effects.length=0;}};}
+function instantiateTemplate(compiled,values,component,inSvg=false){const effects=[];const fragment=document.createDocumentFragment();const cleanup=()=>{for (const effect of effects){if (effect.dispose) effect.dispose();}
+effects.length=0;};try{instantiateNode(compiled,values,component,fragment,effects,inSvg);}catch (e){cleanup();throw e;}
+return{fragment,effects,cleanup};}
 function hasVariableRoot(compiled){if (!compiled) return false;if (compiled.op===OP.SLOT) return true;if (compiled.op===OP.FRAGMENT){for (const child of compiled.children||[]){if (hasVariableRoot(child)) return true;}}
 return false;}
 function isEmptyChild(compiled){return compiled.op===OP.STATIC&&compiled.template==null;}

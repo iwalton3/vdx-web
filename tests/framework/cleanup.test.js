@@ -4,7 +4,7 @@
  */
 
 import { describe, assert } from './test-runner.js';
-import { defineComponent, html, createStore, Component, when, contain, each, flushSync } from '../../lib/framework.js';
+import { defineComponent, html, createStore, Component, when, contain, each, flushSync, reactive, nextRender } from '../../lib/framework.js';
 
 describe('Component Cleanup', function(it) {
     it('calls unmounted lifecycle hook', (done) => {
@@ -340,5 +340,28 @@ describe('Slot cleanup: contain() boundaries', function(it) {
         assert.equal(count('li'), 3, 'and one list');
 
         document.body.removeChild(el);
+    });
+});
+
+describe('A template whose first build throws', function (it) {
+    it('keeps nothing of what was built before the throw', async () => {
+        const s = reactive({ n: 0 });
+        let runs = 0;
+        defineComponent('test-build-throws', class extends Component {
+            // title is a string: binding it as a handler throws, after the contain() was built
+            template() { return html`${contain(() => { runs++; return s.n; })}<button on-click="title"></button>`; }
+        });
+        const el = document.createElement('test-build-throws');
+        el.title = 'x';
+        document.body.appendChild(el);
+        await nextRender();
+        const built = runs;
+        s.n++;
+        await nextRender();
+        el.remove();
+        s.n++;
+        await nextRender();
+        assert.ok(built > 0, 'the contain() was built');
+        assert.equal(runs, built);
     });
 });
