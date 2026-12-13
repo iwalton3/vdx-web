@@ -46,6 +46,7 @@ const PAREN_HEAD = new Set(['if', 'while', 'for', 'with']);        // `)` then `
 const PAREN_CTL = new Set(['catch', 'switch']);                    // `) {` is not a function body
 const OBJECT_AFTER_WORD = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete',
     'void', 'case', 'yield', 'await', 'throw', 'default', 'extends']);
+const BINDING_WORD = new Set(['const', 'let', 'var']);              // `const {` opens a pattern
 const DECL_AFTER_WORD = new Set(['else', 'do', 'export', 'default', 'break', 'continue']);
 const NOT_A_KEYWORD_BEFORE = new Set([':', ',', '}', ')', '=', ';']);   // `{ class: 1 }`, `{ function, x }`
 const ID_START = /[\p{ID_Start}$_\\]/u, ID_PART = /[\p{ID_Continue}$\u200c\u200d\\]/u;
@@ -150,7 +151,7 @@ function run(src, from, inExpr, keepComments, outer) {
         if (!prev) return !inExpr;         // `${{ a: 1 }.a}` starts with an object, a file with a block
         // `return` newline `{}`: the return ended at the line break, so this is a block
         if (prev.t === 'id' && nl && !prev.operand && (prev.v === 'return' || prev.v === 'yield')) return true;
-        if (prev.t === 'id') return prevProp ? false : !OBJECT_AFTER_WORD.has(prev.v);
+        if (prev.t === 'id') return prevProp ? false : !OBJECT_AFTER_WORD.has(prev.v) && !BINDING_WORD.has(prev.v);
         if (prev.t !== 'p') return true;
         if (prev.v === ')' || prev.v === '=>' || prev.v === ';' || prev.v === '{' || prev.v === '}') return true;
         if (prev.v === ':') { const t = top(); return !ternaryColon && !(t && t.ch === '{' && !t.block); }
