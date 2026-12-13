@@ -166,6 +166,22 @@ function makeLineLookup(source) {
 // Template discovery
 // =============================================================================
 
+/** For each `${}` of an html`` token: '' in a content slot, else the tag or comment it is in, up to there. */
+export function slotsInTags(source, tpl) {
+    let at = '', tag = '';               // at: '' in text, '<' in a tag, '!' in a comment, or the open quote
+    return tpl.exprs.map((_, k) => {
+        const text = source.slice(tpl.quasis[k].s, tpl.quasis[k].e);
+        tag += text;
+        for (const { 0: m, index } of text.matchAll(/<!--|-->|<(?=[a-zA-Z/])|[>"']/g)) {
+            if (at === '!') { if (m === '-->') at = ''; }
+            else if (at === '') { if (m === '<' || m === '<!--') { at = m === '<' ? '<' : '!'; tag = text.slice(index); } }
+            else if (at === '<') { if (m === '>' || m === '-->') at = ''; else if (m === '"' || m === "'") at = m; }
+            else if (m === at) at = '<';
+        }
+        return at && tag;
+    });
+}
+
 /**
  * Every html`` template in a token list, nested ones included (inside ${...}
  * and inside other template literals), in source order. start is the `html`
@@ -178,13 +194,7 @@ function findTemplates(source, tokens) {
         if (t.tag !== 'html') continue;
         const parts = t.quasis.map(q => ({ start: q.s, end: q.e }));
         const exprs = t.exprs.map(x => ({ start: x.s - 2, end: x.e + 1, inTag: false, tokens: x.tokens }));
-        // Mark attribute-position expressions: an unclosed '<' in the
-        // static text seen so far means the expression sits inside a tag
-        let textSoFar = '';
-        for (let k = 0; k < exprs.length; k++) {
-            textSoFar += source.slice(parts[k].start, parts[k].end);
-            exprs[k].inTag = textSoFar.lastIndexOf('<') > textSoFar.lastIndexOf('>');
-        }
+        slotsInTags(source, t).forEach((inTag, k) => { exprs[k].inTag = !!inTag; });
         out.push({ start: t.tagStart, end: t.e - 1, parts, exprs });
     }
     out.sort((a, b) => a.start - b.start);
@@ -896,13 +906,25 @@ function eventAttrName(eventName, modifiers) {
     return 'on-' + base + (modifiers || []).map(m => '-' + m).join('');
 }
 
-function isSuppressed(sourceLines, line, checkId) {
-    const prev = sourceLines[line - 2]; // line is 1-based; look one line up
-    if (!prev) return false;
-    const m = /vdx-lint-disable-next-line(?:[ \t]+([\w, \t-]+?))?[ \t]*(?:-->|\*\/)?[ \t]*$/.exec(prev);
-    if (!m) return false;
-    if (!m[1]) return true; // bare disable suppresses everything
-    return m[1].split(/[\s,]+/).filter(Boolean).includes(checkId);
+/**
+ * (line, checkId) => does a vdx-lint-disable-next-line comment end on the line above? A comment is a
+ * JavaScript one, or an <!-- --> in an html`` template: the same words as text are text. Without ids
+ * it covers every check.
+ */
+export function suppressions(source) {
+    if (!source.includes('vdx-lint-disable-next-line')) return () => false;
+    const lineOf = makeLineLookup(source), ids = new Map();
+    const comment = (text, end) => {
+        const m = /vdx-lint-disable-next-line(?:[ \t]+([\w, \t-]+?))?\s*$/.exec(text);
+        if (m) ids.set(lineOf(end) + 1, m[1]?.split(/[\s,]+/));
+    };
+    for (const t of allTokens(tokenize(source, { comments: true }))) {
+        if (t.t === 'com') comment(source.slice(t.s, t.e).replace(/\*\/$/, ''), t.e);
+        else if (t.t === 'tpl' && t.tag === 'html') for (const q of t.quasis) {
+            for (const m of source.slice(q.s, q.e).matchAll(/<!--([^]*?)-->/g)) comment(m[1], q.s + m.index + m[0].length);
+        }
+    }
+    return (line, checkId) => ids.has(line) && (ids.get(line)?.includes(checkId) ?? true);
 }
 
 /**
@@ -922,11 +944,11 @@ export function lintTemplates(source, filePath, registry, options = {}) {
     }
 
     const lineOf = makeLineLookup(source);
-    const sourceLines = source.split('\n');
+    let suppressed = () => false;        // a refused file has no comments to read
     const issues = [];
 
     const report = (line, checkId, severity, message) => {
-        if (isSuppressed(sourceLines, line, checkId)) return;
+        if (suppressed(line, checkId)) return;
         issues.push({ line, checkId, severity, message, fixable: false, path: '' });
     };
 
@@ -946,6 +968,7 @@ export function lintTemplates(source, filePath, registry, options = {}) {
     }
     const templates = scan.templates;
     if (templates.length === 0) return [];
+    suppressed = suppressions(source);
 
     // Strings/comments blanked, ${} expression code kept - safe for structural
     // scanning (bracket matching, identifier lookups).
@@ -1377,7 +1400,7 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                         const v = expr.tokens[k].t === 'p' ? expr.tokens[k].v : '';
                         if (/^[)\]}]$/.test(v)) depth++;
                         else if (/^[([{]$/.test(v)) depth = Math.max(0, depth - 1);
-                        else if (!depth && /^(?:&&|\|\||\?\??)$/.test(v)) break;
+                        else if (!depth && /^(?:&&|\|\||\?\??|:)$/.test(v)) break;
                     }
                     report(line, 't8-list-control', 'warn', expr.tokens[k]?.v === '&&'
                         ? '&& returning html`` in a slot prints its left side when that is 0 or NaN - '

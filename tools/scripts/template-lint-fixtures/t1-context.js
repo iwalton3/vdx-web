@@ -20,6 +20,8 @@ class ListHost extends Component {
                     <div class="row" on-click="resolvedByChildComponent">${item.name}</div>
                 `}>
             </cl-virtual-list>
+            <!-- a > in an open tag's quoted value does not end the tag -->
+            <cl-virtual-list label="a > b" render-item="${(item) => html`<b on-click="resolvedByChildToo">${item.name}</b>`}"></cl-virtual-list>
             ${each(this.state.rows, (row) => html`
                 <span on-click="handleRowTap">ok - each() renders in this component</span>
                 <span on-click="handleRowTapp">bad</span> <!-- LINT-EXPECT: t1-handler -->
