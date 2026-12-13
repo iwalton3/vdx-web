@@ -38,7 +38,7 @@ import {
     serializeRegistry,
     isDefaultExcluded as isTemplateLintExcluded,
 } from './template-lint.js';
-import { tokenize, templates, minify, rewriteEmbedded, TokenizeError } from './js-tokens.js';
+import { tokenize, minify, rewriteEmbedded, TokenizeError } from './js-tokens.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -53,7 +53,6 @@ function parseArgs() {
         output: null,
         minify: false,
         sourcemap: false,
-        wrappedOnly: false,
         lintOnly: false,
         verbose: false,
         dryRun: false,
@@ -82,9 +81,6 @@ function parseArgs() {
                 options.sourcemap = true;
                 options.minify = true;  // Source maps imply minify
                 break;
-            case '--wrapped-only':
-                options.wrappedOnly = true;
-                break;
             case '--lint-only':
             case '-l':
                 options.lintOnly = true;
@@ -101,7 +97,8 @@ function parseArgs() {
                 options.dryRun = true;
                 break;
             case '--strict':
-                // Accepted for CI lines that still pass it: every check runs without it
+            case '--wrapped-only':
+                // Accepted for build and CI lines that still pass them; they change nothing
                 break;
             case '--templates-only':
                 // Run only the template lint (implies --lint-only)
@@ -198,58 +195,6 @@ Captured names:
 
 This eliminates the need for 'unsafe-eval' CSP and runtime eval().
 `);
-}
-
-// =============================================================================
-// Slot wrapping (lib/opt.js does the same to one template at runtime)
-// =============================================================================
-
-/**
- * Determine if an expression should be skipped (not wrapped in html.live).
- */
-function shouldSkipWrapping(expr) {
-    const trimmed = expr.trim();
-
-    // Skip already-isolated helpers and special vnodes
-    // - contain/raw: already isolated
-    // - memoEach: has its own caching mechanism, complex to wrap in contain
-    // - when/each: condition/array is evaluated before callback runs, captured vars won't update
-    if (/^(contain|raw|html\.contain|html\.live|memoEach|when|each)\s*\(/.test(trimmed)) {
-        return true;
-    }
-
-    // Skip expressions containing raw() anywhere - raw() returns a special vnode
-    // marker that must be placed directly in the template, not wrapped
-    if (/\braw\s*\(/.test(trimmed)) {
-        return true;
-    }
-
-    // Skip arrow functions
-    if (/^\([^)]*\)\s*=>/.test(trimmed) || /^\w+\s*=>/.test(trimmed)) {
-        return true;
-    }
-
-    // Skip function expressions
-    if (/^function\s*[\w]*\s*\(/.test(trimmed)) {
-        return true;
-    }
-
-    // Skip async arrow functions
-    if (/^async\s+\([^)]*\)\s*=>/.test(trimmed) || /^async\s+\w+\s*=>/.test(trimmed)) {
-        return true;
-    }
-
-    // Skip async function expressions
-    if (/^async\s+function\s*[\w]*\s*\(/.test(trimmed)) {
-        return true;
-    }
-
-    // Skip slot/children access
-    if (/^this\.props\.(children|slots)\b/.test(trimmed)) {
-        return true;
-    }
-
-    return false;
 }
 
 // =============================================================================
@@ -595,13 +540,12 @@ function lintEarlyDereferences(source, filename = '') {
         seen.add(key);
     };
 
-    // boundary: the innermost contain( ... ) around these tokens; slot: they are an ordinary ${}
-    const walk = (toks, from, to, boundary, slot) => {
+    // boundary: the innermost contain( ... ) around these tokens
+    const walk = (toks, from, to, boundary) => {
         for (let k = from; k < to; k++) {
             const t = toks[k], prev = toks[k - 1], next = toks[k + 1];
             if (t.t === 'tpl') {
-                t.exprs.forEach((ex, n) => walk(ex.tokens, 0, ex.tokens.length, boundary,
-                    t.tag === 'html' && !isHandlerSlot(source, t, n) && !shouldSkipWrapping(source.slice(ex.s, ex.e))));
+                for (const ex of t.exprs) walk(ex.tokens, 0, ex.tokens.length, boundary);
                 continue;
             }
             if (t.t !== 'id') continue;
@@ -611,7 +555,7 @@ function lintEarlyDereferences(source, filename = '') {
                     if (isP(toks[end], '(')) depth++;
                     else if (isP(toks[end], ')') && --depth === 0) break;
                 }
-                walk(toks, k + 2, end, { call: t.s, start: next.e }, slot);
+                walk(toks, k + 2, end, { call: t.s, start: next.e });
                 k = end;
                 continue;
             }
@@ -625,9 +569,6 @@ function lintEarlyDereferences(source, filename = '') {
                 if (new RegExp(`\\b(?:const|let|var)\\s+(?:${t.v}\\b|\\{[^}]*\\b${t.v}\\b)`).test(source.slice(boundary.start, t.e))) continue;
                 add(boundary.call, t.v, 'error', `contain() captures '${t.v}'${info.reason ? ` (${info.reason})` : ''}, which freezes there: `
                     + (info.reason ? 'compute it inside the contain()' : `read ${info.path} inside the contain()`));
-            } else if (slot && !info.reason && !inCallback) {
-                add(t.s, t.v, 'info', `'${t.v}' is read in the template body, so the template still re-runs when ${info.path} changes; `
-                    + `to isolate it, read ${info.path} in the slot`);
             }
         }
     };
@@ -636,7 +577,7 @@ function lintEarlyDereferences(source, filename = '') {
         held = new Map();       // name -> { path, reason? (computed), defRegionStart?, defRegionEnd? (declared in a callback) }
         for (const [name, info] of scope.simple) held.set(name, typeof info === 'string' ? { path: info } : info);
         for (const [name, info] of scope.computed) held.set(name, info);
-        if (held.size) walk(tokens, 0, tokens.length, null, false);
+        if (held.size) walk(tokens, 0, tokens.length, null);
     }
     return issues;
 }
@@ -927,46 +868,6 @@ function lintLinkedConstructorWrites(source, filename = '') {
     return issues;
 }
 
-/** Is slot `k` of `tpl` the value of an on-* attribute? It is read when the event fires, not rendered. */
-function isHandlerSlot(source, tpl, k) {
-    return /\son-[^\s=]+\s*=\s*["']?$/.test(source.slice(tpl.quasis[k].s, tpl.quasis[k].e));
-}
-
-/** Locals holding a path off this.state/stores/props: `cart.count` is a tracked read of the slot it is in. */
-function stateAliases(source) {
-    const names = new Set();
-    for (const m of source.matchAll(/\b(?:const|let|var)\s+(?:([\w$]+)|\{([^{}]*)\})\s*=\s*this\.(?:state|stores|props)\b(?![\w$.?]*[(\[])/g)) {
-        if (m[1]) names.add(m[1]);
-        else for (const part of m[2].split(',')) names.add(part.split('=')[0].split(':').pop().trim());
-    }
-    return names;
-}
-
-/**
- * Wrap each reactive ${} of every html`` template in html.live(); nothing else in the source
- * changes. A wrapped slot cannot freeze a captured name, so a wrong guess about one is harmless.
- */
-function applyOptTransformations(source) {
-    const aliases = stateAliases(source);
-    const readsAlias = (tokens) => tokens.some((t, i) => t.t === 'id' && aliases.has(t.v) &&
-        /^(\.|\?\.|\[)$/.test(tokens[i + 1]?.v || '') && !/^(\.|\?\.)$/.test(tokens[i - 1]?.v || ''));
-    const edits = [];
-    for (const tpl of templates(tokenize(source))) {
-        if (tpl.tag !== 'html') continue;
-        tpl.exprs.forEach((ex, k) => {
-            if (isHandlerSlot(source, tpl, k)) return;      // a marker there is no function
-            const expr = source.slice(ex.s, ex.e);
-            if (shouldSkipWrapping(expr)) return;
-            if (!/\bthis\.(state|stores|props)\b/.test(expr) && !readsAlias(ex.tokens)) return;
-            edits.push([ex.s, 'html.live(() => ('], [ex.e, '))']);
-        });
-    }
-    edits.sort((a, b) => b[0] - a[0]);
-    let code = source;
-    for (const [at, text] of edits) code = code.slice(0, at) + text + code.slice(at);
-    return { code };
-}
-
 // =============================================================================
 // eval(opt()) Stripping
 // =============================================================================
@@ -1051,9 +952,9 @@ function skipTemplateExpression(source, i) {
  *   template: eval(opt(function() { ... }))
  *   template: eval(opt(() => html`...`))
  *
- * Replaces with the inner function, optionally applying transformations.
+ * Replaces with the inner function.
  */
-function stripEvalOptCalls(source, applyTransformations = false) {
+function stripEvalOptCalls(source) {
     let result = source;
 
     // Pattern: eval(opt(...))
@@ -1120,12 +1021,7 @@ function stripEvalOptCalls(source, applyTransformations = false) {
         const innerFn = result.slice(afterEvalOpt, i - 1);
 
         // Convert arrow to regular function if needed
-        let transformedFn = convertArrowToFunction(innerFn.trim());
-
-        // Apply opt transformations if requested
-        if (applyTransformations) {
-            transformedFn = applyOptTransformations(transformedFn).code;
-        }
+        const transformedFn = convertArrowToFunction(innerFn.trim());
 
         replacements.push({
             start: startPos,
@@ -1480,24 +1376,13 @@ function processHtmlFile(content, options) {
             return match;
         }
 
-        // Transform the script content
-        let transformed = scriptContent;
-
-        if (!options.wrappedOnly) {
-            transformed = applyOptTransformations(transformed).code;
-        }
-        transformed = stripEvalOptCalls(transformed, options.wrappedOnly);
-
-        return `<script${attrs}>${transformed}</script>`;
+        return `<script${attrs}>${stripEvalOptCalls(scriptContent)}</script>`;
     });
 }
 
 // =============================================================================
 // File Processing
 // =============================================================================
-
-// Framework bundle files should never be optimized - they contain internal templates
-const FRAMEWORK_BUNDLE_FILES = new Set(['framework.js', 'router.js', 'utils.js']);
 
 /**
  * Process a single JavaScript file.
@@ -1517,28 +1402,14 @@ function processJsFile(inputPath, outputPath, options) {
         }
     }
 
-    // Save original content for source map (before opt transformations)
+    // Save original content for source map (before eval(opt()) is stripped)
     const originalContent = content;
 
-    // Skip optimization for framework bundle files (they have internal templates that
-    // were already optimized during bundling)
-    const isFrameworkBundle = FRAMEWORK_BUNDLE_FILES.has(filename) &&
-        (inputPath.includes('/lib/') || inputPath.includes('/dist/'));
+    content = stripEvalOptCalls(content);
 
-    // Step 1: Apply opt() transformations to ALL html`` templates (unless --wrapped-only)
-    if (!options.wrappedOnly && !isFrameworkBundle) {
-        content = applyOptTransformations(content).code;
-    }
-
-    // Step 2: Strip eval(opt()) calls
-    // If --wrapped-only, this also applies transformations to wrapped templates
-    content = stripEvalOptCalls(content, options.wrappedOnly);
-
-    // Step 3: Minify if requested (CSS/HTML embedded content + JS)
+    // Minify if requested (CSS/HTML embedded content + JS)
     let sourceMap = null;
     if (options.minify) {
-        const filename = path.basename(inputPath);
-
         if (options.sourcemap) {
             // When generating source maps, skip embedded content minification
             // to ensure accurate position mapping to the original source.
@@ -1827,7 +1698,6 @@ function main() {
     console.log('VDX Optimizer\n');
     console.log(`Input:  ${inputDir}`);
     console.log(`Output: ${outputDir}`);
-    console.log(`Mode:   ${options.wrappedOnly ? 'Wrapped only (eval(opt()) templates)' : 'All html`` templates'}`);
     console.log(`Minify: ${options.minify ? 'Yes' : 'No'}`);
     if (options.sourcemap) console.log(`Source maps: Yes`);
     if (options.dryRun) console.log(`Dry run: Yes (no files will be written)`);

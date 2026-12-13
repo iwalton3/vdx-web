@@ -34,44 +34,29 @@ try {
     const dry = spawnSync(process.execPath, [OPT, '-i', path.join(FIX, 'class-asi'), '-o', path.join(tmp, 'never-created'), '--dry-run', '-m'], { encoding: 'utf8' });
     check('--dry-run into a directory that does not exist: exit 0, nothing written',
         dry.status === 0 && !fs.existsSync(path.join(tmp, 'never-created')), `exit ${dry.status} ${(dry.stderr || '').split('\n').slice(0, 2).join(' | ')}`);
-    // The build only inserts html.live(() => ( and )) around reactive slots.
-    {
-        const lines = (s) => s.split('\n');
-        const src = lines(fs.readFileSync(path.join(FIX, 'live-slots/a.js'), 'utf8'));
-        const want = lines(fs.readFileSync(path.join(FIX, 'live-slots.expected.js'), 'utf8')), got = lines(build('live-slots'));
-        src.forEach((line, i) => {
-            const name = line.match(/case: (.+?)(?: -->)?$/);
-            if (name) check(`live slots: ${name[1]}`, got[i] === want[i], (got[i] || '').trim().slice(0, 120));
-        });
-        const al = build('live-aliases');
-        for (const n of ['cart', 'basket']) check(`live slots: \${${n}.count} through a captured store, per class`, al.includes(`\${html.live(() => (${n}.count))}`), lines(al).filter(l => l.includes('return')).join(' | '));
-        const wo = lines(build('wrapped-only', '--wrapped-only'));
-        check('--wrapped-only: eval(opt(...)) becomes its function with html.live, the rest is untouched',
-            wo[1] === 'export const a = { template: function() { return html`<p>${html.live(() => (this.state.a))}</p>`; } };'
-            && wo[2] === 'export const b = { template: function() { return html`<p>${html.live(() => (this.state.b))}</p>`; } };'
-            && wo[3] === 'export const c = { template() { return html`<p>${this.state.c}</p>`; } };', wo.slice(1, 4).join(' | '));
+    // Without -m the build copies: only eval(opt(fn)) is replaced, by fn, and only where it is code.
+    const inOut = (name, files, ...flags) => {
+        const from = path.join(tmp, name), to = path.join(tmp, name + '-out' + flags.join(''));
+        for (const [f, text] of Object.entries(files)) { fs.mkdirSync(from, { recursive: true }); fs.writeFileSync(path.join(from, f), text); }
+        const r = spawnSync(process.execPath, [OPT, '-i', from, '-o', to, ...flags], { encoding: 'utf8' });
+        return { status: r.status, log: r.stdout + r.stderr, read: (f) => fs.existsSync(path.join(to, f)) ? fs.readFileSync(path.join(to, f), 'utf8') : null };
+    };
+    for (const [name, src, want] of [
+        ['a function', 'const a = eval(opt(function() { return html`<p>${this.state.a}</p>`; }));', 'const a = function() { return html`<p>${this.state.a}</p>`; };'],
+        ['an arrow with a body', 'const a = eval(opt(() => { return 1; }));', 'const a = function() { return 1; };'],
+        ['in a ${}', 'const a = `${eval(opt(() => 1))}`;', 'const a = `${function() { return 1; }}`;'],
+    ]) for (const flags of [[], ['--wrapped-only']]) {
+        const r = inOut('strip-' + name.replace(/\W+/g, '-'), { 'a.js': src }, ...flags);
+        check(`eval(opt()) ${flags.join('')}: ${name}`, r.status === 0 && r.read('a.js') === (want ?? src), `exit ${r.status}: ${r.read('a.js')}`);
     }
-    // ... and nothing else in our own trees: every source is a subsequence of its output, which
-    // is longer by exactly the wrappers.
-    {
-        const open = 'html.live(() => (', close = '))';
-        let files = 0, wraps = 0; const changed = [];
-        const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory()
-            ? (e.name === 'node_modules' ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]);
-        for (const tree of ['ui', 'examples', 'site']) {
-            const from = path.join(HERE, '../..', tree), to = path.join(tmp, tree);
-            spawnSync(process.execPath, [OPT, '-i', from, '-o', to], { stdio: 'pipe' });
-            for (const f of walk(to).filter(f => f.endsWith('.js'))) {
-                const src = fs.readFileSync(path.join(from, path.relative(to, f)), 'utf8'), out = fs.readFileSync(f, 'utf8');
-                const k = out.split(open).length - src.split(open).length;
-                let i = 0; for (const c of out) if (src.startsWith(c, i)) i += c.length;
-                files++; wraps += k;
-                if (i !== src.length || out.length !== src.length + k * (open.length + close.length)) changed.push(path.relative(tmp, f));
-            }
-        }
-        check('ui, examples, site: the build only inserts wrappers', changed.length === 0 && files > 100 && wraps > 100,
-            `${changed.length} of ${files} files changed otherwise (${wraps} wraps): ${changed.slice(0, 5).join(', ')}`);
-        console.log(`  ${wraps} wraps in ${files} files`);
+    for (const tree of ['ui', 'examples', 'site']) {
+        const from = path.join(HERE, '../..', tree), to = path.join(tmp, tree), changed = [];
+        const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.name === 'node_modules' || e.name.startsWith('.') ? []
+            : e.isDirectory() ? walk(path.join(d, e.name)) : e.isFile() ? [path.relative(from, path.join(d, e.name))] : []);
+        const r = spawnSync(process.execPath, [OPT, '-i', from, '-o', to], { encoding: 'utf8' }), files = walk(from);
+        for (const f of files) if (!fs.existsSync(path.join(to, f)) || !fs.readFileSync(path.join(from, f)).equals(fs.readFileSync(path.join(to, f)))) changed.push(f);
+        check(`${tree}: built without -m, every file is there and is the same`, r.status === 0 && files.length > 30 && changed.length === 0,
+            `exit ${r.status}, ${changed.length} of ${files.length} differ: ${changed.slice(0, 5).join(', ')}`);
     }
     // The capture lint. --strict is accepted and changes nothing, so every row runs both ways.
     const lintRun = (dir, ...flags) => { const r = spawnSync(process.execPath, [OPT, '-l', '-i', path.join(FIX, dir), ...flags], { encoding: 'utf8' }); return { status: r.status, out: r.stdout || '' }; };
@@ -85,13 +70,10 @@ try {
         for (const f of fs.readdirSync(path.join(FIX, 'capture/clean')))
             check(`capture lint: ${f} is clean (${label})`, !clean.out.includes(f), clean.out.slice(60, 500));
         check(`capture lint: the clean files exit 0 (${label})`, clean.status === 0, `exit ${clean.status}`);
-        const body = lintRun('capture/body', ...flags), loud = lintRun('capture/body', '--verbose', ...flags);
-        check(`a template-body capture is advice, shown with --verbose only (${label})`, body.status === 0 && loud.status === 0
-            && !body.out.includes('this.state.q') && /Line 3: [^\n]*still re-runs when this\.state\.q changes[^\n]*read this\.state\.q in the slot/.test(loud.out), `exit ${body.status}/${loud.status} ${loud.out.slice(60, 400)}`);
     }
     {
-        const copy = path.join(tmp, 'auto-fix'), file = path.join(copy, 'parameter.js');
-        fs.cpSync(path.join(FIX, 'capture/clean'), copy, { recursive: true });
+        const copy = path.join(tmp, 'auto-fix'), file = path.join(copy, 'a.js');
+        fs.cpSync(path.join(FIX, 'class-asi'), copy, { recursive: true });
         const before = fs.readFileSync(file, 'utf8');
         const r = spawnSync(process.execPath, [OPT, '-i', copy, '--lint-only', '--auto-fix'], { encoding: 'utf8' });
         check('--auto-fix is refused: exit 1, names -l, the file is not touched',
@@ -114,9 +96,9 @@ try {
     const s = lint('tc-shadow');
     check('TcShadow: a class field shadowing a prop reports in a named class and in an anonymous one', /anon\.js[\s\S]*?\[x-foo\] Class field "title" shadows/.test(s) && /named\.js[\s\S]*?\[FooNamed\] Class field "title" shadows/.test(s), s.slice(0, 600));
     check('t13 through the optimizer: a flag of an anonymous class reports', /anon\.js[\s\S]*?\[t13-bool-false\] on="false"/.test(s), s.slice(0, 600));
-    // A page whose inline script cannot be tokenized is refused by every path that reads it,
+    // A page whose inline script cannot be tokenized is refused by every path that rewrites it,
     // not written through a catch (Astra round 1: --wrapped-only -m wrote it, exit 0).
-    for (const flags of [[], ['-m'], ['--wrapped-only', '-m']]) {
+    for (const flags of [['-m'], ['--wrapped-only', '-m']]) {
         const out = path.join(tmp, 'html-refused' + flags.join(''));
         const r = spawnSync(process.execPath, [OPT, '-i', path.join(FIX, 'html-refused'), '-o', out, ...flags], { encoding: 'utf8' });
         check(`an inline <script> that cannot be tokenized refuses the page (${flags.join(' ') || 'no flags'})`,

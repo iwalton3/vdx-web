@@ -1,10 +1,9 @@
-// The optimizer, the two minifiers and the lint over tools/scripts/fixtures/tools. No server.
+// The two minifiers and the lint over tools/scripts/fixtures/tools. No server.
 //   node tools/scripts/test-tool-fixtures.mjs [--tools <dir>]   (default: this tree's tools/)
-// Rows: optr = the optimizer and min = the minifiers (optimize.js -m, bundler -c and -s), both by
-// running source and output and comparing the whole stdout and the exit status; parse = the
-// output parses; lint = t10 count.
+// Rows: min = the minifiers (optimize.js -m, bundler -c and -s), by running source and output and
+// comparing the whole stdout and the exit status; parse = the output parses; lint = t10 count.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -45,19 +44,6 @@ const show = (r) => `${JSON.stringify(r.out.trim().replace(/\n/g, ' | ').slice(0
             if (b.status !== 0) { row('min', `${name} bundler ${flag}`, false, `bundler refused: ${lastLine(b.stdout + b.stderr).slice(0, 80)}`); continue; }
             check(`bundler ${flag}`, o);
         }
-    }
-}
-
-// ---- optimizer, by running: source and optimized output must print the same
-{
-    const src = join(FX, 'opt-run');
-    const out = join(tmp, 'opt-run-out');
-    node([join(TOOLS, 'optimize.js'), '-i', src, '-o', out]);
-    for (const f of readdirSync(src)) {
-        // no output is a failure, not a match with a source that also failed to run
-        if (!existsSync(join(out, f))) { row('optr', f.replace(/\.js$/, ''), false, 'no output (refused, or the optimizer crashed)'); continue; }
-        const want = ran(join(src, f)), got = ran(join(out, f));
-        row('optr', f.replace(/\.js$/, ''), same(got, want), same(got, want) ? show(got) : `source ${show(want)}, output ${show(got)}`);
     }
 }
 
