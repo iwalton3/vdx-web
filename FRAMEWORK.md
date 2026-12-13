@@ -163,8 +163,8 @@ ${awaitThen(promise, data => html`<p>${data}</p>`, html`<p>Loading...</p>`)}
 // Trusted HTML only
 ${raw(trustedHtml)}
 
-// Isolate every slot of one template - opt() is DEPRECATED (still works in 1.x): split into
-// components, use contain(), or run tools/optimize.js at build time (docs/optimization.md)
+// A contain() around each ${} of one template - opt() is DEPRECATED (still works in 1.x): split
+// into components or use contain() (docs/templates.md)
 import { opt } from './vdx/lib/opt.js';
 template: eval(opt(function() {
     return html`<p>${this.state.count}</p>`;  // State a ${} reads directly re-runs only it
@@ -377,7 +377,7 @@ template() {
 
 **Anywhere else a captured name is fine** - an ordinary slot, a `when()` or `each()` callback: the
 template re-runs and passes the new value. (Exception: a `memoEach()` row keeps the names it
-captured until its key or memo changes.)
+captured until it renders again: its key, item, `memo` or `deps` changed.)
 
 **Function-form `when()` isolates its branch** - state read in the branch re-runs only that slot, not
 the template. The condition, the value form and `each()` do not isolate:
@@ -702,15 +702,15 @@ The value form of `when()` and `each()` do not isolate.
 
 For virtual scrolling, memoEach invalidation strategies (composite keys, deps, version counters), and 60fps non-reactive islands, see [docs/performance.md](docs/performance.md). For drag-reorder/long-press/touch-drag list gestures, use `createRowGestures` from `lib/gestures.js` (composes with `createWindowing`).
 
-## Build-Time Optimizer
+## Build and Lint
 
-Splitting a template into components isolates its parts for free. The optimizer is for a monolithic
-template you do not want to split: in its output, state a slot reads directly re-runs only that slot.
-It inserts wrappers and rewrites nothing. See [docs/optimization.md](docs/optimization.md).
+`optimize.js` writes a minified copy of your source and lints it. It does not change when anything
+re-renders, except a template wrapped in the deprecated `eval(opt())`. See
+[docs/optimization.md](docs/optimization.md).
 
 ```bash
-# Optimize for production
-node vdx/tools/optimize.js -i ./app -o ./dist
+# Production build
+node vdx/tools/optimize.js -i ./app -o ./dist -m -s
 
 # Lint (CI: exit code 2 on an error)
 node vdx/tools/optimize.js -i ./app --lint-only
@@ -718,7 +718,7 @@ node vdx/tools/optimize.js -i ./app --lint-only
 
 **Lint mode (`--lint-only`)** reports, beside the template checks, a name captured by `contain()`:
 ```javascript
-// ❌ ERROR: frozen inside the boundary
+// ❌ ERROR: frozen inside the boundary (a warning where `count` is used for more than one thing)
 const { count } = this.state;
 ${contain(() => html`<p>${count}</p>`)}  // count never updates
 

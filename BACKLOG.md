@@ -303,9 +303,25 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
       backlog item for after v1.4". It replaces any idea of a smarter optimizer. First step, no code:
       hand-compile the music app's three slowest templates. Stop if none improves by a frame, or if
       inlining by hand does as well (`consult/fable-2-compiler.md`).
-- [ ] **A throw in a `contain()` or an isolated slot does not reach `renderError()`.** The slot keeps
+      **Isolating slots in the build goes with it** (owner, 2026-12-12: "Drop optimization for now then
+      and backlog it, it's not worth pursuing a half working approach when full compiler may be
+      considered in the near future"). It was built twice, as `contain()` with names rewritten and as an
+      internal `html.live()` (6e324f17, 86501984; removed since). What a third try has to answer, each
+      with a probe in `triage/2026-12-12-v1-4-regroup-review/`: a slot evaluated later than its source
+      reads a reassigned variable (F1) and an older closure in a render callback (F12); a marker in an
+      attribute skips the stable function prop (F10), the nested reactive proxy (F11) and the re-apply
+      of `value` after `max` (F19). What a compiler would win back, measured with and without
+      isolation: on the music app no frame-level difference (p95 16.8 ms in both), but 18-26% less
+      script time with it, median ms per second, isolated / not: now playing, time ticks 2.15 / 2.64,
+      play/pause 19.8 / 24.2, scroll 71.4 / 94.8; browse, ticks 1.44 / 1.80, play/pause 3.36 / 4.52
+      (`measurements/README.md` there; a desktop, not a phone). At the far end, a fast value above 500
+      keyed rows, 300 writes: 0 template runs and 0 row callbacks isolated, 300 and 150,000 not
+      (6e324f17).
+- [ ] **`contain()` in an attribute has three of those faults too** (F10, F11, F19), so a template under
+      `opt()` has them. 0 hand-written sites in ui, site, examples and the music app.
+- [ ] **A throw in a `contain()` does not reach `renderError()`.** The slot keeps
       its last value, the error is logged, and the slot recovers when its state does; in a plain slot
-      the fallback renders. True of every build since the optimizer exists. The fix has to settle how a
+      the fallback renders. The fix has to settle how a
       boundary that failed on its first render recovers, so it needs a design.
 - [ ] **`<style>${[css]}</style>` and `<style>${html`${css}`}</style>` pass a CSS construct the plain
       string is refused for** (`@import`, `expression()`), in any slot. Owner (2026-12-12): "backlog is
@@ -316,8 +332,6 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
       music app. A concise arrow's `await`/`yield` reading carried across a ternary; `*if(){}` as a
       method; `extends /re/`; `class C{async` newline `*f(){}}` merged silently; `()=>{}/*` newline
       `*/++x`. The limits are listed at the top of `tools/js-tokens.js`.
-- [ ] **`--wrapped-only` and inline page scripts.** `data-type`, `type=""` and `text/plain` scripts,
-      and a plain page with an unterminated script, are read wrongly by `processHtmlFile()`.
 - [ ] **One pass that owns template text.** The minifier's HTML and CSS handling works on text: `</pre>`
       inside an attribute, `$ {`, `styles:` as a label.
 - [ ] **Compare minified output with its source by parse tree** (dev-time, TypeScript from another

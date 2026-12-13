@@ -1,6 +1,6 @@
 # Optimization & Linting Guide
 
-This guide covers the build-time optimizer, the lints it runs, and production builds.
+This guide covers `optimize.js`, which builds a production copy of your source, and the lints it runs.
 
 ## Quick Reference
 
@@ -8,79 +8,42 @@ This guide covers the build-time optimizer, the lints it runs, and production bu
 # Lint (CI: exit code 2 on an error)
 node vdx/tools/optimize.js -i ./app -l
 
-# Build with optimization
-node vdx/tools/optimize.js -i ./app -o ./dist
-
-# Build with minification + source maps
+# Production build: minified, with source maps
 node vdx/tools/optimize.js -i ./app -o ./dist -m -s
 ```
 
-## What the Optimizer Is For
+## What the Build Does
 
-A component's `template()` re-runs when any state it read changes. In most apps that is cheap, and
-where it is not, splitting the template into components isolates each part for free: a component
-re-renders on its own state and props.
+`optimize.js` copies a source tree and:
 
-`contain()` and the optimizer are for the other case: one big template that is too expensive to
-re-run and that you do not want to refactor. Try these first, in this order:
+1. **Minifies** JavaScript, CSS and HTML (`-m`), with source maps (`-s`).
+2. **Strips `eval(opt())`**, so the output needs no `'unsafe-eval'`.
+3. **Checks that the JavaScript parses**: every `.js` file, and each page script it changed. It exits
+   non-zero if one does not.
 
-1. **Split it into components.**
-2. **Put the expensive part in a `contain()` by hand**, so the rest of the template can re-run
-   without it:
+Without `-m`, every byte that is not an `eval(opt())` is copied as it is. The build does not change
+when anything re-renders, with one exception: a template wrapped in the deprecated `eval(opt())` is an
+ordinary template in the build ([templates.md](templates.md#opt---automatic-fine-grained-reactivity)).
+(Builds made by earlier releases also isolated slots; what that means for an upgrade is in the
+[changelog](../CHANGELOG.md).)
+
+## When a Template Is Too Expensive to Re-run
+
+A component's `template()` re-runs when any state it read changes. In most apps that is cheap. Where
+it is not:
+
+1. **Split it into components.** Each re-renders on its own state and props.
+2. **For a big template you do not want to split, put the expensive or the fast-changing part in a
+   `contain()`**, which re-runs apart from the rest:
 
    ```javascript
    ${contain(() => html`<ul>${each(this.state.items, i => html`<li>${i.name}</li>`, i => i.id)}</ul>`)}
    ```
 
    Keep the `html` wrapper inside: a list directly in `contain()` is rebuilt whole on every change.
-3. **Run the optimizer**, which isolates slots without any change to your source.
-
-### What It Does
-
-1. **Isolates slots.** A `${}` that reads `this.state`, `this.stores` or `this.props` directly, or a
-   member of a local that holds one (`const cart = this.stores.cart` ... `${cart.count}`), no longer
-   re-runs the template when that state changes: only the slot is evaluated again.
-2. **Strips `eval(opt())`** wrappers, which become redundant.
-3. **Optionally minifies**, with source maps.
-
-It only inserts the wrappers. Nothing in your code is renamed, moved or removed:
-
-```javascript
-// Source
-template() {
-    const { label } = this.state;
-    return html`<div title="${label}">${this.state.count}</div>`;
-}
-
-// Built
-template() {
-    const { label } = this.state;
-    return html`<div title="${label}">${html.live(() => (this.state.count))}</div>`;
-}
-```
-
-In the output, `html.live(() => ...)` marks a slot the build has isolated; it is internal, so write
-`contain()` in your own code. The output needs a framework build that has it: copy the tools and the
-framework from the same release.
-
-State read in the template body, such as `label` above, still re-runs the template. That is correct,
-only coarse; to isolate it, read `this.state.label` in the slot. Slots that are a whole `when()`,
-`each()`, `memoEach()`, `contain()` or `raw()`, and event handlers, are left as written; the slots
-inside their templates are isolated like any other.
-
-### Where a Build Can Differ From Its Source
-
-An isolated slot is evaluated less often than the template was, and apart from it. Four things follow:
-
-- **Non-reactive values are refreshed less.** `untracked()` data, `Date.now()` or a module variable
-  elsewhere in the template was refreshed whenever any state re-ran the template. It no longer is when
-  that state is read only in isolated slots. The same holds beside any `contain()`.
-- **An error thrown in an isolated slot does not reach `renderError()`.** The slot keeps its last value
-  (or stays empty), the error is logged, and the slot recovers when its state does. The same holds in
-  any `contain()`.
-- **A `let` reassigned after the template literal** is read with its later value.
-- **A `memoEach()` row that reads state or a prop in a slot updates in the build.** In the source the
-  row keeps its text until its key or memo changes.
+   Two things differ inside it: a name captured outside freezes ([below](#captured-names)), and an
+   error thrown there does not reach `renderError()` - the boundary keeps its last content and the
+   error is logged.
 
 ## CLI Options
 
@@ -90,13 +53,12 @@ An isolated slot is evaluated less often than the template was, and apart from i
 | `--output` | `-o` | Output directory (required for build) |
 | `--minify` | `-m` | Minify JavaScript output |
 | `--sourcemap` | `-s` | Generate source maps (implies --minify) |
-| `--wrapped-only` | | Only optimize `eval(opt())` wrapped templates |
 | `--lint-only` | `-l` | Check for issues without transforming |
-| `--strict` | | Accepted and changes nothing: `--lint-only` runs every check |
+| `--strict`, `--wrapped-only` | | Accepted and change nothing |
 | `--templates-only` | | Run only the template binding lint (implies --lint-only) |
 | `--disable` | | Skip template-lint checks by id, e.g. `--disable t1-handler` |
 | `--include-tests` | | Template-lint `tests/` trees too (skipped by default) |
-| `--verbose` | `-v` | Show detailed processing info, and the lint's advice |
+| `--verbose` | `-v` | Show detailed processing info, and `info` findings |
 | `--dry-run` | | Preview without writing files |
 | `--help` | `-h` | Show help message |
 
@@ -106,13 +68,13 @@ An isolated slot is evaluated less often than the template was, and apart from i
 node vdx/tools/optimize.js -i ./app -l
 ```
 
-Exit codes: `0` when there are no errors, `2` when there are. Warnings and advice never affect the
-exit code; advice is shown with `--verbose`.
+Exit codes: `0` when there are no errors, `2` when there are, `1` when there was no JavaScript file to
+check. Warnings and `info` findings never affect the exit code; `info` is shown with `--verbose`.
 
 ### Captured Names
 
-A name captured outside a hand-written `contain()` is an **error**. The boundary re-runs without the
-template, so the name freezes there, in the source and in the build:
+A name `template()` takes from state and a hand-written `contain()` reads is an **error**. The boundary
+re-runs without the template, so the name freezes there:
 
 ```javascript
 const { count } = this.state;
@@ -123,10 +85,18 @@ ${contain(() => html`<p>${this.state.count}</p>`)}
 ```
 
 A value computed from state is the same case: compute it inside the `contain()`, or make it a getter.
+So is an object: `const user = this.state.user` and `${user.name}` inside shows an edit of the name,
+but not another user.
 
-A name captured in the template body and read in an ordinary slot, or in a `when()` or `each()`
-callback, is correct. With `--verbose` the lint mentions the ordinary slots as advice: the template
-re-runs when that state changes, and reading the state in the slot isolates it.
+It is only a **warning** when the lint cannot be sure, because it does not resolve scopes: the name is
+bound or written more than once in that `template()` (a callback parameter of the same name, say), or
+the state is read in a function or handed over whole (`pick(this.state)`). Not reported: the whole of
+`this.state` or of a store, which is read where it is used (`const cart = this.stores.cart`, then
+`${cart.count}`), and a name that is called. Not seen: a name read from `this.props` or a getter, and
+captures outside `template()`.
+
+Anywhere else a captured name is correct, except under the deprecated
+[`opt()`](templates.md#opt---automatic-fine-grained-reactivity).
 
 ### Class Components
 
@@ -202,8 +172,7 @@ Checks (design spec: `docs/proposals/template-lint-spec.md`). Severities:
 - **t9-list-item** (error) — an `each()` / `memoEach()` item template that
   returns `contain()` or `memoEach()` directly, or a bare string. Those
   directives keep their state on the slot they occupy and a list item root is
-  not a slot (`toKeyedChild` throws); a string has no compiled template and
-  renders nothing. Wrap the item: `item => html\`<li>${contain(…)}</li>\``.
+  not a slot; a string has no compiled template. Both throw at render. Wrap the item: `item => html\`<li>${contain(…)}</li>\``.
   `when()` as a whole item is fine — `each()` resolves it to the branch
   template.
 - **t10-inline-events** (error) — inline DOM handler attributes (`onclick=`,
@@ -243,8 +212,8 @@ and for superclass chains across files.
 methods, getters, state keys, `@fires`/CustomEvent names) as JSON — the
 groundwork for future editor tooling.
 
-Suppress a finding with a comment on the line above it, naming the check id
-(or bare, to suppress all checks):
+Suppress a finding of this lint with a comment on the line above it, naming the
+check id (or bare, to suppress all checks but `t0-scan`, which is about the whole file):
 
 ```html
 <!-- vdx-lint-disable-next-line t1-handler -->
@@ -255,67 +224,18 @@ Fixture suite: `node tools/scripts/test-template-lint.mjs`.
 
 ## Build Commands
 
-### Development Build
-
-Optimize without minification:
-
-```bash
-node vdx/tools/optimize.js -i ./app -o ./dist
-```
-
-### Production Build
-
-Optimize with minification and source maps:
-
 ```bash
 node vdx/tools/optimize.js -i ./app -o ./dist -m -s
 ```
 
-### Wrapped-Only Mode
+Exclude directories to copy them as they are: `-x vendor,tests`.
 
-Only optimize templates explicitly wrapped in `eval(opt())`:
+## `opt()` (Deprecated)
 
-```bash
-node vdx/tools/optimize.js -i ./app -o ./dist --wrapped-only
-```
-
-Use this when migrating incrementally or when some templates shouldn't be optimized.
-
-## Runtime vs Build-Time Optimization
-
-### Runtime (`eval(opt())`)
-
-**Deprecated** (still working in all of 1.x): use the build-time optimizer above. For development without a build step:
-
-```javascript
-import { opt } from './vdx/lib/opt.js';
-
-// Legacy options format:
-template: eval(opt(() => html`<div>${this.state.count}</div>`))
-
-// Class components: assign to the PROTOTYPE after the class declaration.
-// A `template = eval(opt(...))` class FIELD will silently not render:
-// the framework harvests template() from the prototype at registration
-// time, and instance fields don't exist until construction.
-MyComponent.prototype.template = eval(opt(function() {
-    return html`<div>${this.state.count}</div>`;
-}));
-```
-
-**Requires:** `'unsafe-eval'` in Content-Security-Policy
-
-### Build-Time (Recommended)
-
-Run the optimizer as a build step:
-
-```bash
-node vdx/tools/optimize.js -i ./src -o ./dist -m -s
-```
-
-**Benefits:**
-- No `'unsafe-eval'` CSP requirement
-- Smaller bundle (no runtime optimizer)
-- Better error detection at build time
+Still working in all of 1.x, with no build-time replacement: use components or `contain()` instead.
+`eval(opt(fn))` puts the `${}` of one template in `contain()` at runtime and needs `'unsafe-eval'`.
+The build strips it, and the built template is then an ordinary one. What it does, its limits, and how
+built and unbuilt can differ: [templates.md](templates.md#opt---automatic-fine-grained-reactivity).
 
 ## Workflow Recommendations
 
@@ -346,7 +266,7 @@ node vdx/tools/optimize.js -i ./app -l || exit 1
 When using `--sourcemap`:
 
 1. Source maps are generated alongside minified files (`.js.map`)
-2. Original source is embedded in `sourcesContent`
+2. The source is embedded in `sourcesContent`, as it is once `eval(opt())` is stripped
 3. Identifier names are tracked in the `names` array for debugger support
 4. Debuggers can map minified code back to original source
 
@@ -387,7 +307,7 @@ If using runtime `eval(opt())`, you need:
 <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-eval'">
 ```
 
-To avoid this, use build-time optimization instead.
+To avoid this, drop `opt()`, or ship the built copy, which has no `eval()`.
 
 ## Framework Internals
 

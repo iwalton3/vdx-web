@@ -1,25 +1,16 @@
 /**
  * VDX Template Optimizer - TypeScript Definitions
  *
- * Isolates the slots of one template at runtime.
+ * Puts the `${}` of one template in `contain()` at runtime.
  */
 
 /**
- * Transform a template function so that each reactive `${}` is evaluated by its
- * own slot: state a slot reads directly no longer re-runs the template. Use with
- * `eval()`. State read in the template body still re-runs the template.
- *
- * **Expressions that are left alone:**
- * - Event handlers: `on-click="${this.inc}"`
- * - Arrow functions: `${() => handler}`
- * - Already contained: `${contain(() => ...)}`
- * - Control flow: `${when(...)}`, `${each(...)}`, `${memoEach(...)}`
- * - Raw content: `${raw(...)}`
- * - Slots/children: `${this.props.children}`, `${this.props.slots.xxx}`
+ * Transform a template function so that its `${}` are in a `contain()` each:
+ * state a slot reads directly no longer re-runs the template. Use with `eval()`.
+ * What it leaves as written, and its limits: docs/templates.md, opt().
  *
  * **CSP Note:** Requires `'unsafe-eval'` in Content Security Policy.
- * For strict CSP environments, use manual `contain()` calls or the
- * build-time optimizer (`optimize.js`).
+ * For strict CSP environments, use manual `contain()` calls.
  *
  * @param templateFn - Template function that returns `html\`...\``
  * @returns String of transformed function source code (requires eval())
@@ -45,5 +36,5 @@
  *     }))
  * });
  */
-/** @deprecated Use the build-time optimizer (tools/optimize.js) or contain(). Kept for all of 1.x. */
+/** @deprecated Use contain(), or split the template into components. Kept for all of 1.x. */
 export function opt(templateFn: () => ReturnType<typeof import('./framework.js').html>): string;

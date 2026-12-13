@@ -73,12 +73,12 @@ class ProductionChapter extends TutChapter {
                 <a href="/#embed">embedding section</a> uses.
             </p>
 
-            <h2>Optional: the optimizer</h2>
+            <h2>Optional: a minified build</h2>
             <p>
-                For a production build you can run the <strong>optimizer</strong> (in
-                <code>vdx-tools.zip</code>) over your own source.
-                It isolates the slots that read state directly, so that state re-runs the slot and
-                not the template, and minifies. It writes a copy — your dev files stay untouched:
+                For a production build you can run <code>optimize.js</code> (in
+                <code>vdx-tools.zip</code>) over your own source. It writes a minified copy —
+                your dev files stay untouched. The copy re-renders when the source does, except a
+                template wrapped in the deprecated <code>eval(opt())</code>:
             </p>
             <pre class="ex"><code># minify + source maps into an output dir
 node vdx/tools/optimize.js -i ./src -o ./dist -m -s
@@ -86,8 +86,8 @@ node vdx/tools/optimize.js -i ./src -o ./dist -m -s
 # just lint: template bindings and contain() captures, no output
 node vdx/tools/optimize.js -i ./src --lint-only</code></pre>
             <div class="callout">
-                The optimizer is entirely opt-in — the un-optimized modules run fine in production.
-                Reach for it when you want a smaller build, or have a big template you don't want to split into components. Details in
+                The build is entirely opt-in — your modules run fine in production as they are.
+                Reach for it when you want smaller files. Details in
                 <a href="https://github.com/iwalton3/vdx-web/blob/main/docs/optimization.md">docs/optimization.md</a>.
             </div>
 

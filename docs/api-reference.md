@@ -1487,8 +1487,7 @@ range(1, 10, 2);    // [1, 3, 5, 7, 9]
 
 ### opt(templateFn)
 
-**Deprecated** (kept for all of 1.x): use the build-time optimizer (`tools/optimize.js`) or write
-`contain()` yourself. Transforms a template function so that each reactive `${}` is evaluated by its own slot: state a slot reads directly no longer re-runs the template. Use with `eval()`.
+**Deprecated** (kept for all of 1.x): split the template into components, or write `contain()` yourself. Transforms a template function so that its `${}` are in a `contain()` each: state a slot reads directly no longer re-runs the template. Use with `eval()`.
 
 **Parameters:**
 - `templateFn` (function) - Template function that returns `html\`...\``
@@ -1520,14 +1519,9 @@ MyCounter.prototype.template = eval(opt(function() {
 defineComponent('my-counter', MyCounter);
 ```
 
-**Left as written:**
-- In the templates it transforms, event handlers are left alone, so `on-click="${this.inc}"` works, like `on-click="inc"` or an arrow
-- Arrow functions: `${() => handler}`
-- Control flow and boundaries: `${when(...)}`, `${each(...)}`, `${memoEach(...)}`, `${contain(() => ...)}`
-- Raw content: `${raw(...)}`
-- Slots/children: `${this.props.children}`, `${this.props.slots.xxx}`
+**What it leaves as written, and its limits:** [templates.md](templates.md#opt---automatic-fine-grained-reactivity).
 
-**CSP Note:** Requires `'unsafe-eval'` in Content Security Policy. For strict CSP environments, use manual `contain()` calls or the build-time optimizer.
+**CSP Note:** Requires `'unsafe-eval'` in Content Security Policy. For strict CSP environments, use manual `contain()` calls.
 
 ### Other utility exports
 
@@ -1544,19 +1538,17 @@ Also exported from `./lib/utils.js`:
 - `clamp(value, min, max)`, `randomId(prefix)`, `isEmpty(value)` - Small helpers
 - `rlog(fn, options)` - Remote/console logging helper for debugging
 
-**Build-Time Alternative:**
-```bash
-# Optimize all templates
-node vdx/tools/optimize.js --input ./src --output ./dist
+### tools/optimize.js
 
-# With minification
+```bash
+# Minified copy, with source maps
 node vdx/tools/optimize.js -i ./src -o ./dist --minify --sourcemap
 
 # Lint: template bindings, class components, names captured by a contain()
 node vdx/tools/optimize.js --lint-only -i ./src
 ```
 
-This isolates the reactive slots of every html`` template at build time, with no eval(). What it is for and where a build can differ: [optimization.md](optimization.md).
+What the build does and what the lint reports: [optimization.md](optimization.md).
 
 ## Event Attributes
 

@@ -84,10 +84,9 @@ node tests/node/entities.mjs
 # The tools, no server. run-framework-tests.js runs these, and test-template-lint and
 # test-bundler-scan above, after internal-names
 node tools/scripts/test-js-tokens.mjs       # the tokenizer under the lint, optimizer and bundler
-node tools/scripts/test-optimize.mjs        # optimizer output and its lints
-node tools/scripts/test-tool-fixtures.mjs   # optimizer and minifier output, run against its source
+node tools/scripts/test-optimize.mjs        # optimize.js: what the build changes, and its lints
+node tools/scripts/test-tool-fixtures.mjs   # minifier output, run against its source
 node tools/scripts/test-bundler-asi.mjs     # the bundler's class-field line breaks
-node tests/e2e/run-optimized-slots.mjs      # in a browser: the optimized build shows what the source shows
 ```
 
 ## Regenerating Bundles
@@ -128,7 +127,7 @@ that does not parse, and `node tests/node/dist-check.mjs` fails on a stale one.
 | [docs/security.md](docs/security.md) | XSS protection, input validation, CSRF |
 | [docs/performance.md](docs/performance.md) | Large/editable lists, virtual scroll, memoEach invalidation, high-frequency state |
 | [docs/testing.md](docs/testing.md) | Writing and running tests |
-| [docs/optimization.md](docs/optimization.md) | Build-time optimizer, linting, source maps |
+| [docs/optimization.md](docs/optimization.md) | Production build, linting, source maps |
 | [docs/componentlib.md](docs/componentlib.md) | cl-* UI components |
 | [docs/typescript.md](docs/typescript.md) | TypeScript support and type checking |
 | [docs/api-reference.md](docs/api-reference.md) | Complete API reference |

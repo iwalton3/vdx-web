@@ -5,8 +5,7 @@
 # in parallel (--only-errors).
 #
 # Why: the modular dev build (served straight from lib/ and ui/) never exercises
-# optimize.js's opt() transforms or the minifier, so it hides optimizer/bundler
-# regressions -- e.g. the class-field ASI bug where a minified `static props={...}`
+# optimize.js's minifier, so it hides minifier/bundler regressions -- e.g. the class-field ASI bug where a minified `static props={...}`
 # gets glued to the next member. This script reproduces the real production build
 # path so those regressions fail loudly in CI.
 #

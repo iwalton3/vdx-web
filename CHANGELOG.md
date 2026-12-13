@@ -5,6 +5,35 @@ vendoring — check the banner comment at the top of your `dist/*.js` bundles
 (or `import { VERSION } from './vdx/lib/framework.js'`) to see which version
 you have.
 
+## 1.4.0 — unreleased
+
+### Breaking changes
+
+- **The build no longer isolates slots.** `optimize.js` minifies, strips `eval(opt())` and lints; a
+  built page re-renders when its source does, except a template wrapped in `eval(opt())` (below).
+  In 1.2 and 1.3 the build wrapped each reactive `${}` in a `contain()`, which could also freeze a
+  name or show a row the source did not. Check a built app for:
+  - **a `memoEach()` row that reads state or a prop in a slot.** It updated in a 1.2 or 1.3 build and
+    never did in the source. Now it updates in neither: give the value to `memo` or `deps`, or put it in
+    the key ([performance.md](docs/performance.md#choosing-a-memoeach-invalidation-strategy)).
+  - **a big template with fast-changing state.** State a slot reads re-runs the whole template
+    again. Where that shows, split the template or put the part in a `contain()`
+    ([optimization.md](docs/optimization.md#when-a-template-is-too-expensive-to-re-run)).
+  - **a template in `eval(opt())`.** The build still strips the wrapper, so in the built page that
+    template is an ordinary one: not isolated, and a name captured in its body, which froze under
+    `opt()`, updates. `--wrapped-only` is accepted and does nothing.
+- **`optimize.js --auto-fix` is gone**: it edited source by name. `--lint-only` names each line.
+- **`optimize.js --lint-only` exits 1 when it found no JavaScript file**, and `--strict` changes
+  nothing: every check always runs. A name read in an ordinary slot is no longer reported; one
+  captured by a hand-written `contain()` is an error, or a warning where the name has several uses.
+
+### Fixed
+
+- `cl-virtual-list` shows an item edited or refetched under the same key; it kept the old row. If
+  your app builds new item objects on every render, the visible rows now render each time.
+- The function form of `when()` replaces a `contain()` or `memoEach()` when the condition flips; the
+  slot kept the first one.
+
 ## 1.3.0 — 2026-12-22
 
 1.3 makes form fields, moved components and prop timing predictable:

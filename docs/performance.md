@@ -13,7 +13,6 @@ Patterns for large lists, virtual scrolling, and high-frequency updates. The fra
 - [Keeping Large Data Out of the Proxy System](#keeping-large-data-out-of-the-proxy-system)
 - [Events at Scale](#events-at-scale)
 - [How Updates Are Scheduled](#how-updates-are-scheduled)
-- [Optimizer Interactions](#optimizer-interactions)
 
 ## The Performance Ladder
 
@@ -256,7 +255,7 @@ The copy has to cross a component boundary: a component's `template()` re-runs o
 ${when(this.state.open, () => html`<p>${this.state.time}</p>`, () => html`<p>Closed</p>`)}
 ```
 
-The template lint warns about the ternary for this reason (`t8-list-control`). An optimized build isolates a ternary that reads state directly, so the cost is mostly in unoptimized code, and in captured names anywhere.
+The template lint warns about the ternary for this reason (`t8-list-control`).
 
 `${n && html`…`}` is different: when `n` is `0` or `NaN`, it prints that. Use `when(n, () => html`…`)`.
 
@@ -286,13 +285,9 @@ Understanding the pipeline explains when you need `flushSync`:
 4. **`flushSync(fn)`** → runs `fn`, then forces steps 2-3 synchronously. Use it before reading layout (measure after write). What it guarantees: [reactivity.md](reactivity.md#what-flushsync-guarantees).
 5. **`await nextRender()`** → the async counterpart: resolves once steps 2-3 have settled, including newly mounted conditional branches. Prefer it whenever you do not need the result synchronously.
 
-## Optimizer Interactions
-
-The build-time optimizer (`optimize.js`) isolates the slots that read state directly: that state re-runs the slot, not the template. State read in the template body, such as a window's bounds used to slice a list, still re-runs the template, as in the source. It is for a template that is too big to re-run and that you do not want to split; what it changes and where a build can differ is in [optimization.md](optimization.md).
-
 ## See Also
 
 - [reactivity.md](reactivity.md) - reactive state, computed, untracked
 - [templates.md](templates.md) - memoEach, contain, when/each
 - [componentlib.md](componentlib.md) - cl-virtual-list
-- [optimization.md](optimization.md) - build-time optimizer and linting
+- [optimization.md](optimization.md) - production build and linting

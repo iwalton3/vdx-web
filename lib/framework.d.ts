@@ -983,7 +983,7 @@ export function raw(htmlString: string): { toString(): string };
  * @param condition - Condition to evaluate
  * @param thenValue - Value/template to return if true (or function returning it)
  * @param elseValue - Value/template to return if false (optional)
- * @returns The appropriate value based on condition
+ * @returns The chosen value; with a function branch, a marker the slot resolves when it renders
  *
  * The condition is still read by the template (docs/templates.md, when()).
  *
@@ -1012,7 +1012,7 @@ export function when<T, E = null>(
  * @param array - Array to iterate over
  * @param mapFn - Function that returns template for each item
  * @param keyFn - Optional function to extract unique key (recommended for lists that reorder)
- * @returns Array of rendered templates
+ * @returns A fragment for one slot, not an array
  *
  * @example
  * each(items, item => html`<li>${item.name}</li>`)

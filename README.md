@@ -339,14 +339,13 @@ That's it!
 
 ## Optional Build Step
 
-While VDX runs directly in the browser with no build step, there's an **optional** optimizer and bundler for production deployments, in `vdx-tools.zip` (run them as `node vdx/tools/<script>.js`). Unlike typical JavaScript tooling, these tools have **zero npm dependencies** - they're pure Node.js scripts.
+While VDX runs directly in the browser with no build step, there's an **optional** build tool and bundler for production deployments, in `vdx-tools.zip` (run them as `node vdx/tools/<script>.js`). Unlike typical JavaScript tooling, these tools have **zero npm dependencies** - they're pure Node.js scripts.
 
 ### Benefits
 
 | Feature | Benefit |
 |---------|---------|
 | **Linting** | Catch template and reactivity mistakes before deployment |
-| **Optimization** | State a slot reads directly re-runs that slot, not the template |
 | **Minification** | Smaller file sizes with accurate source maps |
 | **Bundling** | Combine framework files with tree-shaking |
 
@@ -363,17 +362,13 @@ node vdx/tools/optimize.js -i ./src -o ./dist -m -s
 node vdx/tools/bundler-esm.js
 ```
 
-### What the Optimizer Does
+### What the Build Does
 
-Splitting a template into components isolates its parts for free. The optimizer is for a template that is too big to re-run and that you do not want to split:
-
-1. **Isolates slots** - State a `${}` reads directly re-runs that slot, not the whole template. It inserts wrappers and rewrites nothing else
-2. **Strips runtime wrappers** - Removes `eval(opt())` calls (they become redundant)
-3. **Minifies with source maps** - Full JavaScript minification with accurate debugging support
+`optimize.js` copies your source, minified with source maps, and strips `eval(opt())` calls. It does not change when anything re-renders, except a template wrapped in the deprecated `eval(opt())`. It is also the linter.
 
 ### Why No Dependencies?
 
-The optimizer and bundler are about 2,000 lines of vanilla JavaScript each, over a shared tokenizer of about 600. They:
+`optimize.js` is about 1,400 lines of vanilla JavaScript and the bundler about 2,100, over a shared tokenizer of about 600. They:
 - Read code as tokens, and refuse a file they cannot read
 - Generate source maps with VLQ encoding
 - Perform tree-shaking and dead code elimination
@@ -385,7 +380,7 @@ No Babel, no Terser, no webpack, no esbuild. Just Node.js.
 You can:
 - **Never use the build tools** - Everything works directly in the browser
 - **Use only the linter** - Catch bugs without changing your workflow
-- **Use full optimization** - For production deployments with smaller files
+- **Use the full build** - For production deployments with smaller files
 
 See **[docs/optimization.md](docs/optimization.md)** for the complete guide.
 

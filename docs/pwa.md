@@ -92,5 +92,5 @@ own copy at `site/embedding/pwa-offline/sw.js` rather than importing a shared on
 ## See also
 
 - [bundles.md](bundles.md) — the pre-built `dist/` files this caches.
-- [optimization.md](optimization.md) — the build-time optimizer, the other
+- [optimization.md](optimization.md) — the minified build, the other
   optional production step.

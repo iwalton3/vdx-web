@@ -67,7 +67,7 @@ const ZIPS = {
         contents: ['lib', 'dist'],
         exclude: ['lib/componentlib.d.ts'],
         readme: 'The framework plus router, utils, windowing, gestures, and the\n' +
-                'opt() build-time optimizer - everything except the UI library.\n' +
+                'opt() runtime helper - everything except the UI library.\n' +
                 'Import from ./vdx/lib/*.js (source) or ./vdx/dist/*.js (bundles).'
     },
     'vdx-ui': {
@@ -98,7 +98,7 @@ const ZIPS = {
                    'tools/js-tokens.js', 'tools/parse-check.js', 'tools/spider-deps.js', 'lib/core/html-parser.js', 'pwa'],
         readme: 'Build-time and PWA tooling (Node scripts, zero npm dependencies):\n' +
                 '  tools/bundler-esm.js   bundle lib/ into single-file ESM + source maps\n' +
-                '  tools/optimize.js      opt() build-time optimizer + template-lint CLI\n' +
+                '  tools/optimize.js      minified build + lint CLI\n' +
                 '  tools/template-lint.js template linter (also required by optimize.js)\n' +
                 '  tools/spider-deps.js   crawl ES module imports -> cache-manifest.json\n' +
                 '  pwa/sw.js              generic versioned offline service worker\n\n' +

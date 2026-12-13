@@ -94,7 +94,8 @@ class HelpersChapter extends TutChapter {
                 the branch that's shown, so the hidden branch can safely reference data that
                 doesn't exist yet
                 (<code>when(this.state.user, () =&gt; html\`\${this.state.user.name}\`)</code>).
-                And state read in the branch re-runs only that slot, not the whole template.
+                And in a slot of its own, state read in the branch re-runs only that slot, not the
+                whole template. As a whole <code>each()</code> item it has no slot: the template re-runs.
             </div>
         `;
     }

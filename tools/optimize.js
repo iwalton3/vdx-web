@@ -2,24 +2,19 @@
 /**
  * VDX Optimizer
  *
- * Copies source files, wrapping each reactive ${} of the html`` templates in
- * html.live(): state a slot reads directly re-runs that slot, not the template.
- * It inserts the wrappers and changes nothing else. See docs/optimization.md.
- *
- * Default mode: Optimizes ALL html`` templates (not just eval(opt()) wrapped)
- * --wrapped-only: Only optimize templates wrapped in eval(opt())
+ * Copies a source tree for production: minified, without eval(opt()), its JavaScript
+ * checked to parse. A built page re-renders when its source does, except a template that
+ * was wrapped in eval(opt()). Also the lints. See docs/optimization.md.
  *
  * Usage:
- *   node optimize.js --input ./src --output ./dist
  *   node optimize.js -i ./src -o ./dist --minify --sourcemap
- *   node optimize.js -i ./src -o ./dist --wrapped-only
+ *   node optimize.js -i ./src --lint-only
  *
- * Options:
+ * Options (--help lists them all):
  *   --input, -i       Input directory (required)
  *   --output, -o      Output directory (required, except with --lint-only)
- *   --minify, -m      Minify JavaScript
+ *   --minify, -m      Minify JavaScript, CSS and HTML
  *   --sourcemap, -s   Generate source maps (implies --minify)
- *   --wrapped-only    Only optimize eval(opt()) wrapped templates (default: optimize all)
  *   --lint-only       Run the lints without transforming (no output required)
  *   --verbose, -v     Show processing details
  *   --dry-run         Preview without writing files
@@ -123,7 +118,7 @@ function parseArgs() {
             case '--exclude':
             case '-x':
                 // Comma-separated path prefixes (relative to input) to copy verbatim,
-                // skipping optimization and minification.
+                // skipping everything the build does.
                 options.exclude.push(...args[++i].split(',').map(s => s.trim()).filter(Boolean));
                 break;
             case '--help':
@@ -140,31 +135,29 @@ function showHelp() {
     console.log(`
 VDX Optimizer
 
-Copies source files, isolating each reactive \${} of the html\`\` templates: state a
-slot reads directly re-runs that slot, not the template. Nothing else is rewritten.
+Copies a source tree for production: minified, without eval(opt()), its JavaScript
+checked to parse. A built page re-renders when its source does, except a template that
+was wrapped in eval(opt()). Also the lints.
 
 Usage:
   node optimize.js --input <dir> --output <dir> [options]
   node optimize.js --input <dir> --lint-only
 
 Examples:
-  node optimize.js -i ./ui -o ./ui-opt
   node optimize.js -i ./src -o ./dist --minify --sourcemap
-  node optimize.js -i ./src -o ./dist --wrapped-only
   node optimize.js -i ./src --lint-only              # Lint (CI: exit 2 on an error)
 
 Options:
   --input, -i       Input directory (required)
   --output, -o      Output directory (required, except with --lint-only)
-  --minify, -m      Minify JavaScript output
+  --minify, -m      Minify JavaScript, CSS and HTML
   --sourcemap, -s   Generate source maps (implies --minify)
-  --wrapped-only    Only optimize templates wrapped in eval(opt())
-                    Default: optimize ALL html\`\` templates
-  --lint-only, -l   Lint ALL files, writing nothing. Exit code 2 on any error;
-                    warnings and advice do not affect it
-  --strict          Accepted and changes nothing: --lint-only runs every check
+  --lint-only, -l   Lint ALL files, writing nothing. Exit code 2 on any error,
+                    1 when there was no file to lint; warnings do not affect it
+  --strict, --wrapped-only
+                    Accepted and change nothing
   --exclude, -x     Comma-separated path prefixes (relative to input) to copy
-                    verbatim, skipping optimization and minification
+                    verbatim, as they are
                     e.g. --exclude bundle-demo,tests
   --templates-only  Run only the template binding lint (implies --lint-only)
   --disable         Comma-separated template-lint check ids to skip
@@ -173,27 +166,20 @@ Options:
                     they contain deliberate error cases)
   --emit-registry   Write the component registry (tag -> props/methods/state/
                     events) as JSON, e.g. --emit-registry registry.json
-  --verbose, -v     Show detailed processing information, and the lint's advice
+  --verbose, -v     Show detailed processing information, and info findings
   --dry-run         Preview files that would be processed without writing
   --help, -h        Show this help message
 
-What the optimizer does:
-  1. Wraps each \${expr} that reads this.state, this.stores or this.props (or a
-     member of a local holding one) as \${html.live(() => (expr))}
-  2. Strips eval(opt()) wrappers (they become redundant)
-  3. Optionally minifies, with source maps
+What the build does:
+  1. Strips eval(opt()) wrappers
+  2. With --minify, minifies, with source maps
+  3. Checks that each .js file, and each page script it changed, parses
 
-Captured names:
-  An error - contain() re-runs without the template, so the name freezes:
+Captured names (lint): contain() re-runs without the template, so the name freezes
     const { count } = this.state;
     \${contain(() => html\`\${count}\`)}        // read this.state.count in there
 
-  Correct, only coarse (advice, with --verbose) - the template re-runs when
-  count changes; a slot that reads this.state.count itself is isolated:
-    const { count } = this.state;
-    return html\`\${count}\`;
-
-This eliminates the need for 'unsafe-eval' CSP and runtime eval().
+The output needs no 'unsafe-eval' in its CSP.
 `);
 }
 

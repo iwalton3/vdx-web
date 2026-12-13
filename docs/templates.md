@@ -627,6 +627,8 @@ ${when(condition, html`<a>...</a>`, html`<b>...</b>`)}
 ${when(condition, () => html`<a>...</a>`, () => html`<b>...</b>`)}
 ```
 
+**Choosing between two `contain()` or two `memoEach()`** needs the function form: `when(cond, () => contain(…), () => contain(…))`. With a ternary or the value form the slot cannot tell one from the other and keeps showing the first. Give each branch its own `html` there: `${cond ? html`${contain(…)}` : html`${contain(…)}`}`.
+
 **Nested conditionals:**
 ```javascript
 ${when(this.state.loading,
@@ -666,8 +668,8 @@ ${each(this.state.items, item => html`
 (Note: `x-model` only supports static dot-separated paths like `x-model="user.name"` - it cannot address individual list items, so use a `value` + `on-input` pair inside loops.)
 
 **Never interpolate a bare array into markup.** `${this.state.items}` in a
-slot is not a list - it is `String(array)`, comma-joined, with no keyed
-placeholders. An array of `html`` templates is refused outright
+slot is not a list - its items are inserted one after another, with nothing
+between them and no keyed placeholders. An array of `html`` templates is refused outright
 (`t8-list-control`); an array of primitives renders, and then goes stale: the
 slot compares the array by reference, so a `push`, `splice` or index write
 updates nothing, and neither `versionedList().touch()` nor `.replace()`
@@ -848,7 +850,7 @@ template() {
         ${memoEach(this.state.items, (item, idx) => {
             const isSelected = idx === selectedIdx;  // Uses captured value
             return html`<div class="${isSelected ? 'selected' : ''}">${item.name}</div>`;
-        }, item => item.id)}
+        }, item => item.id, { memo: (item, idx) => idx === selectedIdx })}     // re-renders the two rows that changed
     `;
 }
 ```
@@ -884,7 +886,7 @@ ${memoEach(items, (item, idx) => {
 Use `contain()` to isolate high-frequency state updates from the rest of the template. This prevents expensive parent re-renders when only a small part of the UI changes rapidly.
 
 ```javascript
-import { defineComponent, html, contain } from './vdx/lib/framework.js';
+import { defineComponent, html, contain, memoEach } from './vdx/lib/framework.js';
 
 template() {
     return html`
@@ -934,9 +936,9 @@ Use `contain()` when you just need isolation without the overhead of defining a 
 
 ### opt() - Automatic Fine-Grained Reactivity
 
-**Deprecated** (still working in all of 1.x): `opt()` needs `eval()` at runtime. Use the build-time optimizer, `tools/optimize.js`, instead ([optimization.md](optimization.md)).
+**Deprecated** (still working in all of 1.x): `opt()` needs `eval()` at runtime. Split the template into components, or write `contain()` yourself.
 
-The `opt()` function does at runtime, for one template, what the build-time optimizer does for all of them: each reactive `${}` is evaluated by its own slot, so state a slot reads directly no longer re-runs the template.
+The `opt()` function puts each `${}` of one template in a `contain()` of its own, except those listed below, so state a slot reads directly no longer re-runs the template.
 
 ```javascript
 import { defineComponent, Component, html, when } from './vdx/lib/framework.js';
@@ -965,9 +967,10 @@ export default defineComponent('opt-counter', Counter);
 
 **What opt() does:**
 - Changing `count` only updates the count display, and changing `name` only the heading
-- State read in the template body still re-runs the template
+- State read in the template body still re-runs the template, and a name captured there freezes in the slots, as in any `contain()`
 - In templates it transforms, event handlers are left alone, so `on-click="${this.inc}"` works, like `on-click="inc"` or an arrow
-- Also left as written: arrow functions, `contain()`, `when()`, `each()`, `memoEach()`, `raw()`, and `this.props.children` / `this.props.slots`
+- Also left as written: arrow functions, `contain()`, `raw()`, `this.props.children` / `this.props.slots`, a slot with `await` or `yield`, and a whole `when()`, `each()` or `memoEach()` with everything inside it - state read in an `each()` row re-runs the template
+- It reads source text, not JavaScript: a regex holding a brace or a quote in a slot breaks it, with a syntax error
 
 **When to use opt():**
 - Components with many independent reactive values
@@ -978,15 +981,7 @@ export default defineComponent('opt-counter', Counter);
 
 `opt()` requires `eval()`, so your Content Security Policy must allow `'unsafe-eval'`. For strict CSP environments, use manual `contain()` calls instead.
 
-**Build-Time Alternative:**
-
-`optimize.js` does the same to every `html`` ` template of a project, with no `eval()`, and strips any `eval(opt())` wrappers:
-
-```bash
-node vdx/tools/optimize.js -i ./src -o ./dist --minify --sourcemap
-```
-
-What it is for, what it changes and where a build can differ from its source: [optimization.md](optimization.md).
+The [build](optimization.md) strips `eval(opt())`, and the template is then an ordinary one: no `eval()`, state re-runs all of it, and a name captured in its body updates.
 
 ### Important: Reactive Access Inside contain()
 
@@ -1010,9 +1005,9 @@ template() {
 }
 ```
 
-`node vdx/tools/optimize.js -i ./src --lint-only` reports the first form as an error.
+`node vdx/tools/optimize.js -i ./src --lint-only` reports the first form: an error, or a warning where the name is used for more than one thing.
 
-**In an ordinary slot a captured name is correct**, with or without the optimizer: `${count}` updates, because the template re-runs when `count` changes. It is only coarser than `${this.state.count}`, which an optimized build re-runs alone.
+**In an ordinary slot a captured name is correct**: `${count}` updates, because the template re-runs when `count` changes.
 
 **Note about when(), each(), and memoEach():**
 
@@ -1031,7 +1026,7 @@ template() {
 }
 ```
 
-The exception is a `memoEach()` row: it keeps the names it captured until its key or memo changes. Which of these isolate what they read: see [when()](#when---conditional-rendering) for the function form; `each()` does not.
+The exception is a `memoEach()` row: it keeps the names it captured until it is rendered again: its key, its item, its `memo` or the `deps` changed. Which of these isolate what they read: see [when()](#when---conditional-rendering) for the function form; `each()` does not.
 
 **A computed value used in a `contain()`** follows the same rule: compute it inside, or in a getter or method:
 
@@ -1073,7 +1068,7 @@ template() {
 
 **Exception - memoEach external state:**
 
-For `memoEach()`, external state that affects rendering SHOULD be captured outside the item callback. This ensures the memoEach re-evaluates when that state changes:
+For `memoEach()`, external state that affects rendering is read outside the item callback, so that the template re-runs when it changes, and given to the cache as `memo` (or `deps`, or the key), so that the rows it affects render again:
 
 ```javascript
 template() {
@@ -1085,7 +1080,7 @@ template() {
             // Use captured value inside - memoEach handles the dependency
             const isSelected = item.id === selectedId;
             return html`<div class="${isSelected ? 'selected' : ''}">${item.name}</div>`;
-        }, item => item.id)}
+        }, item => item.id, { memo: (item) => item.id === selectedId })}
     `;
 }
 ```

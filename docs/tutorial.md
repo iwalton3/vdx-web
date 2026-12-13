@@ -1780,9 +1780,9 @@ ${memoEach(this.state.songs, ...)}  // Not affected by player-time's updates
 
 ### Automatic Fine-Grained Reactivity with opt()
 
-**Deprecated** (still working in all of 1.x): `opt()` needs `eval()` at runtime. Use the build-time optimizer, `tools/optimize.js`, instead (see **Build-Time Optimizer** below).
+**Deprecated** (still working in all of 1.x): `opt()` needs `eval()` at runtime. Split the template into components, or write `contain()` yourself.
 
-`opt()` isolates every reactive expression of one template, so state an expression reads directly no longer re-runs the template:
+`opt()` puts the expressions of one template in a `contain()` each, so state an expression reads directly no longer re-runs the template:
 
 ```javascript
 import { defineComponent, Component, html, when, each } from './vdx/lib/framework.js';
@@ -1802,7 +1802,7 @@ class MusicPlayer extends Component {
 MusicPlayer.prototype.template = eval(opt(function() {
     return html`
         <div class="player">
-            <!-- Each expression is isolated - no manual contain() needed -->
+            <!-- Both are isolated - no manual contain() needed. The each() is left as it is -->
             <div class="time">${this.stores.player.currentTime}</div>
             <div class="title">${this.stores.player.currentSong?.title}</div>
 
@@ -1816,10 +1816,7 @@ MusicPlayer.prototype.template = eval(opt(function() {
 defineComponent('music-player', MusicPlayer);
 ```
 
-For class components, the **build-time optimizer** (below) is usually the cleaner choice - it
-does the same to ordinary `template()` methods with no `eval()` at all.
-
-**What opt() leaves as written:** `when()`, `each()`, `memoEach()`, `contain()`, `raw()`, event handlers, arrow functions and slot references.
+**What opt() leaves as written, and its limits:** [templates.md](templates.md#opt---automatic-fine-grained-reactivity).
 
 **When to use opt():**
 - Components with many independent reactive values
@@ -1828,22 +1825,15 @@ does the same to ordinary `template()` methods with no `eval()` at all.
 
 **CSP Note:** `opt()` requires `eval()`, so your Content Security Policy must allow `'unsafe-eval'`. For strict CSP environments, use manual `contain()` calls.
 
-### Build-Time Optimizer
+### Production Build
 
-Splitting a template into components isolates its parts for free. `optimize.js` is for the template that is too big to re-run and that you do not want to split: it isolates each reactive `${}` of every template at build time, without `eval()`, and changes nothing else in your source:
+`optimize.js` writes a minified copy of your source, with source maps, and strips `eval(opt())`. It does not change when anything re-renders, except a template wrapped in the deprecated `eval(opt())`:
 
 ```bash
-# Copy and optimize all files
-node vdx/tools/optimize.js --input ./src --output ./dist
-
-# With minification and source maps
 node vdx/tools/optimize.js -i ./src -o ./dist --minify --sourcemap
-
-# Only templates wrapped in eval(opt()), for incremental adoption
-node vdx/tools/optimize.js -i ./src -o ./dist --wrapped-only
 ```
 
-What it isolates, and where a build can differ from its source, is in [optimization.md](optimization.md).
+More in [optimization.md](optimization.md).
 
 ### Linting
 
@@ -1851,7 +1841,7 @@ What it isolates, and where a build can differ from its source, is in [optimizat
 node vdx/tools/optimize.js --lint-only -i ./src
 ```
 
-This checks the template bindings and class components, and reports a name captured by a hand-written `contain()` as an error. The exit code is 2 when there is an error.
+This checks the template bindings and class components, and reports a name captured by a hand-written `contain()`. The exit code is 2 when there is an error.
 
 ### Critical: Read State Inside contain()
 
@@ -1899,13 +1889,12 @@ template() {
 
 | Technique | Use When | Benefit |
 |-----------|----------|---------|
-| `opt()` (deprecated) | Many reactive expressions in one template | Isolates each expression; prefer `optimize.js` |
+| `opt()` (deprecated) | Many reactive expressions in one template | Writes the `contain()` calls for you; prefer your own |
 | `contain()` | High-frequency updates mixed with expensive content | Isolates update scope |
 | `memoEach()` | Expensive item templates | Caches rendered items |
 | `rafThrottle()` | Scroll/resize handlers | Limits to 60fps max |
 | `cl-virtual-list` | Lists with 500+ items | Only renders visible items |
 | `untracked()` | Objects with many unused properties | Skips reactive proxying entirely |
-| `optimize.js` | A large template you do not want to split | Isolates each expression at build time |
 
 **Note:** Array iteration and `sort()`/`reverse()` are optimized automatically - no special handling needed.
 
