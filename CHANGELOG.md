@@ -47,6 +47,8 @@ you have.
   string in a script as written. Pages come out a little larger.
 - `optimize.js -m` keeps one space between two elements (`<b>a</b> <i>b</i>` showed `ab`), and the one before
   a `$` or a `}` in a template's text (`<b>Total</b> $5`).
+- What a `memoEach()` row made itself (an element of your own) goes with the `when()` branch it was in, also when
+  nothing was shown in between.
 - `<p>&nbsp;</p>` shows its nonbreaking space, also between the tags of a component.
 - An `.mjs` file that only parses as a classic script fails the build.
 - A `vdx-lint-disable-next-line` that is text in a template or in an attribute, not a comment, no longer

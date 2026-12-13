@@ -121,7 +121,7 @@ describe('when() - function form over contain()', function (it) {
         const { el, write } = await mount((s, label) => html`<i>${label}</i>${when(s.state.on, () => contain(() => { runs++; return html`<b>${s.state.t}</b>`; }), () => contain(() => 'off'))}`);
         const b = el.querySelector('b');
         runs = 0;
-        await write(s => { s.label = 'z'; });
+        assert.deepEqual(await write(s => { s.label = 'z'; }), { runs: 1, text: 'z0' });
         assert.equal(runs, 0, 'not re-run');
         assert.equal(el.querySelector('b'), b, 'same node');
         el.remove();
@@ -157,7 +157,7 @@ describe('when() - a flip replaces the branch', function (it) {
                 inputs.push(el.querySelector('input'));
             }
             el.remove();
-            assert.deepEqual([seen, inputs.map((x, i) => x === inputs[i - 1])], [['aa', 'bb', 'bb', 'aa'], [false, false, true, false]], shape);
+            assert.deepEqual([seen, inputs.map((x, i) => !!x && x === inputs[i - 1]), inputs.filter(Boolean).length], [['aa', 'bb', 'bb', 'aa'], [false, false, true, false], 4], shape);
         }
     });
     it('a whole template with one branch, and a renderError() that is one', async () => {
@@ -185,11 +185,31 @@ describe('when() - a flip replaces the branch', function (it) {
         assert.deepEqual(seen, ['A', 'B', 'A']);
     });
     it('a contain() that runs again on the same branch keeps its row cache', async () => {
-        let runs = 0;
+        let runs = 0, boundary = 0;
         const list = [{ id: 1 }];
-        const { el, write } = await mount(s => html`<p>${contain(() => { void s.state.t; return when(true, () => memoEach(list, () => { runs++; return html`<b>x</b>`; }, i => i.id)); })}</p>`);
+        const { el, write } = await mount(s => html`<p>${contain(() => { boundary++; void s.state.t; return when(true, () => memoEach(list, () => { runs++; return html`<b>x</b>`; }, i => i.id)); })}</p>`);
         for (const t of [1, 2, 3]) await write(s => { s.t = t; });
         el.remove();
-        assert.equal(runs, 1);
+        assert.deepEqual([boundary, runs], [4, 1]);
+    });
+    it('a list written straight into the slot takes no rows from the contain() that was there', async () => {
+        const list = (label) => memoEach([1], () => html`<b>${label}</b>`, i => i);
+        const { el, write } = await mount(s => html`<p>${s.state.on ? contain(() => list('old')) : list('new')}</p>`);
+        const seen = [el.textContent];
+        await write(s => { s.on = false; });
+        seen.push(el.textContent);
+        el.remove();
+        assert.deepEqual(seen, ['old', 'new']);
+    });
+    it('what a row made goes with its branch, also when the branch between is empty', async () => {
+        for (const wrap of [v => v(), v => contain(v)]) {
+            const { el, write } = await mount(s => html`<p>${wrap(() => when(s.state.on, () => memoEach([1], () => html`<b>${document.createElement('input')}</b>`, i => i)))}</p>`);
+            const first = el.querySelector('input');
+            await write(s => { s.on = false; });
+            await write(s => { s.on = true; });
+            const again = el.querySelector('input');
+            el.remove();
+            assert.deepEqual([!!first, !!again, again === first], [true, true, false]);
+        }
     });
 });
