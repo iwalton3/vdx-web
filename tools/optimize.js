@@ -32,6 +32,8 @@ import {
     lintTemplates,
     serializeRegistry,
     isDefaultExcluded as isTemplateLintExcluded,
+    slotsInTags,
+    suppressions,
 } from './template-lint.js';
 import { tokenize, allTokens, minify, rewriteEmbedded, TokenizeError } from './js-tokens.js';
 
@@ -105,7 +107,7 @@ function parseArgs() {
                 options.includeTests = true;
                 break;
             case '--disable':
-                // Comma-separated template-lint check ids (e.g. t1-handler)
+                // Comma-separated check ids (e.g. t1-handler)
                 for (const id of (args[++i] || '').split(',')) {
                     if (id.trim()) options.disable.add(id.trim());
                 }
@@ -160,7 +162,7 @@ Options:
                     verbatim, as they are
                     e.g. --exclude bundle-demo,tests
   --templates-only  Run only the template binding lint (implies --lint-only)
-  --disable         Comma-separated template-lint check ids to skip
+  --disable         Comma-separated check ids to skip
                     e.g. --disable t1-handler
   --include-tests   Template-lint tests/ trees too (skipped by default -
                     they contain deliberate error cases)
@@ -175,7 +177,7 @@ What the build does:
   2. With --minify, minifies, with source maps
   3. Checks that each .js file, and each page script it changed, parses
 
-Captured names (lint): contain() re-runs without the template, so the name freezes
+Captured names (lint): contain() re-runs without the template, so a copy of state can be old in it
     const { count } = this.state;
     \${contain(() => html\`\${count}\`)}        // read this.state.count in there
 
@@ -184,12 +186,16 @@ The output needs no 'unsafe-eval' in its CSP.
 }
 
 // =============================================================================
-// Captured names: a local of template() read inside a hand-written contain()
+// Captured names: state a template() copies outside a hand-written contain() and uses inside it
 // =============================================================================
+
+const CAPTURE = 'c1-capture';
 
 const isP = (t, ...vs) => !!t && t.t === 'p' && vs.includes(t.v);
 const isId = (t, ...vs) => !!t && t.t === 'id' && vs.includes(t.v);
 const isMember = (t) => isP(t, '.', '?.');
+const isKey = (toks, k) => isP(toks[k + 1], ':') && isP(toks[k - 1], '{', ',');
+const isCall = (toks, k) => isP(toks[k], '(') && (toks[k - 1]?.operand || isP(toks[k - 1], '?.'));
 
 /** Index of the bracket that closes the one at toks[i]. */
 function closing(toks, i) {
@@ -200,88 +206,120 @@ function closing(toks, i) {
     return i;
 }
 
-function startsFunction(toks, i) {
-    if (isId(toks[i], 'async')) i++;
-    return isId(toks[i], 'function') || (toks[i]?.t === 'id' && isP(toks[i + 1], '=>'))
-        || (isP(toks[i], '(') && isP(toks[closing(toks, i) + 1], '=>'));
+function unwrap(toks) {
+    while (isP(toks[0], '(') && closing(toks, 0) === toks.length - 1) toks = toks.slice(1, -1);
+    return toks;
 }
 
-/** The whole of this.state or of a store: reads through it are tracked where they happen. */
-const isLive = (path) => /^this\.(?:state|stores(?:\.[\w$]+(?:\.state)?)?)$/.test(path);
+/** Is the whole of toks one function? */
+function isFunction(toks) {
+    const i = isId(toks[0], 'async') ? 1 : 0;
+    if (isId(toks[i], 'function')) return closing(toks, toks.findIndex(t => isP(t, '{') && t.body)) === toks.length - 1;
+    return isP(toks[(isP(toks[i], '(') ? closing(toks, i) : i) + 1], '=>');
+}
+
+/** The path off `this` at toks[k]: { keys, end }, keys being ['state', 'a', '0'] with null for a computed one. */
+function pathAt(source, toks, k) {
+    if (!isId(toks[k], 'this')) return null;
+    const keys = [];
+    for (let end = k + 1; ;) {
+        const at = isMember(toks[end]) ? end + 1 : end;
+        if (at > end && toks[at]?.t === 'id') keys.push(toks[at].v);
+        else if (isP(toks[at], '[')) keys.push(closing(toks, at) === at + 2 ? keyOf(source, toks[at + 1]) : null);
+        else return { keys, end };
+        end = (isP(toks[at], '[') ? closing(toks, at) : at) + 1;
+    }
+}
+const keyOf = (source, t) => t.t === 'str' ? source.slice(t.s + 1, t.e - 1) : t.t === 'num' ? source.slice(t.s, t.e) : null;
+const isState = (keys) => keys[0] === 'state' || keys[0] === 'stores';
+/** The whole of this.state or of a store: a read through it is tracked where it happens. */
+const isLive = (keys) => isState(keys) && (keys.length === 1 || (keys[0] === 'stores' && (keys.length === 2 ? keys[1] !== null : keys.length === 3 && keys[2] === 'state')));
+/** Can two paths be the same state? They name one key of this.state, or one store. */
+const sameState = (a, b) => [0, 1].every(i => a[i] == null || b[i] == null || a[i] === b[i]);
 
 /**
- * What an initialiser takes from state: null (nothing, or a function), { path } for exactly a path
- * off this.state or this.stores, else { sure } - sure when a member is read there and then, not when
- * the read is in a function or all of this.state is handed to something.
+ * What an initialiser takes from state: null (nothing, or a function), 'live', or { sure, paths } - sure
+ * for state or a value computed from it without a call, not for what another such name is used in.
  */
-function heldState(toks) {
-    if (startsFunction(toks, 0)) return null;
-    let found = null, inFunction = false;
-    const flat = [...allTokens(toks)];
-    for (let k = 0; k < flat.length; k++) {
-        if (isP(flat[k], '=>') || isId(flat[k], 'function')) inFunction = true;
-        if (!isId(flat[k], 'this') || !isMember(flat[k + 1]) || !isId(flat[k + 2], 'state', 'stores')) continue;
-        let path = 'this', end = k + 1;
-        for (; isMember(flat[end]) && flat[end + 1]?.t === 'id'; end += 2) path += '.' + flat[end + 1].v;
-        if (k === 0 && end === flat.length) return { path };
-        found = { sure: !!found?.sure || (!inFunction && (!isLive(path) || isP(flat[end], '['))) };
-    }
-    return found;
+function copied(source, init, valueOf) {
+    if (!init.length || isFunction(init)) return null;
+    const whole = pathAt(source, init, 0);
+    if (init.length === (whole ? whole.end : 1) && (whole ? isLive(whole.keys) : valueOf(init[0]) === 'live')) return 'live';
+    const flat = [...allTokens(init)], paths = [];
+    let sure = true, derived = false;
+    flat.forEach((t, k) => {
+        const path = pathAt(source, flat, k);
+        if (path && isState(path.keys)) {
+            paths.push(isP(flat[path.end], '(') ? path.keys.slice(0, -1) : path.keys);      // not the method called
+            if (isLive(path.keys)) sure = false;
+        }
+        else if (t.t === 'id' && !isMember(flat[k - 1]) && !isKey(flat, k) && valueOf(t)) derived = true;
+        else if (isCall(flat, k)) sure = false;
+    });
+    return derived || paths.length ? { sure: sure && !derived, paths } : null;
 }
 
-/** The names a pattern binds, each with the path it takes when `path` (what is destructured) is known. */
-function* patternNames(toks, i, path) {
-    if (toks[i].t === 'id') { yield { t: toks[i], path }; return; }
+/** The names a pattern binds, each with its path when that of what is destructured is known. */
+function* patternNames(source, toks, i, keys) {
+    if (toks[i].t === 'id') { yield { t: toks[i], keys }; return; }
     const end = closing(toks, i), object = isP(toks[i], '{');
-    for (let k = i + 1; k < end; k++) {
+    for (let k = i + 1, n = 0; k < end; k++, n++) {
         if (isP(toks[k], ',')) continue;
-        let key = null;
-        const rest = isP(toks[k], '...');
-        if (rest) k++;
-        else if (object && isP(toks[k], '[')) k = closing(toks, k) + 2;      // a computed key
-        else if (object) { key = toks[k].v; if (isP(toks[k + 1], ':')) k += 2; }
-        const names = [...patternNames(toks, k, path && key ? `${path}.${key}` : null)];
+        let key = object ? toks[k].v ?? keyOf(source, toks[k]) : String(n);
+        if (isP(toks[k], '...')) { key = null; k++; }
+        else if (object && isP(toks[k], '[')) { key = null; k = closing(toks, k) + 2; }
+        else if (object && isP(toks[k + 1], ':')) k += 2;
+        yield* patternNames(source, toks, k, keys ? [...keys, key] : null);
         if (isP(toks[k], '{', '[')) k = closing(toks, k);
-        const withDefault = isP(toks[k + 1], '=');
-        for (const n of names) yield withDefault ? { ...n, withDefault } : n;
         while (k + 1 < end && !isP(toks[k + 1], ',')) k = isP(toks[k + 1], '(', '[', '{') ? closing(toks, k + 1) : k + 1;
     }
 }
 
-/** Index just past the initialiser that starts at toks[i]. */
-function endOfInitialiser(toks, i, to) {
+/** Index just past the expression that starts at toks[i]. */
+function endOfExpression(toks, i, to) {
     for (let k = i; k < to; k++) {
         const t = toks[k], prev = toks[k - 1];
         if (isP(t, ',', ';', ')', ']', '}')) return k;
-        if (k > i && t.nl && (prev.operand || prev.arrow) && (t.t === 'id' ? !isId(t, 'in', 'instanceof') : t.t === 'num' || t.t === 'str')) return k;
+        if (k > i && t.nl && (prev.operand || prev.arrow) && (t.t === 'id' || isP(t, '!', '~', '++', '--'))) return k;
         if (isP(t, '(', '[', '{')) k = closing(toks, k);
     }
     return to;
 }
 
 /** The body of every template(): a method, a property, a prototype assignment, with or without eval(opt()). */
-function* templateBodies(toks) {
+function* templateBodies(source, toks) {
     for (let i = 0; i < toks.length; i++) {
-        if (toks[i].t === 'tpl') for (const ex of toks[i].exprs) yield* templateBodies(ex.tokens);
-        if (!isId(toks[i], 'template')) continue;
+        if (toks[i].t === 'tpl') for (const ex of toks[i].exprs) yield* templateBodies(source, ex.tokens);
+        if (!isId(toks[i], 'template') && keyOf(source, toks[i]) !== 'template') continue;
         let k = i + 1;
-        while (isP(toks[k], ':', '=', '(', ')', '=>') || isId(toks[k], 'eval', 'opt', 'function')) k++;
+        for (;;) {
+            if (isP(toks[k], ':', '=', '=>', ']') || isId(toks[k], 'async', 'function')) k++;
+            else if (isId(toks[k], 'eval', 'opt') && isP(toks[k + 1], '(')) k += 2;
+            else if (isP(toks[k], '(')) k = closing(toks, k) + 1;
+            else break;
+        }
         if (isP(toks[k], '{') && toks[k].body) yield { toks, from: k + 1, to: closing(toks, k) };
     }
 }
 
 const ASSIGN = ['=', '+=', '-=', '*=', '/=', '??=', '||=', '&&=', '++', '--'];
+const ROW = { sure: false, row: true, paths: [] };
+const HANDED = /^<[a-z][^\s>]*-|\son-[^\s=]+\s*=\s*["']?$/i;      // a prop of a component, or a handler
 
 /**
- * A name template() takes from state and a contain() reads freezes there: the boundary re-runs without
- * the template. An error when that is certain. A name the template() binds or writes more than once
- * is only a warning, as is a read this cannot place: no scopes are resolved here. Not reported: the
- * whole of this.state or of a store, and a function (a name that is called).
+ * A contain() re-runs without the template, so state copied into a name outside it and used inside can
+ * keep an old value. An error says that pattern is there, not that the text will go stale: state, or
+ * a value computed from it without a call, shown or computed with in a contain() that does not itself read that state. A warning:
+ * what a call returned, a member of the name, the name handed to a call, a handler or a prop, a name
+ * bound more than once or made from another, a row of each(). What it does not see is listed in
+ * docs/optimization.md; a missed spelling is a limit, an error on anything but a copy of state is a bug.
  */
 function lintCapturedNames(source) {
-    const issues = new Map();
-    for (const { toks: body, from: first, to: last } of templateBodies(tokenize(source))) {
-        const bindings = new Map(), boundAt = new Set(), reads = [];
+    if (!/\bcontain\b/.test(source)) return [];
+    const issues = new Map(), suppressed = suppressions(source);
+    for (const { toks: body, from: first, to: last } of templateBodies(source, tokenize(source))) {
+        const bindings = new Map(), boundAt = new Set(), reads = [], rows = new Set();
+        const valueOf = (t) => bindings.get(t.v)?.find(b => b.held)?.held;
         const bind = (t, scopeEnd, held = null) => {
             boundAt.add(t.s);
             if (!bindings.has(t.v)) bindings.set(t.v, []);
@@ -290,58 +328,79 @@ function lintCapturedNames(source) {
         const declare = (toks, k, to, scopeEnd) => {
             for (;;) {
                 const patEnd = isP(toks[k], '{', '[') ? closing(toks, k) : k;
-                const hasInit = isP(toks[patEnd + 1], '=');
-                const end = hasInit ? endOfInitialiser(toks, patEnd + 2, to) : patEnd + 1;
-                const from = hasInit ? heldState(toks.slice(patEnd + 2, end)) : null;
-                for (const { t, path, withDefault } of patternNames(toks, k, from?.path ?? null)) {
-                    let held = null;
-                    if (path && !isLive(path)) held = { path, sure: true, withDefault };
-                    else if (from && !path) held = { sure: from.path ? !isLive(from.path) : from.sure };
-                    bind(t, scopeEnd, held);
+                const end = isP(toks[patEnd + 1], '=') ? endOfExpression(toks, patEnd + 2, to) : patEnd + 1;
+                const init = unwrap(toks.slice(patEnd + 2, end)), path = pathAt(source, init, 0), value = copied(source, init, valueOf);
+                for (const { t, keys } of patternNames(source, toks, k, path?.end === init.length ? path.keys : null)) {
+                    const own = patEnd === k ? value : keys ? (isLive(keys) ? 'live' : isState(keys) && { sure: true, paths: [keys] }) : value && { sure: false, paths: [] };
+                    bind(t, scopeEnd, own || null);
                 }
                 if (!isP(toks[end], ',') || end >= to) return;
                 k = end + 1;
             }
         };
-        const walk = (toks, from, to, scopeEnd, boundary) => {
+        // st: ctx, the contain() these tokens run in; direct: no html`` since it began; attr: in an attribute;
+        // soft: a name here is handed to something, not shown
+        const walk = (toks, from, to, st) => {
+            let callEnd = -1, scopeEnd = st.scopeEnd;
+            const outer = [];
             for (let k = from; k < to; k++) {
-                const t = toks[k], prev = toks[k - 1], next = toks[k + 1];
-                if (t.t === 'tpl') { for (const ex of t.exprs) walk(ex.tokens, 0, ex.tokens.length, scopeEnd, boundary); continue; }
-                if (isP(t, '(')) {
+                const t = toks[k], prev = toks[k - 1], next = toks[k + 1], soft = st.soft || k < callEnd;
+                if (t.t === 'tpl') {
+                    const html = t.tag === 'html', tags = html ? slotsInTags(source, t) : [];
+                    t.exprs.forEach((ex, n) => walk(ex.tokens, 0, ex.tokens.length,
+                        { ...st, scopeEnd, direct: false, attr: html ? tags[n] : st.attr, soft: html ? HANDED.test(tags[n]) : soft }));
+                    continue;
+                }
+                if (isCall(toks, k)) callEnd = Math.max(callEnd, closing(toks, k));
+                if (isP(t, '(')) {                              // parameters, and what a catch binds
                     const after = toks[closing(toks, k) + 1];
-                    if (isP(after, '=>') || (isP(after, '{') && after.body)) {
-                        for (let j = k + 1; toks[j] !== after; j++) if (toks[j].t === 'id' && !isMember(toks[j - 1]) && !isP(toks[j + 1], ':')) bind(toks[j], scopeEnd);
+                    if (isP(after, '=>') || (isP(after, '{') && (after.body || isId(prev, 'catch')))) {
+                        for (let j = k + 1; toks[j] !== after; j++) {
+                            if (toks[j].t === 'id' && !isMember(toks[j - 1]) && !isP(toks[j - 1], '=') && !isP(toks[j + 1], ':')) bind(toks[j], scopeEnd, rows.has(t) ? ROW : null);
+                        }
                     }
                 }
-                if (isP(t, '{')) { const end = closing(toks, k); walk(toks, k + 1, end, toks[end].s, boundary); k = end; continue; }
-                if (t.t !== 'id' || (isMember(prev) && !(t.v === 'contain' && isId(toks[k - 2], 'html')))) continue;
-                if (isId(t, 'const', 'let', 'var') && (next.t === 'id' || isP(next, '{', '['))) { declare(toks, k + 1, to, scopeEnd); continue; }
-                if (t.v === 'contain' && isP(next, '(') && startsFunction(toks, k + 2)) {
-                    const end = closing(toks, k + 1);
-                    walk(toks, k + 2, end, scopeEnd, { call: t.s, start: next.e });
+                if (isP(t, '{')) { outer.push(scopeEnd); scopeEnd = toks[closing(toks, k)].s; }
+                if (isP(t, '}')) scopeEnd = outer.pop();
+                if (isId(t, 'contain') && isP(next, '(') && !st.attr) {
+                    const end = closing(toks, k + 1), arg = unwrap(toks.slice(k + 2, endOfExpression(toks, k + 2, end)));
+                    const ctx = st.ctx && st.direct ? st.ctx : { at: t.s, arg, sure: !isMember(prev) || isId(toks[k - 2], 'html') };
+                    if (isFunction(arg)) walk(arg, 0, arg.length, { ctx, direct: true, attr: false, soft: false, scopeEnd });
                     k = end;
                     continue;
                 }
-                if (boundAt.has(t.s) || (isP(next, ':') && isP(prev, '{', ','))) continue;
-                if (isP(next, '=>') || isP(next, ...ASSIGN)) { bind(t, scopeEnd); continue; }
-                if (boundary && !isP(next, '(')) reads.push({ name: t.v, at: t.s, boundary });
+                if (t.t !== 'id' || isMember(prev) || boundAt.has(t.s) || isKey(toks, k)) continue;
+                if (isId(t, 'const', 'let', 'var') && (next?.t === 'id' || isP(next, '{', '['))) {
+                    const head = isP(prev, '(') ? closing(toks, k - 1) : -1;                 // of a for
+                    declare(toks, k + 1, to, t.v === 'var' ? body[last].s : head < 0 ? scopeEnd : toks[isP(toks[head + 1], '{') ? closing(toks, head + 1) : head].s);
+                } else if (isP(next, '=>')) bind(t, scopeEnd, rows.has(t) ? ROW : null);
+                else if (isP(next, ...ASSIGN)) {
+                    bind(t, body[last].s, isP(next, '=') ? copied(source, toks.slice(k + 2, endOfExpression(toks, k + 2, to)), valueOf) : null);
+                } else if (isP(next, '(') || (isP(next, '?.') && isP(toks[k + 2], '(')) || next?.t === 'tpl') {
+                    if (isId(t, 'each', 'memoEach') && isP(next, '(')) rows.add(toks[endOfExpression(toks, k + 2, to) + 1]);
+                } else if (st.ctx) {
+                    reads.push({ t, ctx: st.ctx, shown: !soft && !isMember(next) && !isP(next, '[') && !(isP(prev, '(') && isP(next, ')'))
+                        && (!prev || isId(prev, 'return') || (prev.t === 'p' && !isP(prev, '{', ';', '}', '...'))) });
+                }
             }
         };
-        walk(body, first, last, body[last].s, null);
-        for (const { name, at, boundary } of reads) {
-            const all = bindings.get(name) || [];
-            const held = all.find(b => b.held && b.at < boundary.start && at < b.scopeEnd)?.held;
-            const key = `${boundary.call}:${name}`;
-            if (!held || issues.has(key)) continue;
-            const { path, withDefault } = held, from = path ? path + (withDefault ? ' with a default' : '') : 'computed from state';
-            const fix = path && !withDefault ? `read ${path} inside the contain()` : 'compute it inside the contain()';
-            issues.set(key, {
-                line: source.slice(0, boundary.call).split('\n').length, variable: name,
-                severity: held.sure && all.length === 1 ? 'error' : 'warn',
-                message: held.sure && all.length === 1 ? `contain() captures '${name}' (${from}), which freezes there: ${fix}`
-                    : `contain() may capture '${name}' (${from}), which would freeze there: ${fix}`
-                        + (all.length > 1 ? `. '${name}' is bound or written more than once in this template()` : ''),
+        walk(body, first, last, { ctx: null, scopeEnd: body[last].s });
+        for (const { t, ctx, shown } of reads) {
+            const all = bindings.get(t.v) || [], line = source.slice(0, ctx.at).split('\n').length, key = `${ctx.at}:${t.v}`;
+            const held = all.find(b => b.held && b.held !== 'live' && b.at < ctx.at && t.s < b.scopeEnd)?.held;
+            if (!held || suppressed(line, CAPTURE)) continue;
+            const follows = [...allTokens(ctx.arg)].some((_, k, arg) => {
+                const read = pathAt(source, arg, k);
+                return read && isState(read.keys) && !isP(arg[read.end], ...ASSIGN) && held.paths.some(p => sameState(p, read.keys));
             });
+            const severity = held.sure && all.length === 1 && ctx.sure && shown && !bindings.has('contain') && !follows ? 'error' : 'warn';
+            if (severity === 'warn' && issues.has(key)) continue;
+            const from = held.paths.map(p => 'this' + p.map(x => x === null ? '[...]' : '.' + x).join('')).join(', ') || 'state';
+            issues.set(key, { line, checkId: CAPTURE, variable: t.v, severity,
+                message: severity === 'error' ? `'${t.v}' copies ${from} outside this contain() and is used inside it. A contain() re-runs without the template, so the copy can be old: read the state, and what it depends on, inside the contain()`
+                    : held.row ? `'${t.v}' is a row of a list, used in a contain() inside that row: when the row is replaced under the same key, or moves, the contain() keeps the old one. Use it outside the contain()`
+                    : `'${t.v}' may hold a copy of ${from} taken outside this contain() and used inside it, which can be old there: read the state inside the contain()`
+                        + (all.length > 1 ? `. '${t.v}' is bound more than once in this template()` : '') });
         }
     }
     return [...issues.values()];
@@ -1153,7 +1212,7 @@ function runLintOnly(inputDir, options) {
     const files = walkDirectory(inputDir);
     let errorCount = 0;
     let templateWarnCount = 0;
-    let filesWithIssues = 0;
+    let filesWithErrors = 0;
     let checked = 0;
 
     // Template lint pass 1: component registry over ALL js files (tags and
@@ -1186,7 +1245,7 @@ function runLintOnly(inputDir, options) {
 
         let issues = [];
         if (!options.templatesOnly && !refused) {
-            issues = lintCapturedNames(content);
+            issues = options.disable.has(CAPTURE) ? [] : lintCapturedNames(content);
             issues = issues.concat(lintClassComponentFields(content, relativePath));
             issues = issues.concat(lintLinkedConstructorWrites(content, relativePath));
         }
@@ -1208,7 +1267,7 @@ function runLintOnly(inputDir, options) {
         const infos = options.verbose ? issues.filter(i => i.severity === 'info') : [];
 
         if (errors.length + warns.length + infos.length > 0) {
-            filesWithIssues++;
+            if (errors.length > 0) filesWithErrors++;
             console.log(`\x1b[33m${relativePath}\x1b[0m`);  // Yellow filename
 
             const idTag = (issue) => issue.checkId ? `[${issue.checkId}] ` : '';
@@ -1244,7 +1303,7 @@ function runLintOnly(inputDir, options) {
         return 0;
     }
     console.log(`\x1b[31m✗ Found ${errorCount} ${what}(s)\x1b[0m`);
-    console.log(`\n  Total: ${errorCount} issue(s) in ${filesWithIssues} file(s)\n`);
+    console.log(`\n  Total: ${errorCount} issue(s) in ${filesWithErrors} file(s)\n`);
     return 2;
 }
 

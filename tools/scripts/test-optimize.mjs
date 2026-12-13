@@ -84,16 +84,24 @@ try {
         let file;
         for (const line of r.stdout.replace(/\x1b\[\d+m/g, '').split('\n')) {
             file = /^(c\d+)\.js$/.exec(line)?.[1] ?? file;
-            const m = /^\s+([✗⚠]) Line \d+: contain\(\) (?:may capture|captures) '(\w+)'/.exec(line);
-            if (m) (found[file] ??= []).push(`${m[1] === '✗' ? 'error' : 'warn'} ${m[2]}`);
+            const m = /^\s+([✗⚠]) (Line \d+: \[c1-capture\] '(\w+)'.*)/.exec(line);
+            if (m) (found[file] ??= []).push({ finding: `${m[1] === '✗' ? 'error' : 'warn'} ${m[3]}`, text: m[2] });
         }
-        cases.forEach(([name, want], i) => check(`capture lint: ${name}`, (found['c' + i] || []).join(', ') === want, `got "${found['c' + i] || ''}", want "${want}"`));
+        cases.forEach(([name, want, , says = /^/], i) => {
+            const got = found['c' + i] || [], list = got.map(g => g.finding).join(', ');
+            check(`capture lint: ${name}`, list === want && got.every(g => says.test(g.text)), `got "${list}", want "${want}" ${says}; ${got[0]?.text || ''}`);
+        });
+        check('capture lint: --disable c1-capture', !run('--disable', 'c1-capture').stdout.includes('c1-capture'));
         check('capture lint: an error exits 2, and --strict changes nothing', r.status === 2 && run('--strict').status === 2 && run('--strict').stdout === r.stdout, `exit ${r.status}`);
+        const mixed = path.join(tmp, 'capture-mixed');
+        fs.mkdirSync(mixed);
+        for (const level of ['error', 'warn']) fs.writeFileSync(path.join(mixed, level + '.js'), cases.find(c => c[1].startsWith(level))[2]);
+        check('the total counts the files that hold an error', /Total: 1 issue\(s\) in 1 file\(s\)/.test(spawnSync(process.execPath, [OPT, '-l', '-i', mixed], { encoding: 'utf8' }).stdout));
         const warnOnly = path.join(tmp, 'capture-warn');
         fs.mkdirSync(warnOnly);
         fs.writeFileSync(path.join(warnOnly, 'a.js'), cases.find(c => c[1].startsWith('warn'))[2]);
         const shown = spawnSync(process.execPath, [OPT, '-l', '-i', warnOnly], { encoding: 'utf8' });
-        check('capture lint: a warning is shown without --verbose and exits 0', shown.status === 0 && /⚠.*may capture/.test(shown.stdout), `exit ${shown.status}`);
+        check('capture lint: a warning is shown without --verbose and exits 0', shown.status === 0 && /⚠.*\[c1-capture\]/.test(shown.stdout), `exit ${shown.status}`);
     }
     // What the lint reads: a tests/ tree it skips cannot fail it, and nothing read is not a pass.
     {
