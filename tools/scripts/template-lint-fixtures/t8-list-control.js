@@ -19,6 +19,8 @@ class ListControl extends Component {
             <div>${(this.state.open && this.state.name) || html`<span>none</span>`}</div> <!-- LINT-EXPECT: t8-list-control /re-runs the whole template/ -->
             <div>${this.state.open ? this.state.n && 'yes' : html`<span>no</span>`}</div> <!-- LINT-EXPECT: t8-list-control /re-runs the whole template/ -->
             <div>${this.state.open && html`<span>hi</span>`}</div> <!-- LINT-EXPECT: t8-list-control /0 or NaN/ -->
+            <div>${this.state.open && ({ body: html`<b>hi</b>` }).body}</div> <!-- LINT-EXPECT: t8-list-control /0 or NaN/ -->
+            <div data-by=O'Reilly>${this.state.open ? html`<b>a</b>` : ''}</div> <!-- LINT-EXPECT: t8-list-control /re-runs the whole template/ -->
             <div>${this.state.open && html`<span title="${this.state.name ? 'a' : 'b'}">Sure? yes: no</span>`}</div> <!-- LINT-EXPECT: t8-list-control /0 or NaN/ -->
 
             <!-- Correct idioms and non-template expressions - must stay silent -->

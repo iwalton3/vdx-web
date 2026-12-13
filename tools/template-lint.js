@@ -166,21 +166,33 @@ function makeLineLookup(source) {
 // Template discovery
 // =============================================================================
 
-/** For each `${}` of an html`` token: '' in a content slot, else the tag or comment it is in, up to there. */
-export function slotsInTags(source, tpl) {
-    let at = '', tag = '';               // at: '' in text, '<' in a tag, '!' in a comment, or the open quote
-    return tpl.exprs.map((_, k) => {
-        const text = source.slice(tpl.quasis[k].s, tpl.quasis[k].e);
-        tag += text;
-        for (const { 0: m, index } of text.matchAll(/<!--|-->|<(?=[a-zA-Z/])|[>"']/g)) {
-            if (at === '!') { if (m === '-->') at = ''; }
-            else if (at === '') { if (m === '<' || m === '<!--') { at = m === '<' ? '<' : '!'; tag = text.slice(index); } }
-            else if (at === '<') { if (m === '>' || m === '-->') at = ''; else if (m === '"' || m === "'") at = m; }
-            else if (m === at) at = '<';
-        }
-        return at && tag;
-    });
+/**
+ * A template's static texts as the framework's parser reads them, or null where it refuses them. Tolerant: it
+ * parses through a sigil attribute (?attr, .prop, @evt, :attr), which the runtime throws on and t7 reports.
+ */
+function parseTemplate(texts) {
+    try { return htmlParse(texts.map(s => s.replace(/\\([`$\\])/g, '$1')), { tolerant: true }); } catch { return null; }
 }
+
+/**
+ * Where the parser put each of a template's `count` values: 'content', 'attribute', or 'handed' (to a
+ * component's prop or to a handler). '' where it drops the value: in a comment, a tag's name, after a stray `<`.
+ */
+function placesIn(tree, count) {
+    const places = Array(count).fill('');
+    const put = (place, ...slots) => { for (const slot of slots) if (slot !== undefined) places[slot] = place; };
+    const visit = (node) => {
+        put('content', node.slot);
+        for (const def of Object.values(node.attrs || {})) put(node.tag.includes('-') ? 'handed' : 'attribute', ...(def.slots || [def.slot]));
+        for (let def of Object.values(node.events || {})) for (; def; def = def._chainWith) put('handed', def.slot);
+        node.children?.forEach(visit);
+    };
+    if (tree) visit(tree);
+    return places;
+}
+
+/** placesIn() for the `${}` of an html`` token. */
+export const slotPlaces = (source, tpl) => placesIn(parseTemplate(tpl.quasis.map(q => source.slice(q.s, q.e))), tpl.exprs.length);
 
 /**
  * Every html`` template in a token list, nested ones included (inside ${...}
@@ -194,7 +206,6 @@ function findTemplates(source, tokens) {
         if (t.tag !== 'html') continue;
         const parts = t.quasis.map(q => ({ start: q.s, end: q.e }));
         const exprs = t.exprs.map(x => ({ start: x.s - 2, end: x.e + 1, inTag: false, tokens: x.tokens }));
-        slotsInTags(source, t).forEach((inTag, k) => { exprs[k].inTag = !!inTag; });
         out.push({ start: t.tagStart, end: t.e - 1, parts, exprs });
     }
     out.sort((a, b) => a.start - b.start);
@@ -920,8 +931,13 @@ export function suppressions(source) {
     };
     for (const t of allTokens(tokenize(source, { comments: true }))) {
         if (t.t === 'com') comment(source.slice(t.s, t.e).replace(/\*\/$/, ''), t.e);
-        else if (t.t === 'tpl' && t.tag === 'html') for (const q of t.quasis) {
-            for (const m of source.slice(q.s, q.e).matchAll(/<!--([^]*?)-->/g)) comment(m[1], q.s + m.index + m[0].length);
+        else if (t.t === 'tpl' && t.tag === 'html' && source.slice(t.s, t.e).includes('vdx-lint-disable-next-line')) {
+            let text = source.slice(t.s + 1, t.e - 1);        // with its ${} blanked: a comment may hold one
+            for (const { s, e } of t.exprs) text = text.slice(0, s - t.s - 3) + ' '.repeat(e - s + 3) + text.slice(e - t.s);
+            for (const m of text.matchAll(/<!--([^]*?)-->/g)) {
+                // in an attribute's value it is text: a value put there would not be content
+                if (placesIn(parseTemplate([text.slice(0, m.index), text.slice(m.index)]), 1)[0] === 'content') comment(m[1], t.s + 1 + m.index + m[0].length);
+            }
         }
     }
     return (line, checkId) => ids.has(line) && (ids.get(line)?.includes(checkId) ?? true);
@@ -969,6 +985,10 @@ export function lintTemplates(source, filePath, registry, options = {}) {
     const templates = scan.templates;
     if (templates.length === 0) return [];
     suppressed = suppressions(source);
+    for (const tpl of templates) {
+        tpl.tree = parseTemplate(tpl.parts.map(p => source.slice(p.start, p.end)));
+        placesIn(tpl.tree, tpl.exprs.length).forEach((place, k) => { tpl.exprs[k].inTag = place !== 'content'; });
+    }
 
     // Strings/comments blanked, ${} expression code kept - safe for structural
     // scanning (bracket matching, identifier lookups).
@@ -1016,19 +1036,8 @@ export function lintTemplates(source, filePath, registry, options = {}) {
         const confident = !!(h && !h.opaque && h.fullyResolved);
         const checkContext = confident && !isDetached(tpl);
 
-        // Build the strings array exactly as the runtime tag would see it
-        // (light unescape of the sequences that matter in HTML positions)
-        const parts = tpl.parts.map(p =>
-            source.slice(p.start, p.end).replace(/\\([`$\\])/g, '$1'));
-        let tree;
-        try {
-            // Tolerant: the runtime parser throws on Lit-style sigil attributes
-            // (?attr/.prop/@evt/:attr); here we want to parse through them so the
-            // T7-binding rule can report them with a helpful message.
-            tree = htmlParse(parts, { tolerant: true });
-        } catch {
-            continue; // malformed template HTML - never guess
-        }
+        const tree = tpl.tree;
+        if (!tree) continue; // malformed template HTML - never guess
 
         const templateSrc = source.slice(tpl.start, tpl.end);
         // The static text only: ${...} blanked, so a nested template's tags and
@@ -1400,7 +1409,7 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                         const v = expr.tokens[k].t === 'p' ? expr.tokens[k].v : '';
                         if (/^[)\]}]$/.test(v)) depth++;
                         else if (/^[([{]$/.test(v)) depth = Math.max(0, depth - 1);
-                        else if (!depth && /^(?:&&|\|\||\?\??|:)$/.test(v)) break;
+                        else if (!depth && /^(?:&&|\|\||\?\??|:)$/.test(v) && !(v === ':' && /^[{,]$/.test(expr.tokens[k - 2]?.v))) break;     // not a key's colon
                     }
                     report(line, 't8-list-control', 'warn', expr.tokens[k]?.v === '&&'
                         ? '&& returning html`` in a slot prints its left side when that is 0 or NaN - '

@@ -31,7 +31,7 @@ import {
     lintTemplates,
     serializeRegistry,
     isDefaultExcluded as isTemplateLintExcluded,
-    slotsInTags,
+    slotPlaces,
     suppressions,
 } from './template-lint.js';
 import { tokenize, allTokens, minify, minifyCSS, minifyMarkup, minifyEmbedded, TokenizeError, isP, isId, isMember, closing, evalOptCalls } from './js-tokens.js';
@@ -290,7 +290,6 @@ function* templateBodies(source, toks) {
 
 const ASSIGN = ['=', '+=', '-=', '*=', '/=', '??=', '||=', '&&=', '++', '--'];
 const ROW = { sure: false, row: true, paths: [] };
-const HANDED = /^<[a-z][^\s>]*-|\son-[^\s=]+\s*=\s*["']?$/i;      // a prop of a component, or a handler
 
 /**
  * A contain() re-runs without the template, so state copied into a name outside it and used inside can
@@ -332,9 +331,9 @@ function lintCapturedNames(source) {
             for (let k = from; k < to; k++) {
                 const t = toks[k], prev = toks[k - 1], next = toks[k + 1], soft = st.soft || k < callEnd;
                 if (t.t === 'tpl') {
-                    const html = t.tag === 'html', tags = html ? slotsInTags(source, t) : [];
+                    const html = t.tag === 'html', places = html ? slotPlaces(source, t) : [];
                     t.exprs.forEach((ex, n) => walk(ex.tokens, 0, ex.tokens.length,
-                        { ...st, scopeEnd, direct: false, attr: html ? tags[n] : st.attr, soft: html ? HANDED.test(tags[n]) : soft }));
+                        { ...st, scopeEnd, direct: false, attr: html ? places[n] !== 'content' : st.attr, soft: html ? places[n] === 'handed' : soft }));
                     continue;
                 }
                 if (isCall(toks, k)) callEnd = Math.max(callEnd, closing(toks, k));

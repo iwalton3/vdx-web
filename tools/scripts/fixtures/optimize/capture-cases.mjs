@@ -102,7 +102,9 @@ export const cases = [
     ['the callback in parentheses, a trailing comma', 'error n', C(N + 'return html`${contain((() => n),)}`;')],
     ['a parameter default reads it', 'error n', C(N + 'return html`${contain(() => html`${((x = n) => x)()}`)}`;')],
     ['after an arrow with a body and no semicolon', 'error n', C('const f = () => { go(); }\n ' + N + SHOW)],
-    ['a < and a quote in the text before it', 'error n', C(N + "return html`<p>1 < 2, it's ${contain(() => n)}</p>`;")],
+    ['an unquoted value with a quote in it before it', 'error n', C(N + "return html`<p data-by=O'Reilly>${contain(() => n)}</p>`;")],
+    ['a < in a <textarea> before it', 'error n', C(N + 'return html`<textarea>if (i <items) ${contain(() => n)}</textarea>`;')],
+    ['after a stray <, where the framework shows nothing', '', C(N + "return html`<p>1 < 2, it's ${contain(() => n)}</p>`;")],
     ['the stronger use decides', 'error n', C(N + 'return html`${contain(() => n.unit + " " + n)}`;')],
     // a warning: it may be right
     ['the contain() reads that state too', 'warn twice', C('const twice = this.state.n * 2; return html`${contain(() => html`${this.state.n} ${twice}`)}`;')],

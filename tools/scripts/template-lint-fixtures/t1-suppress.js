@@ -14,6 +14,12 @@ class SuppressDemo extends Component {
             <button on-click="wrongIdStillReported">bad</button> <!-- LINT-EXPECT: t1-handler -->
             // vdx-lint-disable-next-line
             <button on-click="textIsNoComment">bad</button> <!-- LINT-EXPECT: t1-handler -->
+            <!-- ${this.state.note}
+                vdx-lint-disable-next-line t1-handler -->
+            <button on-click="alsoDynamic">suppressed by a comment with a value in it</button>
+            <p title="
+            <!-- vdx-lint-disable-next-line -->
+            "><button on-click="attributeIsNoComment">bad</button></p> <!-- LINT-EXPECT: t1-handler -->
             ${
                 // vdx-lint-disable-next-line t1-handler
                 html`<button on-click="dynamicToo">suppressed from a JavaScript comment</button>`}
