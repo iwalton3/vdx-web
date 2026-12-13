@@ -86,6 +86,25 @@ try {
             const text = isJs ? js : data, r = inOut('page' + open.replace(/\W+/g, '-') + isJs, { 'p.html': `${open}${text}</script>` }, '-m');
             check(`page script ${open} is ${isJs ? 'built' : 'kept as written'}`, r.status === 0 && r.read('p.html') === `${open}${isJs ? built : data}</script>`, `exit ${r.status}: ${r.read('p.html')}`);
         }
+        // What a page script, a data block or a preserved element holds is its own text, markup or not.
+        for (const [name, page, want = page] of [
+            ['a <code> in JSON', '<script type="application/json">{"x":"<code>AA</code>"}</script>'],
+            ['a <style> in JSON', '<script type="application/json">{"x":"<style> a { color: red; } </style>"}</script>'],
+            ['a <pre> in two strings of a script', '<script>const x="<pre>";console.log("</pre>");</script>'],
+            ['a <textarea> with a <code> in it', '<textarea><code>a  b</code></textarea>'],
+            ['a < before a regex', '<script>console.log(1 < /script>/.test(s));</script>', '<script>console.log(1< /script>/.test(s));</script>'],
+            ['a string that only starts like an end tag', '<script>const s="</scripts>";</script>'],
+            ['the first of two type attributes decides', '<script type="text/plain" TYPE="module">const  z  =  1;</script>'],
+            ['a <style> of the page', '<style> a { color: red; } </style>', '<style>a{color:red}</style>'],
+            ['a classic script in sloppy mode', '<script>var  await = 010; with (Math) { var z = PI; }</script>', '<script>var await=010;with (Math){var z=PI;}</script>'],
+        ]) {
+            const r = inOut('own-' + name.replace(/\W+/g, '-'), { 'p.html': page }, '-m');
+            check(`page: ${name}`, r.status === 0 && r.read('p.html') === want, `exit ${r.status}: ${r.read('p.html')}`);
+        }
+        for (const [name, page] of [['an export in a classic script', '<script>  export const n = 3; </script>'], ['await in a classic script', '<script>  await 0; </script>'], ['with in a module', '<script type="module">  with (obj) {} </script>']]) {
+            const r = inOut('kind-' + name.replace(/\W+/g, '-'), { 'p.html': page }, '-m');
+            check(`page: ${name} does not parse`, r.status === 1 && /p\.html: inline <script>: SyntaxError/.test(r.log), `exit ${r.status}`);
+        }
         const r = inOut('page-broken', { 'p.html': '<script type="module">let x\n+1</script>' }, '-m');      // the minifier's known limit
         check('a page whose minified script does not parse is reported', r.status === 1 && /p\.html: inline <script>: SyntaxError/.test(r.log), `exit ${r.status}`);
     }
@@ -178,6 +197,9 @@ try {
             if (v.length > 4) { name += v[4]; if (map.names[name] === 'afterIcon') found = col; }
         }
         check('source map: a name after an astral character maps to its UTF-16 column', found !== -1 && found === out.indexOf('afterIcon'), `mapped column ${found}, the name is at ${out.indexOf('afterIcon')}`);
+        const sb = inOut('map-shebang', { 'a.js': '#!/usr/bin/env node\nconst ans = 42;\n' }, '-s');
+        const entry = new SourceMap(JSON.parse(sb.read('a.js.map'))).findEntry(1, sb.read('a.js').split('\n')[1].indexOf('ans'));
+        check('source map: a hashbang line moves the mappings down', entry.originalLine === 0 && entry.originalColumn === 6, JSON.stringify(entry));
         const sm = inOut('map-opt', { 'a.js': 'const t = eval(opt(() => html`${this.state.x}`)); const after = 1;\n' }, '-s');
         const m2 = JSON.parse(sm.read('a.js.map')), at = new SourceMap(m2).findEntry(0, sm.read('a.js').indexOf('after'));
         check('source map: a name after a stripped eval(opt()) maps to where the embedded source has it', at.originalColumn === m2.sourcesContent[0].indexOf('after'), `column ${at.originalColumn}, the name is at ${m2.sourcesContent[0].indexOf('after')}`);

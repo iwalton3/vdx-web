@@ -790,19 +790,16 @@ function minifyCSS(css) {
  */
 function minifyHTMLTemplate(html) {
     // Tags where whitespace must be preserved
-    const preserveTags = ['pre', 'code', 'script', 'style', 'textarea'];
     const preserved = [];
     let result = html;
 
     // Extract and preserve content from special tags
-    for (const tag of preserveTags) {
-        const regex = new RegExp(`(<${tag}[^>]*>)([\\s\\S]*?)(</${tag}>)`, 'gi');
-        result = result.replace(regex, (match, open, content, close) => {
-            const placeholder = `__PRESERVE_${preserved.length}__`;
-            preserved.push(match);
-            return placeholder;
-        });
-    }
+    // In one pass, so that a block inside another stays part of it
+    result = result.replace(/<(pre|code|script|style|textarea)(?=[\s>])[^>]*>[\s\S]*?<\/\1\s*>/gi, (match) => {
+        const placeholder = `__PRESERVE_${preserved.length}__`;
+        preserved.push(match);
+        return placeholder;
+    });
 
     // Remove HTML comments (<!-- ... -->)
     result = result.replace(/<!--[\s\S]*?-->/g, '');
@@ -851,23 +848,15 @@ function minifyHTMLTemplate(html) {
 function minifyHTMLFile(html) {
     let result = html;
 
-    // Minify inline <style> content
-    result = result.replace(/(<style[^>]*>)([\s\S]*?)(<\/style>)/gi, (match, open, css, close) => {
-        return open + minifyCSS(css) + close;
-    });
-
     // Collapse whitespace in HTML (but preserve <pre>, <code>, etc.)
-    const preserveTags = ['pre', 'code', 'textarea', 'script', 'style'];
     const preserved = [];
 
-    for (const tag of preserveTags) {
-        const regex = new RegExp(`(<${tag}[^>]*>[\\s\\S]*?</${tag}\\s*>)`, 'gi');
-        result = result.replace(regex, (match) => {
-            const placeholder = `__HTML_PRESERVE_${preserved.length}__`;
-            preserved.push(match);
-            return placeholder;
-        });
-    }
+    // In one pass, so that a block inside another stays part of it
+    result = result.replace(/<(pre|code|textarea|script|style)(?=[\s>])[^>]*>[\s\S]*?<\/\1\s*>/gi, (match, tag) => {
+        const placeholder = `__HTML_PRESERVE_${preserved.length}__`;
+        preserved.push(tag.toLowerCase() === 'style' ? match.replace(/^(<[^>]*>)([\s\S]*)(<\/[^>]*>)$/, (m, open, css, close) => open + minifyCSS(css) + close) : match);
+        return placeholder;
+    });
 
     // Remove HTML comments (<!-- ... -->)
     result = result.replace(/<!--[\s\S]*?-->/g, '');
@@ -1013,19 +1002,24 @@ function minifyCode(code, generateMap = false, filename = 'source.js', collapseH
 // A quoted attribute value may hold a `>`
 const PAGE_SCRIPT = /(<script(?=[\s/>])(?:"[^"]*"|'[^']*'|[^'">])*>)([\s\S]*?)(<\/script\s*>)/gi;
 
-/** Does this <script ...> tag hold JavaScript? Anything else (JSON, an import map, a text template) is kept as written. */
-function isInlineJs(openTag) {
+/** 'module' or 'script' for a <script ...> tag that holds JavaScript, else null: JSON, an import map, a text template is kept as written. */
+function scriptKind(openTag) {
     const attrs = new Map();
     for (const m of openTag.slice('<script'.length).matchAll(/([^\s=>"'/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
-        attrs.set(m[1].toLowerCase(), m[2] ?? m[3] ?? m[4] ?? '');
+        const name = m[1].toLowerCase();
+        if (!attrs.has(name)) attrs.set(name, m[2] ?? m[3] ?? m[4] ?? '');
     }
     const type = (attrs.get('type') || '').trim().toLowerCase();
-    return !attrs.has('src') && (type === '' || type === 'module' || /^(?:text|application)\/(?:x-)?(?:java|ecma)script$/.test(type));
+    if (attrs.has('src')) return null;
+    return type === 'module' ? type : type === '' || /^(?:text|application)\/(?:x-)?(?:java|ecma)script$/.test(type) ? 'script' : null;
 }
 
-/** The page with fn applied to the text of each inline script that is JavaScript. */
+/** The page with fn(text, kind) in place of the text of each inline script that is JavaScript. */
 function mapInlineScripts(html, fn) {
-    return html.replace(PAGE_SCRIPT, (all, open, js, close) => js.trim() && isInlineJs(open) ? open + fn(js) + close : all);
+    return html.replace(PAGE_SCRIPT, (all, open, js, close) => {
+        const kind = js.trim() && scriptKind(open);
+        return kind ? open + fn(js, kind) + close : all;
+    });
 }
 
 // =============================================================================
@@ -1074,6 +1068,7 @@ function processJsFile(inputPath, outputPath, options) {
     // Restore shebang if present
     if (shebang) {
         content = shebang + content;
+        if (sourceMap) sourceMap.mappings = ';' + sourceMap.mappings;
     }
 
     if (!options.dryRun) {
@@ -1106,10 +1101,11 @@ function processHtmlFile(inputPath, outputPath, options) {
     const originalSize = content.length;
 
     let broken = null;
-    content = mapInlineScripts(content, (js) => {
+    content = mapInlineScripts(content, (js, kind) => {
         let out = stripEvalOptCalls(js);
-        if (options.minify) out = minifyCode(minifyEmbeddedContent(out), false, 'source.js', false).code;
-        if (out !== js) broken ??= parseError(out);
+        if (options.minify) out = minifyCode(minifyEmbeddedContent(out), false, 'source.js', false).code
+            .replace(/<(?=\/script[\s/>])/gi, '< ');    // `a < /script/`: an end tag the source did not hold
+        if (out !== js) broken ??= parseError(out, kind);
         return out;
     });
 

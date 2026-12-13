@@ -1212,19 +1212,16 @@ function minifyCSS(css) {
  * Removes comments, collapses whitespace, preserves pre/code/script/style/textarea.
  */
 function minifyHTMLTemplate(html) {
-    const preserveTags = ['pre', 'code', 'script', 'style', 'textarea'];
     const preserved = [];
     let result = html;
 
     // Extract and preserve content from special tags
-    for (const tag of preserveTags) {
-        const regex = new RegExp(`(<${tag}[^>]*>)([\\s\\S]*?)(</${tag}>)`, 'gi');
-        result = result.replace(regex, (match) => {
-            const placeholder = `__PRESERVE_${preserved.length}__`;
-            preserved.push(match);
-            return placeholder;
-        });
-    }
+    // In one pass, so that a block inside another stays part of it
+    result = result.replace(/<(pre|code|script|style|textarea)(?=[\s>])[^>]*>[\s\S]*?<\/\1\s*>/gi, (match) => {
+        const placeholder = `__PRESERVE_${preserved.length}__`;
+        preserved.push(match);
+        return placeholder;
+    });
 
     // Remove HTML comments
     result = result.replace(/<!--[\s\S]*?-->/g, '');
