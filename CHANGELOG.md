@@ -49,7 +49,7 @@ you have.
 - A `contain()` in an element that is taken out of the page and put back goes on updating. A template
   whose first build throws no longer leaves the `contain()`s before the throw running.
 - `optimize.js -m` copies a page as it is, with its scripts and styles, so nothing in it can be lost. CSS loses only
-  comments and excess whitespace: `calc(1px + 2px)`, `.a :hover`, strings, escapes and `/*! licences */` come out
+  comments and excess whitespace: `calc(1px + 2px)`, `.a :hover`, strings, escapes, an unquoted `url()` and `/*! licences */` come out
   right. A `styles:` block with a backslash in it is left as written.
 - `optimize.js -m` changes the text of an `html`` template only where VDX's own parser reads the same from the
   result: attribute values, nonbreaking spaces, `<pre>` and `<textarea>` cut by a `${}` are kept, and so is one

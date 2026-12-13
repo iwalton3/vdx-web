@@ -583,9 +583,10 @@ export function rewriteEmbedded(src, { css }) {
 // Minified CSS - whitespace and comments only
 // =============================================================================
 
-// Kept as written: a string, an escape with the one whitespace that ends it (`.\31  a`: the second
-// space is the combinator), a licence. Then a run of whitespace and comments.
-const CSS_RUN = /("(?:\\(?:\r\n|[^])|[^"\\\n])*"|'(?:\\(?:\r\n|[^])|[^'\\\n])*'|\\(?:[\da-f]{1,6}(?:\r\n|[ \t\r\n\f])?|[^])|\/\*![^]*?\*\/)|(?:[ \t\r\n\f]|\/\*(?!!)[^]*?\*\/)+/gi;
+// Kept as written: a string, an unquoted url( ) (a slash and a star in it are its text, no comment), an
+// escape with the one whitespace that ends it (`.\31  a`: the second space is the combinator), a licence.
+// Then a run of whitespace and comments.
+const CSS_RUN = /(url\([ \t\r\n\f]*[^"' \t\r\n\f)][^)]*\)|"(?:\\(?:\r\n|[^])|[^"\\\n])*"|'(?:\\(?:\r\n|[^])|[^'\\\n])*'|\\(?:[\da-f]{1,6}(?:\r\n|[ \t\r\n\f])?|[^])|\/\*![^]*?\*\/)|(?:[ \t\r\n\f]|\/\*(?!!)[^]*?\*\/)+/gi;
 
 /**
  * CSS with its comments (but a `/*!` licence), indentation, blank lines and repeated spaces out. A space

@@ -198,6 +198,8 @@ try {
             ['a hexadecimal escape ends at one space (F12)', '.\\31  a  {color:red}', '.\\31  a {color:red}'],
             ['an escaped quote opens no string', '.a\\"  b  {}  .c\\"  d {}', '.a\\" b {} .c\\" d {}'],
             ['a string continued over a CR LF (F15)', 'a::after{content:"one\\\r\n  two"}  b{}', 'a::after{content:"one\\\r\n  two"} b{}'],
+            ['an unquoted url() is left whole: /* in it opens no comment', 'a{background:url(/png/*/foo.png)}  b{color:red}  /* note */  c{background:URL( a  b.png )}', 'a{background:url(/png/*/foo.png)} b{color:red} c{background:URL( a  b.png )}'],
+            ['a quoted url() is a string as before', 'a{background:url(  "a  /* b.png"  )}', 'a{background:url( "a  /* b.png" )}'],
             ['a licence stays (F57)', '/*! (c)  x */\n\n/* y */a  {}', '/*! (c)  x */\na {}'],
             ['a nonbreaking space at the end is no whitespace', '  a{}\u00a0 ', 'a{}\u00a0'],
         ]) {
