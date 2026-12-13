@@ -39,7 +39,9 @@ you have.
 
 - `cl-virtual-list` shows an item replaced or refetched under the same key; it kept the old row. If
   your app builds new item objects on every render, the visible rows now render each time.
-- `return when(cond, () => …)` as a whole `template()` renders; it was blank.
+- `return when(…)`, `contain(…)`, `each(…)` or `memoEach(…)` as a whole `template()` renders and updates; the first
+  was blank, two more showed nothing, and `each()` looped. A `template()` that returned
+  nothing the first time shows what it returns later, and one that returns text shows it.
 - A `contain()` in an element that is taken out of the page and put back goes on updating. A template
   whose first build throws no longer leaves the `contain()`s before the throw running.
 - `optimize.js -m` on pages and CSS takes out only comments and excess whitespace, so `calc(1px + 2px)`,

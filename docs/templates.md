@@ -631,6 +631,8 @@ ${when(condition, () => html`<a>...</a>`, () => html`<b>...</b>`)}
 
 **An inline ternary does not say which branch it shows.** Between templates written apart it replaces. Between two made by one helper, two `contain()` or two `memoEach()`, it patches or keeps the first: a field keeps its text, a `contain()` or a `memoEach()` row keeps the old branch. Use `when()` there. The same goes for a `when()` you hand to a component as a prop: the component gets the chosen template, not the branch.
 
+**A helper can be the whole `template()`**: `return when(…)`, `contain(…)`, `each(…)` or `memoEach(…)` render as they do in a slot, and so does text. A `template()` that returns nothing shows nothing, and what it returns later.
+
 **Nested conditionals:**
 ```javascript
 ${when(this.state.loading,
