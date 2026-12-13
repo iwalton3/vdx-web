@@ -581,16 +581,20 @@ export function rewriteEmbedded(src, { css }) {
 // Minified CSS - whitespace and comments only
 // =============================================================================
 
+// Kept as written: a string, an escape with the one whitespace that ends it (`.\31  a`: the second
+// space is the combinator), a licence. Then a run of whitespace and comments.
+const CSS_RUN = /("(?:\\(?:\r\n|[^])|[^"\\\n])*"|'(?:\\(?:\r\n|[^])|[^'\\\n])*'|\\(?:[\da-f]{1,6}(?:\r\n|[ \t\r\n\f])?|[^])|\/\*![^]*?\*\/)|(?:[ \t\r\n\f]|\/\*(?!!)[^]*?\*\/)+/gi;
+
 /**
- * CSS with its comments, indentation, blank lines and repeated spaces out. A space or a line break between
- * two things stays one: `calc(1px + 2px)` and `.a :hover` need theirs. Strings are kept.
+ * CSS with its comments (but a `/*!` licence), indentation, blank lines and repeated spaces out. A space
+ * or a line break between two things stays one: `calc(1px + 2px)` and `.a :hover` need theirs.
  */
 export function minifyCSS(css) {
-    return css.replace(/("(?:\\[^]|[^"\\\n])*"|'(?:\\[^]|[^'\\\n])*')|(?:[ \t\r\n\f]|\/\*[^]*?\*\/)+/g, (run, string) => {
-        if (string) return string;
+    return css.replace(CSS_RUN, (run, kept) => {
+        if (kept) return kept;
         const space = run.replace(/\/\*[^]*?\*\//g, '');
         return space === '' ? '/**/' : space.includes('\n') ? '\n' : ' ';       // `1px/**/2px` is two values
-    }).trim();
+    }).replace(/^[ \t\r\n\f]|[ \t\r\n\f]$/g, '');
 }
 
 // =============================================================================
@@ -686,5 +690,6 @@ function applyEdits(src, edits, texts) {
     });
 }
 
-/** `src` with its `styles:` blocks minified. */
-export const minifyEmbedded = (src) => rewriteEmbedded(src, { css: minifyCSS });
+/** `src` with its `styles:` blocks minified. One with a backslash is left as written: that is an escape of
+ *  JavaScript's first, and what it leaves may be one of CSS's. */
+export const minifyEmbedded = (src) => rewriteEmbedded(src, { css: (text) => text.includes('\\') ? text : minifyCSS(text) });

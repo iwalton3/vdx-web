@@ -16,7 +16,7 @@ node vdx/tools/optimize.js -i ./app -o ./dist -m -s
 
 `optimize.js` copies a source tree and:
 
-1. **Minifies** (`-m`). A `.js` file is fully minified. CSS loses its comments,
+1. **Minifies** (`-m`). A `.js` file is fully minified. CSS loses its comments (not a `/*!` licence),
    indentation, blank lines and repeated spaces. An `html`` template loses its comments, and each run of
    whitespace becomes one space or one line break: only where VDX's own template parser reads the same
    from the result, node for node, else that template is written as it is. So a comment between two texts

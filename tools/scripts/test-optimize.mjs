@@ -132,6 +132,19 @@ try {
         }
         const css = inOut('css', { 'a.css': '/* x */\n.a :hover,\n.b > .c  { width: calc(100% + 1px);   content: "a  /* b */  c" }\n\n\n.d{margin:1px/**/2px}\n' }, '-m').read('a.css');
         check('a .css file: comments and excess whitespace go, strings and the spaces CSS needs stay', css === '.a :hover,\n.b > .c { width: calc(100% + 1px); content: "a  /* b */  c" }\n.d{margin:1px/**/2px}', css);
+        for (const [name, from, to] of [
+            ['a hexadecimal escape ends at one space (F12)', '.\\31  a  {color:red}', '.\\31  a {color:red}'],
+            ['an escaped quote opens no string', '.a\\"  b  {}  .c\\"  d {}', '.a\\" b {} .c\\" d {}'],
+            ['a string continued over a CR LF (F15)', 'a::after{content:"one\\\r\n  two"}  b{}', 'a::after{content:"one\\\r\n  two"} b{}'],
+            ['a licence stays (F57)', '/*! (c)  x */\n\n/* y */a  {}', '/*! (c)  x */\na {}'],
+            ['a nonbreaking space at the end is no whitespace', '  a{}\u00a0 ', 'a{}\u00a0'],
+        ]) {
+            const got = inOut('css-' + name.replace(/\W+/g, '-'), { 'a.css': from }, '-m').read('a.css');
+            check(`a .css file: ${name}`, got === to, JSON.stringify(got));
+        }
+        const escaped = 'const o = { styles: `.\\\\31  a  { }  [title=\\"A  B\\"]  { }` }, p = { styles: `.b  { }` };';
+        const kept = inOut('css-embedded-escape', { 'a.js': escaped }, '-m').read('a.js');
+        check('styles: with a backslash in it is left as written, one without is not', kept === 'const o={styles:`.\\\\31  a  { }  [title=\\"A  B\\"]  { }`},p={styles:`.b { }`};', kept);
         const inline = inOut('tpl-inline', { 'a.js': 'const x = html`<b>a</b> <i>b</i>\n    <u>c</u>`;' }, '-m').read('a.js');
         check('html``: the space between two elements', inline === 'const x=html`<b>a</b> <i>b</i>\n<u>c</u>`;', inline);
         const advice = inOut('tpl-advice', { 'a.js': 'const x = html`<p>  <!-- ${a} -->  <b  x>  </b></p>`;' }, '-m');
