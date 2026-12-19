@@ -53,7 +53,7 @@ if (pendingLifecycleHolds>0) return;}
 const resolvers=nextRenderResolvers;nextRenderResolvers=[];for (const resolve of resolvers) resolve();}
 function nextRender(){return new Promise(resolve=>{nextRenderResolvers.push(resolve);scheduleFlush();});}
 function scheduleFlush(){if (flushScheduled||isFlushing) return;if (isDeferred()) return;flushScheduled=true;queueMicrotask(flushEffects);}
-function queueEffect(effect){if (effect._disposed) return;pendingEffects.add(effect);scheduleFlush();}
+const isRunningEffect=(effect)=>effectStack.includes(effect);function queueEffect(effect){if (effect._disposed) return;pendingEffects.add(effect);scheduleFlush();}
 let lateTimed=0;const lateTimedAdd=(n)=>{lateTimed+=n;};function dropDeps(effect){for (const dep of effect.deps) dep.delete(effect);effect.deps.clear();effect._lateKeep=false;}
 function lateListens(depTarget){const deps=targetMap.get(depTarget),s=deps&&deps.get('value');if (s) for (const e of s) if (e._lateTimer||e._lateKeep) return true;return false;}
 function hasPendingEffects(){return pendingEffects.size>0;}
@@ -387,7 +387,7 @@ const LATE_LOOPS=50;function landOne(effect){if (!effect._lateParked) return;unp
 if (!effect._disposed) queueEffect(effect);}
 loopBreaker.onTrip(()=>{for (const e of[...lateParked]) unpark(e);});function landDeferred(){landLate(false);}
 function landLate(paintOnly){if (!paintOnly) lateQueued=false;for (const e of[...lateParked]) if (!paintOnly||!e._lateTimer) landOne(e);}
-const landPainted=()=>{lateQueued=false;landLate(true);};function parkLate(effect){const o=effect._lateOpts;if (!o) return false;if (getActiveEffect()===effect) effect._lateSelf=true;if (!effect._lateParked){effect._lateParked=true;lateParked.add(effect);}
+const landPainted=()=>{lateQueued=false;landLate(true);};function parkLate(effect){const o=effect._lateOpts;if (!o) return false;if (isRunningEffect(effect)) effect._lateSelf=true;if (!effect._lateParked){effect._lateParked=true;lateParked.add(effect);}
 if (o.delay!==null){if (effect._lateTimer) clearTimeout(effect._lateTimer);else lateTimedAdd(1);effect._lateTimer=setTimeout(()=>{effect._lateTimer=0;lateTimedAdd(-1);landOne(effect);},o.delay);}else if (!lateQueued){lateQueued=true;afterPaint(landPainted);}
 return true;}
 const setLate=(effect,opts)=>{if (effect){effect._lateOpts=opts||null;effect._late=opts?parkLate:null;}};const DEFERRED_CHILDREN=Symbol('vdx:deferred-children');const VALUE_GETTER=Symbol('vdx:value-getter');function parseRawHTML(rawValue,inSvg=false){const tpl=document.createElement('template');tpl.innerHTML=rawValue.toString();if (inSvg){return fixSvgNamespace(tpl.content);}

@@ -90,12 +90,13 @@ const ZIPS = {
     },
     'vdx-tools': {
         title: 'VDX build & PWA tooling',
-        // Node scripts, no npm dependencies. optimize.js imports template-lint.js,
-        // which imports tools/js-tokens.js and lib/core/html-parser.js (its only lib
+        // Node scripts, no npm dependencies. optimize.js imports template-lint.js and
+        // internal-names.js; template-lint.js
+        // imports tools/js-tokens.js and lib/core/html-parser.js (its only lib
         // dep - self-contained), so those ship too; sw.js consumes the manifest
         // spider-deps.js generates.
         contents: ['tools/bundler-esm.js', 'tools/optimize.js', 'tools/template-lint.js',
-                   'tools/js-tokens.js', 'tools/parse-check.js', 'tools/spider-deps.js', 'tools/scripts/remove-opt.mjs',
+                   'tools/js-tokens.js', 'tools/parse-check.js', 'tools/internal-names.js', 'tools/spider-deps.js', 'tools/scripts/remove-opt.mjs',
                    'lib/core/html-parser.js', 'pwa'],
         readme: 'Build-time and PWA tooling (Node scripts, zero npm dependencies):\n' +
                 '  tools/bundler-esm.js   bundle the framework\'s lib/ into dist/ (not a bundler for your app)\n' +

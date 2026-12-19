@@ -264,6 +264,26 @@ describe('deferred() at the place of use', (it) => {
         }
     });
 
+    it('a place that writes what it reads through a getter is stopped too', async () => {
+        const stops = [];
+        let outside = 0;   // the write reads nothing: only the getter hears it
+        onLoopStop((e) => { stops.push(e.message); });
+        const onErr = (e) => e.preventDefault(); window.addEventListener('error', onErr);
+        const oe = console.error; console.error = () => {};
+        const el = await mount(class extends Component {
+            constructor(p) { super(p); this.state = { n: 0 }; }
+            get twice() { return this.state.n * 2; }
+            template() { return html`<b>${deferred(() => { const v = this.twice; this.state.n = ++outside; return v; })}</b>`; }
+        });
+        try {
+            const t0 = performance.now();
+            while (!stops.length && performance.now() - t0 < 4000) await sleep(50);
+            assert.equal(stops.length, 1, 'one stop');
+        } finally {
+            onLoopStop(null); console.error = oe; window.removeEventListener('error', onErr); el.remove();
+        }
+    });
+
     it('a place that re-parks itself a few times and then settles is not stopped', async () => {
         const stops = [];
         onLoopStop((e) => { stops.push(e.message); });
