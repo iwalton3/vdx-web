@@ -3,6 +3,7 @@
 import { describe, assert } from './test-runner.js';
 import { defineComponent, html, when, each, memoEach, Component, flushSync, deferred, landDeferred, createStore, onLoopStop } from '../../lib/framework.js';
 import { lateParkedCount } from '../../lib/core/template-renderer.js';
+import { reactive, createEffect } from '../../lib/core/reactivity.js';
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const land = () => { landDeferred(); flushSync(() => {}); };
@@ -218,6 +219,14 @@ describe('deferred() at the place of use', (it) => {
         assert.ok(/^deferred\(\) cannot be the list of memoEach\(\)/.test(got[1]), got[1]);
         assert.ok(/^deferred\(\) cannot be the condition of when\(\).*deferred\(\(\) => when/.test(got[2]), got[2]);
         assert.ok(/^deferred\(\) cannot be a list item template/.test(got[3]), got[3]);
+    });
+
+    it('when()\'s guard reads no marker off a reactive condition (no dependency on it)', () => {
+        const s = reactive({ user: { name: 'a' } });
+        const { effect, dispose } = createEffect(() => { when(s.user, 'yes', 'no'); });
+        const deps = effect.deps.size;
+        dispose();
+        assert.equal(deps, 1, 'only s.user');
     });
 
     it('given a value, not a function: a warning, and the value as it is', () => {
