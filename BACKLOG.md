@@ -150,6 +150,21 @@ The features below are from recall of Svelte 5; check them against its docs befo
       think bind: in thr future might want to get away from that, but am not certain yet of the
       specifics".
 
+## 1.4: text-field items that never reached this file (added 2026-12-15)
+
+- [ ] **Does `cl-textarea` still need to send `change` again on blur?** Owner, 2026-12-03
+      (`triage/2026-12-03-v1x-review-r9/owner.md`), on "cl-textarea's blur re-emit redundant;
+      cl-input-text/-password correct only on blur": "Agree, those items can get addressed in v1.4 unless
+      something severe is found in review." The textarea's field follows the page's value, so a correction
+      shows while typing and the re-send (`handleBlur()` in `ui/form/textarea.js`) may have no job left.
+      `cl-input-text` and `cl-input-password` still need theirs while they correct only on blur. Removing it
+      changes documented behaviour (`docs/componentlib.md`, the paragraph on a `change` listener that writes
+      the inner field).
+- [ ] **`cl-input-mask`: a rejected clear seems to leave the field empty.** By reading, not run: clear a
+      complete value, blur, and have the page's `change` listener call `reset('value')`. `reset()` in
+      `ui/form/input-mask.js` re-seeds only when every slot is filled, so an emptied field is not put back to
+      the page's value. A partial draft staying is documented; an emptied one is not. Start with a real-key row.
+
 ## 1.4: deferred value updates (r9, 2026-12-04)
 
 **Why it is needed.** 1.3 moves prop commits from the animation frame to a microtask. The rAF clock
