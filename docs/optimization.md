@@ -21,8 +21,10 @@ node vdx/tools/optimize.js -i ./app -o ./dist -m -s
    whitespace becomes one space or one line break: only where VDX's own template parser reads the same
    from the result, node for node, else that template is written as it is. So a comment between two texts
    stays (without it they would be one text), and attribute values, nonbreaking spaces and the text of
-   `<pre>`, `<code>`, `<textarea>`, `<title>`, `<style>` and `<script>` are kept. The build cannot
-   see your CSS or your code: text styled `white-space: pre`, or read with `textContent`, has its
+   `<pre>`, `<code>`, `<textarea>`, `<title>`, `<style>` and `<script>` are kept, also in a template
+   written in a `${}` inside one (`<pre>${html`…`}</pre>`, or a row of an `each()` there). The build cannot
+   see your CSS or your code: text styled `white-space: pre`, read with `textContent`, or in a template
+   built elsewhere and placed in a `<pre>` (`const row = html`…`;` then `<pre>${row}</pre>`), has its
    whitespace collapsed too. **A page (`.html`) is copied as it is**, its scripts and styles included.
    `-s` writes source maps for the `.js` files too.
 2. **Checks that each `.js` file parses**, an `.mjs` as a module. One that does not is not written, and the build

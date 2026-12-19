@@ -503,7 +503,8 @@ export function minify(src, options = {}) {
         if (!mark) { emit(src.slice(s, e)); return; }
         for (const line of src.slice(s, e).match(/[^\n]*\n|[^\n]+/g) || []) { mark(s, null); emit(line); s += line.length; }
     };
-    const emitTemplate = (t, edits) => {
+    // keep: in a ${} of a <pre>, <textarea>, <style>... of an outer template, whose text this template is
+    const emitTemplate = (t, edits, keep, own) => {
         let n = 0;
         emit('`');
         for (let k = 0; k < t.quasis.length; k++) {
@@ -517,12 +518,12 @@ export function minify(src, options = {}) {
             emitText(at, t.quasis[k].e);
             if (k < t.exprs.length) {
                 if (mark) mark(t.quasis[k].e, null);       // a line that holds only a ${} has no text to mark
-                emit('${'); walk(t.exprs[k].tokens, true); emit('}');
+                emit('${'); walk(t.exprs[k].tokens, true, keep || own[k]); emit('}');
             }
         }
         emit('`');
     };
-    const walk = (tokens, inExpr) => {
+    const walk = (tokens, inExpr, keep = false) => {
         let prev = null, kept = false;
         for (const t of tokens) {
             if (t.t === 'com') {
@@ -544,7 +545,8 @@ export function minify(src, options = {}) {
             kept = false;
             if (t.t === 'tpl') {
                 if (mark && !inExpr) mark(t.s, null);
-                emitTemplate(t, t.tag === 'html' ? templateEdits(src, t.quasis) : []);
+                const own = [];
+                emitTemplate(t, t.tag === 'html' && !keep ? templateEdits(src, t.quasis, own) : [], keep, own);
             } else if (mark && !inExpr) {
                 if (t.t === 'str' || t.t === 're') { mark(t.s, null); emit(src.slice(t.s, t.e)); }
                 else emitMarked(t.s, t.e);
@@ -569,7 +571,8 @@ export function rewriteEmbedded(src, { css }) {
             if (t.t !== 'tpl') continue;
             const prev = toks[k - 1], key = toks[k - 2], before = toks[k - 3];
             if (prev && prev.t === 'p' && prev.v === ':' && key && key.t === 'id' && key.v === 'styles'
-                && before && before.t === 'p' && (before.v === '{' || before.v === ',') && t.exprs.length === 0) {
+                && before && before.t === 'p' && (before.v === '{' || before.v === ',') && t.exprs.length === 0
+                && (!toks[k + 1] || (toks[k + 1].t === 'p' && (toks[k + 1].v === ',' || toks[k + 1].v === '}')))) {   // the whole value
                 edits.push({ s: t.s + 1, e: t.e - 1, text: css(src.slice(t.s + 1, t.e - 1)) });
             }
             for (const ex of t.exprs) visit(ex.tokens);
@@ -593,10 +596,13 @@ const CSS_RUN = /(url\([ \t\r\n\f]*[^"' \t\r\n\f)][^)]*\)|"(?:\\(?:\r\n|[^])|[^"
  * or a line break between two things stays one: `calc(1px + 2px)` and `.a :hover` need theirs.
  */
 export function minifyCSS(css) {
-    return css.replace(CSS_RUN, (run, kept) => {
-        if (kept) return kept;
+    let openEscape = -1;      // where a hexadecimal escape with no whitespace of its own ended
+    return css.replace(CSS_RUN, (run, kept, at) => {
+        if (kept) { if (/^\\[\da-f]+$/i.test(kept)) openEscape = at + run.length; return kept; }
         const space = run.replace(/\/\*[^]*?\*\//g, '');
-        return space === '' ? '/**/' : space.includes('\n') ? '\n' : ' ';       // `1px/**/2px` is two values
+        if (space === '') return '/**/';                                        // `1px/**/2px` is two values
+        // `.\31/* c */ a`: the space that is left would end the escape; one more is the combinator
+        return (at === openEscape ? ' ' : '') + (space.includes('\n') ? '\n' : ' ');
     }).replace(/^[ \t\r\n\f]|[ \t\r\n\f]$/g, '');
 }
 
@@ -618,8 +624,9 @@ function meaning(texts) {
     return JSON.stringify(read(htmlParse(texts), false));
 }
 
-/** Where whitespace runs and comments look to be. A proposal: templateEdits() has it checked. */
-function propose(src, texts, comments) {
+/** Where whitespace runs and comments look to be. A proposal: templateEdits() has it checked. `own` gets, per
+ *  text, whether the ${} after it is in an element whose text is its own (a misreading keeps whitespace). */
+function propose(src, texts, comments, own_ = null) {
     const edits = [];
     let tag = false, quote = '', own = '', name = '';
     for (const { s, e } of texts) {
@@ -645,6 +652,7 @@ function propose(src, texts, comments) {
                 i += m[0].length - 1;
             }
         }
+        if (own_) own_.push(!!own);
     }
     return edits;
 }
@@ -670,9 +678,10 @@ export function cooked(raws) {
  * same from the result; else the comments stay, and else the template stays as written. So a shape
  * propose() misreads costs a few bytes and changes nothing.
  */
-export function templateEdits(src, texts) {
+export function templateEdits(src, texts, own = []) {
     const read = (edits) => { const now = cooked(applyEdits(src, edits, texts)); return now && meaning(now); }, { warn } = console;
     console.warn = () => {};        // the parser's advice on the template is the lint's to give, with a line
+    propose(src, texts, false, own);
     try {
         const was = read([]);
         if (was) for (const comments of [true, false]) {

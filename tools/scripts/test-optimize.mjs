@@ -200,6 +200,9 @@ try {
         check('a .css file: comments and excess whitespace go, strings and the spaces CSS needs stay', css === '.a :hover,\n.b > .c { width: calc(100% + 1px); content: "a  /* b */  c" }\n.d{margin:1px/**/2px}', css);
         for (const [name, from, to] of [
             ['a hexadecimal escape ends at one space (F12)', '.\\31  a  {color:red}', '.\\31  a {color:red}'],
+            ['a comment straight after a hexadecimal escape: a space ends the escape, one is the combinator', '.\\31/* digit */ a { color: red }', '.\\31  a { color: red }'],
+            ['a comment and a line break after one', '.\\31/* x */\n  a{}', '.\\31 \na{}'],
+            ['a comment alone after one stays', '.\\31/**/a{}', '.\\31/**/a{}'],
             ['an escaped quote opens no string', '.a\\"  b  {}  .c\\"  d {}', '.a\\" b {} .c\\" d {}'],
             ['a string continued over a CR LF (F15)', 'a::after{content:"one\\\r\n  two"}  b{}', 'a::after{content:"one\\\r\n  two"} b{}'],
             ['an unquoted url() is left whole: /* in it opens no comment', 'a{background:url(/png/*/foo.png)}  b{color:red}  /* note */  c{background:URL( a  b.png )}', 'a{background:url(/png/*/foo.png)} b{color:red} c{background:URL( a  b.png )}'],
@@ -210,6 +213,8 @@ try {
             const got = inOut('css-' + name.replace(/\W+/g, '-'), { 'a.css': from }, '-m').read('a.css');
             check(`a .css file: ${name}`, got === to, JSON.stringify(got));
         }
+        const joined = inOut('css-embedded-joined', { 'a.js': 'const o = { styles: `.card ` + ".title {color:red}" }, p = { styles: `  .a  { }  ` };' }, '-m').read('a.js');
+        check('styles: a template that is only part of the value is left as written; one that is the whole is trimmed', joined === 'const o={styles:`.card `+".title {color:red}"},p={styles:`.a { }`};', joined);
         const escaped = 'const o = { styles: `.\\\\31  a  { }  [title=\\"A  B\\"]  { }` }, p = { styles: `.b  { }` };';
         const kept = inOut('css-embedded-escape', { 'a.js': escaped }, '-m').read('a.js');
         check('styles: with a backslash in it is left as written, one without is not', kept === 'const o={styles:`.\\\\31  a  { }  [title=\\"A  B\\"]  { }`},p={styles:`.b { }`};', kept);

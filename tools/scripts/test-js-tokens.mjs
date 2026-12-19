@@ -267,6 +267,12 @@ for (const [name, body] of MIN_ROWS) {
         '<pre>  a <b  x>  </b></pre> <code> a  b </code> <textarea>  <p>  <!-- c --></textarea>  <title> a  b </title> <style>a  b</style>',
         '<pre>  a <b  x>  </b></pre> <code> a  b </code> <textarea>  <p>  <!-- c --></textarea> <title> a  b </title> <style>a  b</style>');
     tpl('a tag, a value and a <pre> cut by ${} (F55)', '<pre  class="a  ${b}  c"  >  x  ${y}  z  </pre>  <i  a="${b}"  c=${d}  e></i>', '<pre class="a  ${b}  c">  x  ${y}  z  </pre> <i a="${b}" c=${d} e></i>');
+    // a template written directly in the ${} of another's <pre>/<textarea>/<style> is that element's text
+    tpl('a template in a <pre>\'s ${} keeps its whitespace', '<pre>${html`<b>x    y</b>`}</pre>  x', '<pre>${html`<b>x    y</b>`}</pre> x');
+    tpl('a template in a <textarea>\'s ${} keeps its whitespace', '<textarea>${html`first    last`}</textarea>  x', '<textarea>${html`first    last`}</textarea> x');
+    tpl('a template in a <style>\'s ${} keeps its whitespace', '<style>${html`[title="A  B"] { color: red }`}</style>');
+    tpl('deeper in that ${} too: a row of an each() in a <pre>', '<pre>${each(r, x => html`<i>${x}   a</i>`)}</pre>', '<pre>${each(r,x=>html`<i>${x}   a</i>`)}</pre>');
+    tpl('a template in a ${} outside one is minified as ever', '<p>${html`<b>x    y</b>`}</p>  <pre></pre>${html`a   b`}', '<p>${html`<b>x y</b>`}</p> <pre></pre>${html`a b`}');
     tpl('a <style> cut by ${} (F14)', '<style>[title="A  B"]{color:${c}}  </style>  x', '<style>[title="A  B"]{color:${c}}  </style> x');
     tpl('whitespace next to a ${} stays, as one, and at the two ends', '\n  ${a}  ${b}  <b>  ${c}</b>  ', '\n${a} ${b} <b> ${c}</b> ');
     tpl('the three escapes that are no markup', 'a  \\`  \\${  \\\\  b', 'a \\` \\${ \\\\ b');

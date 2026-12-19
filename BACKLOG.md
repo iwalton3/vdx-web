@@ -382,11 +382,9 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
 - [ ] **One false error in the console when a `when()` takes out a component that reads what just went**:
       `when(store.user, …)` around a child that reads `store.user.name`, or a `contain()` between a component's
       tags (F52 there). The child's effect runs once before it is removed; the page is right.
-- [ ] **Build, from `plan-review-2/report-tools.md`** (numbers there), all older than 1.4:
-      a template nested in a `<pre>`, `<textarea>` or `<style>` of another template has its whitespace
-      collapsed, since the build reads each template by itself (1);
-      `styles:` with a template that is only part of the value (`` `.card ` + ".title {…}" ``) is trimmed (4);
-      a comment straight after a hexadecimal escape in CSS becomes the space that ends the escape (7);
+- [ ] **Build, from `plan-review-2/report-tools.md`** (numbers there), all older than 1.4
+      (1, 4 and 7 fixed in 1.4, plan 2026-12-13-v1-4-deferred; a fragment built elsewhere and placed in a
+      `<pre>` is a documented limit, docs/optimization.md):
       code inside a multi-line `${}` maps to the line of its `${` (9);
       two semicolon-free shapes come out unparseable and are refused: a regex statement after a bare
       `import "x"`, a field named `default` before a computed field (10);
