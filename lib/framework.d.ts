@@ -1046,6 +1046,20 @@ export function each<T>(
 export function contain(renderFn: () => unknown): HtmlTemplate;
 
 /**
+ * A contain() shown late: when what `fn` read changes, it re-runs after the next paint, or with
+ * `delay` once nothing it reads has changed for that many ms (restarted by each change). The first
+ * render is not. In a text slot, an attribute or a child's prop; each(), memoEach() and when()
+ * throw when handed one (docs/performance.md, deferred()).
+ *
+ * @example
+ * html`<input x-model="q">${deferred(() => html`<ul>${each(this.rows, r => html`<li>${r}</li>`)}</ul>`)}`
+ */
+export function deferred(fn: () => unknown, options?: { delay?: number }): HtmlTemplate;
+
+/** Land every waiting deferred() place now (queued for the next flush). flushSync() does not. */
+export function landDeferred(): void;
+
+/**
  * Options for a keyed list (each() with a keyFn, memoEach()).
  */
 export interface ListOptions {

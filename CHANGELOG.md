@@ -77,6 +77,10 @@ you have.
 
 ### Added
 
+- **`deferred(fn, { delay }?)`**: a part of a template shown after the next paint, or once what it reads
+  has not changed for `delay` ms, so typing into a page with a heavy list does not wait on the list. In a
+  slot, an attribute or a child's prop. `landDeferred()` lands everything waiting (tests); `flushSync()`
+  does not. ([performance.md](docs/performance.md#typing-into-a-heavy-page-deferred))
 - `optimize.js --lint-only --fail-on <checks>`: findings of those checks fail the run whatever their level.
 - **The warning at define moved to the build's lint.** A prop, class field or `this.<name> =` write named
   after a framework internal (`_isMounted`, `_ready`, ...) is reported by `optimize.js --lint-only` as

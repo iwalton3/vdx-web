@@ -175,18 +175,19 @@ used to collapse keystrokes within a frame into one render for free; a heavy rea
 "add a throttled feature for v1.4 since that deserves a brief discussion of how it combined with
 other options".
 
-- [ ] **The deferral sits with the reader**, as React's `useDeferredValue` does: the heavy subtree
-      reads a lagging copy, while the field stays live. It is also the answer to 1.3's known limit
-      that a page heavy enough to yield can tear typed input (docs/reactivity.md, The loop stop):
-      owner, 2026-12-09, "The deferred feature planned for 1.4 would be the correct solution ...
-      not a smarter yield."
-- [ ] **Shape (a):** an option on `linked()`, beside `live`, `deps` and `keep`. For example
-      `linked(() => this.state.q, { throttle: 'frame' })`. To settle: leading or trailing edge, and
-      how it combines with `live` and `keep`.
-- [ ] **Shape (b):** a dedicated `throttled()` usable in any value passed into another component
-      across a render boundary.
-- [ ] **Until then, the recipe:** throttle by hand with a timeout and `propsChanged`. Document it
-      with the 1.3 microtask change.
+- [x] **Done in 1.4 as `deferred(fn, { delay }?)` at the place of use** (plan 2026-12-13-v1-4-deferred;
+      owner 2026-12-19: function form only, after the next paint by default, a delay may be set). The
+      deferral sits with the reader, and it answers 1.3's tearing limit (docs/reactivity.md). The
+      delay restarts on each change (a debounce, not a throttle). Spike report and numbers:
+      `plan/2026-12-13-v1-4-deferred/spike-fable.md` and `spike-check.md` in the repository's git dir.
+- [ ] **Not built, each with its reason:**
+      - the state field (`deferred()` declared where the typed value lives, read as `this.state.late`):
+        no user yet; later, under another name, it gives `q !== late` for a "behind" signal;
+      - a `pending` callback or `deferredPending()`: no known user;
+      - sliced or dropped rendering (spike idea 2, React's thrown-away renders): the spike's verdict and
+        numbers (spike-fable.md, "Idea 2"), not taken;
+      - skipping kept rows whose values are the same: that is K (P3, dropped in the 1.4 triage), and it
+        fails the trusted-input row o1:S2 (owner 2026-12-19, "Drop it again").
 
 ## 1.4: deferred from the 1.3 break sweep (2026-12-05)
 
