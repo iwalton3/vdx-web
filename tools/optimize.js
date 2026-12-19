@@ -329,7 +329,7 @@ const unsure = (held) => held && held !== 'live' ? { ...held, sure: false } : he
  * limit, an error on anything but a copy of state is a bug.
  */
 function lintCapturedNames(source) {
-    if (!/\bcontain\b/.test(source)) return [];
+    if (!/\b(?:contain|deferred)\b/.test(source)) return [];
     const issues = new Map(), suppressed = suppressions(source);
     for (const { toks: body, from: first, to: last } of templateBodies(source, tokenize(source))) {
         const bindings = new Map(), boundAt = new Set(), reads = [], rows = new Set();
@@ -376,9 +376,9 @@ function lintCapturedNames(source) {
                 }
                 if (isP(t, '{')) { outer.push([scopeEnd, varEnd]); scopeEnd = toks[closing(toks, k)].s; if (t.body) varEnd = scopeEnd; }
                 if (isP(t, '}')) [scopeEnd, varEnd] = outer.pop();
-                if (isId(t, 'contain') && isP(next, '(') && !st.attr) {
+                if (isId(t, 'contain', 'deferred') && isP(next, '(') && !st.attr) {     // deferred(): a contain() that lands late
                     const end = closing(toks, k + 1), arg = unwrap(toks.slice(k + 2, endOfExpression(toks, k + 2, end)));
-                    const ctx = st.ctx && st.direct ? st.ctx : { at: t.s, arg, sure: !isMember(prev) || isId(toks[k - 2], 'html') };
+                    const ctx = st.ctx && st.direct ? st.ctx : { at: t.s, arg, name: t.v, sure: !isMember(prev) || isId(toks[k - 2], 'html') };
                     if (isFunction(arg)) walk(arg, 0, arg.length, { ctx, direct: true, attr: false, soft: false, scopeEnd, varEnd });
                     k = end;
                     continue;
@@ -410,13 +410,13 @@ function lintCapturedNames(source) {
                 return read && isState(read.keys) && !isP(arg[read.end], ...ASSIGN) ? [read.keys] : [];
             });
             const follows = ctx.state.some(keys => held.paths.some(p => sameState(p, keys)));
-            const severity = held.sure && all.length === 1 && ctx.sure && shown && !bindings.has('contain') && !named.has(t.v) && !follows ? 'error' : 'warn';
+            const severity = held.sure && all.length === 1 && ctx.sure && shown && !bindings.has(ctx.name) && !named.has(t.v) && !follows ? 'error' : 'warn';
             if (severity === 'warn' && issues.has(key)) continue;
-            const from = held.paths.map(p => 'this' + p.map(x => x === null ? '[...]' : '.' + x).join('')).join(', ') || 'state';
+            const from = held.paths.map(p => 'this' + p.map(x => x === null ? '[...]' : '.' + x).join('')).join(', ') || 'state', c = ctx.name + '()';
             issues.set(key, { line, checkId: CAPTURE, variable: t.v, severity,
-                message: severity === 'error' ? `'${t.v}' copies ${from} outside this contain() and is used inside it. A contain() re-runs without the template, so the copy can be old: read the state, and what it depends on, inside the contain()`
-                    : held.row ? `'${t.v}' is a row of a list, used in a contain() inside that row: when the row is replaced under the same key, or moves, the contain() keeps the old one. Use it outside the contain()`
-                    : `'${t.v}' may hold a copy of ${from} taken outside this contain() and used inside it, which can be old there: read the state inside the contain()`
+                message: severity === 'error' ? `'${t.v}' copies ${from} outside this ${c} and is used inside it. A ${c} re-runs without the template, so the copy can be old: read the state, and what it depends on, inside the ${c}`
+                    : held.row ? `'${t.v}' is a row of a list, used in a ${c} inside that row: when the row is replaced under the same key, or moves, the ${c} keeps the old one. Use it outside the ${c}`
+                    : `'${t.v}' may hold a copy of ${from} taken outside this ${c} and used inside it, which can be old there: read the state inside the ${c}`
                         + (all.length > 1 ? `. '${t.v}' is bound more than once in this template()` : '') });
         }
     }

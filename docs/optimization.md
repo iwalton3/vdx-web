@@ -83,8 +83,9 @@ the findings of one check fail your CI whatever their level, name it: `--fail-on
 
 ### Captured Names
 
-`c1-capture`: state copied into a name outside a hand-written `contain()` and used inside it. The
-boundary re-runs without the template, so the copy can be old there:
+`c1-capture`: state copied into a name outside a hand-written `contain()` or `deferred()` and used inside
+it. The boundary re-runs without the template, so the copy can be old there (everything below about
+`contain()` holds for `deferred()`):
 
 ```javascript
 const { count } = this.state;
@@ -110,7 +111,8 @@ state inside the `contain()` is always a safe fix; so is a getter, for a compute
 
 **Not seen**, so silence proves nothing: a name from `this.props` or a getter; a read behind a local
 function (`contain(draw)`, `contain(() => draw())`); a name declared further down than the
-`contain(`; `contain` under another name; a copy made by
+`contain(`; `contain` under another name; a `deferred()` in an attribute or a child's prop
+(`q="${deferred(() => q)}"`), as for `contain()`; a copy made by
 `({ n } = this.state)`, by a default (`{ n = this.state.n } = this.props`) or by `for (… of …)`; a
 factory store's own field named `state`; anything outside `template()`.
 
