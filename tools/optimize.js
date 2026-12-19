@@ -34,7 +34,9 @@ import {
     isDefaultExcluded as isTemplateLintExcluded,
     slotPlaces,
     suppressions,
+    harvestOptionsObject,
 } from './template-lint.js';
+import { INTERNAL_NAMES } from './internal-names.js';
 import { tokenize, allTokens, minify, minifyCSS, minifyEmbedded, TokenizeError, isP, isId, isMember, closing, evalOptCalls } from './js-tokens.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -116,8 +118,8 @@ function parseArgs() {
             case '--fail-on':
                 // Check ids whose findings fail the run, whatever their level
                 for (const id of (args[++i] || '').split(',').map(s => s.trim())) {
-                    if (id !== CAPTURE && !CHECK_IDS.includes(id)) {      // it would pass CI for good; '' too, from a variable that is not set
-                        console.error(`Error: --fail-on ${id || '(empty)'}: no such check. They are ${[CAPTURE, ...CHECK_IDS].join(', ')}`);
+                    if (id !== CAPTURE && id !== INTERNAL && !CHECK_IDS.includes(id)) {      // it would pass CI for good; '' too, from a variable that is not set
+                        console.error(`Error: --fail-on ${id || '(empty)'}: no such check. They are ${[CAPTURE, INTERNAL, ...CHECK_IDS].join(', ')}`);
                         process.exit(1);
                     }
                     options.failOn.add(id);
@@ -202,6 +204,7 @@ Captured names (lint): contain() re-runs without the template, so a copy of stat
 // =============================================================================
 
 const CAPTURE = 'c1-capture';
+const INTERNAL = 'c2-internal-name';
 
 const isKey = (toks, k) => isP(toks[k + 1], ':') && isP(toks[k - 1], '{', ',');
 /** A `(` that calls, or a tag that does: format`...` (html`` is no call here: what it shows is what is in it). */
@@ -429,9 +432,24 @@ function lintCapturedNames(source) {
  */
 function lintClassComponentFields(source, filename = '') {
     const issues = [];
-    if (!/\bclass\b[^{]*?\bextends\b/.test(source)) return issues;
+    const options = /\bdefineComponent\s*\(/.test(source);
+    if (!options && !/\bclass\b[^{]*?\bextends\b/.test(source)) return issues;
 
     const masked = maskStringsAndComments(source);
+    const lineAt = (pos) => (masked.slice(0, pos).match(/\n/g) || []).length + 1;
+    const internal = (pos, cls, kind, key) => issues.push({ line: lineAt(pos), checkId: INTERNAL, severity: 'warn', variable: key, fixable: false, path: '',
+        message: `[${cls.label}] ${kind} "${key}" uses a name the framework keeps on the element - rename it; the framework's value and yours overwrite each other` });
+
+    // The options format: defineComponent('tag', { props: { ... } })
+    if (options) {
+        for (const m of masked.matchAll(/\bdefineComponent\s*\(\s*(['"`])[^'"`\n]*\1\s*,\s*\{/g)) {
+            const open = m.index + m[0].length - 1;
+            const tag = /(['"`])([^'"`\n]*)\1/.exec(source.slice(m.index, open))[2];
+            for (const p of harvestOptionsObject(source, masked, open).props) {
+                if (INTERNAL_NAMES.has(p)) internal(open + masked.slice(open).search(new RegExp('\\b' + p.replace(/\$/g, '\\$') + '\\s*:')), { label: tag }, 'Prop', p);
+            }
+        }
+    }
 
     // Class declarations and expressions, anonymous ones keyed by their tag
     // (template-lint.js findComponentClasses, the one class finder)
@@ -508,6 +526,15 @@ function lintClassComponentFields(source, filename = '') {
         const propNames = effectiveProps(name);
         const body = masked.slice(cls.bodyStart, cls.bodyEnd);
 
+        // Names the framework keeps on the element (tools/internal-names.js): own props, and writes
+        // anywhere in the body. Fields are reported in the walk below
+        for (const p of cls.props) {
+            if (INTERNAL_NAMES.has(p)) internal(cls.bodyStart + body.search(new RegExp('\\b' + p.replace(/\$/g, '\\$') + '\\s*:')), cls, 'Prop', p);
+        }
+        for (const m of body.matchAll(/\bthis\s*\.\s*([A-Za-z_$][\w$]*)\s*(?:[-+*/%&|^]|\*\*|<<|>>>?|&&|\|\||\?\?)?=(?![=>])/g)) {
+            if (INTERNAL_NAMES.has(m[1])) internal(cls.bodyStart + m.index, cls, 'Write to', m[1]);
+        }
+
         // Class fields at body depth 0: `identifier =` (not `static`, not a
         // method, not `==`). Member starts follow a newline or `;`.
         let d = 0;
@@ -528,6 +555,7 @@ function lintClassComponentFields(source, filename = '') {
             const lineStart = body.lastIndexOf('\n', k) + 1;
             if (body.slice(lineStart, k).trim() !== '') continue;
 
+            if (INTERNAL_NAMES.has(fieldName)) internal(cls.bodyStart + k, cls, 'Class field', fieldName);
             if (propNames.has(fieldName) || RESERVED_FIELDS.has(fieldName)) {
                 const absolutePos = cls.bodyStart + k;
                 const line = (masked.slice(0, absolutePos).match(/\n/g) || []).length + 1;

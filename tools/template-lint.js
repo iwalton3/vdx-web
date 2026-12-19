@@ -489,7 +489,7 @@ function harvestClassBody(source, masked, bodyStart, bodyEnd) {
 }
 
 /** Harvest an options-format component object literal. */
-function harvestOptionsObject(source, masked, openIdx) {
+export function harvestOptionsObject(source, masked, openIdx) {
     const h = newHarvest();
     h.fullyResolved = true;
     const closeIdx = matchBracket(masked, openIdx);

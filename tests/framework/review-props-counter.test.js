@@ -1,6 +1,7 @@
 /**
  * Review round 2026-12-11 (F17): framework state lives on the element under `_` names. A prop or
- * class field with one of those names must not break props tracking silently.
+ * class field with one of those names must not break props tracking silently. The warning for one is
+ * the build's lint (tools/optimize.js c2-internal-name), checked in tools/scripts/test-optimize.mjs.
  */
 import { describe, assert } from './test-runner.js';
 import { Component, defineComponent, html, flushSync } from '../../lib/framework.js';
@@ -17,15 +18,6 @@ class ReviewCounterField extends Component {
 }
 defineComponent('review-counter-prop', ReviewCounterProp);
 defineComponent('review-counter-field', ReviewCounterField);
-
-// Captures console.warn while fn runs; returns the warnings naming `key`
-function warningsAbout(key, fn) {
-    const seen = [];
-    const original = console.warn;
-    console.warn = (...args) => { seen.push(args.join(' ')); };
-    try { fn(); } finally { console.warn = original; }
-    return seen.filter(w => w.includes(`"${key}"`));
-}
 
 describe('props counter collisions', it => {
     it('mounts a component declaring a prop named _propsBumps', () => {
@@ -48,25 +40,4 @@ describe('props counter collisions', it => {
         }
     });
 
-    it('defineComponent warns on a prop named after a framework internal (_isMounted)', () => {
-        const warned = warningsAbout('_isMounted', () => {
-            defineComponent('review-internal-prop', class extends Component {
-                static props = { _isMounted: 1 };
-                template() { return html`<p></p>`; }
-            });
-        });
-        assert.equal(warned.length, 1, 'one warning naming the prop');
-    });
-    it('warns on a class field named after a framework internal (_hasRenderError)', () => {
-        defineComponent('review-internal-field', class extends Component {
-            _hasRenderError = false;
-            template() { return html`<p></p>`; }
-        });
-        let el;
-        const warned = warningsAbout('_hasRenderError', () => {
-            el = document.body.appendChild(document.createElement('review-internal-field'));
-        });
-        el.remove();
-        assert.equal(warned.length, 1, 'one warning naming the field');
-    });
 });

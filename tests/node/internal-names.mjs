@@ -1,5 +1,6 @@
-// INTERNAL_NAMES (lib/core/component-props.js) must name every `_` property the framework keeps
-// on a component element, or a prop/field of that name clobbers framework state with no warning.
+// INTERNAL_NAMES (tools/internal-names.js, read by the build's lint) must name every `_` property the
+// framework keeps on a component element, or a prop/field of that name clobbers framework state
+// with no warning.
 // The set is hand-written - a grep is not the set - and this check keeps it matched to the code:
 // every `this|el|component|host._name` on a non-comment line of lib/core, plus every `_name()`
 // method of the element class, is either in INTERNAL_NAMES or in NOT_ON_ELEMENT below with its
@@ -12,11 +13,11 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const CORE = resolve(process.argv[2] || join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'lib', 'core'));
-const { INTERNAL_NAMES } = await import(pathToFileURL(join(CORE, 'component-props.js')).href);
+const { INTERNAL_NAMES } = await import(pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'tools', 'internal-names.js')).href);
 
 // Caught by the pattern, but on an object that is not a component element
 const STORE = 'a class store (store.js), not an element';
-const X_AWAIT = "x-await-then's own members, on that one component only - in the set they would warn on its own class";
+const X_AWAIT = "x-await-then's own members, on that one component only - in the set the lint would warn on its own class";
 const NOT_ON_ELEMENT = new Map([
     ['_checkFieldShadow', STORE], ['_computeds', STORE], ['_disposed', STORE],
     ['_getterDescriptors', STORE], ['_getterNames', STORE], ['_methodNames', STORE], ['_state', STORE],

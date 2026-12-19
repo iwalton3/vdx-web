@@ -78,6 +78,11 @@ you have.
 ### Added
 
 - `optimize.js --lint-only --fail-on <checks>`: findings of those checks fail the run whatever their level.
+- **The warning at define moved to the build's lint.** A prop, class field or `this.<name> =` write named
+  after a framework internal (`_isMounted`, `_ready`, ...) is reported by `optimize.js --lint-only` as
+  `c2-internal-name`, a warning ([optimization.md](docs/optimization.md#class-components)). The framework
+  no longer warns at define or first construction (about 350 bytes gzip less): an app that does not run the
+  lint is not told.
 
 ## 1.3.0 — 2026-12-22
 

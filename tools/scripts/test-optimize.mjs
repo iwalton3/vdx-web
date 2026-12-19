@@ -306,6 +306,23 @@ try {
     const s = lint('tc-shadow');
     check('TcShadow: a class field shadowing a prop reports in a named class and in an anonymous one', /anon\.js[\s\S]*?\[x-foo\] Class field "title" shadows/.test(s) && /named\.js[\s\S]*?\[FooNamed\] Class field "title" shadows/.test(s), s.slice(0, 600));
     check('t13 through the optimizer: a flag of an anonymous class reports', /anon\.js[\s\S]*?\[t13-bool-false\] on="false"/.test(s), s.slice(0, 600));
+    // A name the framework keeps on the element (tools/internal-names.js), one fixture per shape: a
+    // warning, so exit 0 unless --fail-on names it
+    {
+        const r = spawnSync(process.execPath, [OPT, '--lint-only', '-i', path.join(FIX, 'internal-names/hit')], { encoding: 'utf8' });
+        const o = r.stdout;
+        const hit = (file, line, what) => new RegExp(file + '[\\s\\S]*?Line ' + line + ': \\[c2-internal-name\\] \\[[^\\]]+\\] ' + what + ' uses a name the framework keeps').test(o);
+        check('c2-internal-name: a static props key', hit('static-prop\\.js', 3, 'Prop "_isMounted"'), o.slice(0, 900));
+        check('c2-internal-name: an options-format props key', hit('options-prop\\.js', 3, 'Prop "_ready"'), o.slice(0, 900));
+        check('c2-internal-name: a class field', hit('class-field\\.js', 3, 'Class field "_hasRenderError"'), o.slice(0, 900));
+        check('c2-internal-name: this.<name> = and ??= in the class body', hit('this-write\\.js', 3, 'Write to "_isMounted"') && hit('this-write\\.js', 5, 'Write to "_cleanups"'), o.slice(0, 900));
+        check('c2-internal-name: a warning, exit 0', r.status === 0 && (o.match(/\[c2-internal-name\]/g) || []).length === 5, `exit ${r.status}`);
+        const f = spawnSync(process.execPath, [OPT, '--lint-only', '-i', path.join(FIX, 'internal-names/hit'), '--fail-on', 'c2-internal-name'], { encoding: 'utf8' });
+        check('c2-internal-name: --fail-on makes it fail the run', f.status === 2 && /\[c2-internal-name\]/.test(f.stdout), `exit ${f.status} ${(f.stderr || '').slice(0, 200)}`);
+        const c = spawnSync(process.execPath, [OPT, '--lint-only', '-i', path.join(FIX, 'internal-names/clean')], { encoding: 'utf8' });
+        check('c2-internal-name: an own name, a read, a comparison, a class that is no component, a string, a comment: clean',
+            c.status === 0 && /No issues found/.test(c.stdout) && !/c2-internal-name/.test(c.stdout), c.stdout.slice(0, 600));
+    }
     // Source map columns count UTF-16 units: a name after an astral character maps to where it
     // is in the output string, not one column short.
     {

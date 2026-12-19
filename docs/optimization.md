@@ -126,7 +126,15 @@ and the deprecated [`opt()`](templates.md#opt---automatic-fine-grained-reactivit
 
 ### Class Components
 
-Two checks, both errors:
+`c2-internal-name`, a warning: a name the framework keeps on a component element
+(`tools/internal-names.js`: `_isMounted`, `_ready`, `_cleanups`, ...) used as a `static props` key, an
+options-format `props:` key, a class field, or written as `this.<name> =` (or `+=`, `??=`, ...) anywhere
+in a component class's body. The framework's value and yours overwrite each other. The framework does
+not check this at runtime; the build's lint is the only place it is reported. A component class is one
+whose `extends` chain reaches `Component` in the same file, as for the checks below. Not seen: a write
+through another name (`const el = this; el._ready = 1`), a computed key, and a class from another file.
+
+Two more checks, both errors:
 - a class field that shadows a declared prop (or `children`/`slots`/`style`) - put the default
   in `static props`;
 - **a constructor write to a `linked()` key** - the marker is installed when the constructor

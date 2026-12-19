@@ -82,10 +82,11 @@ export default defineComponent('user-card', UserCard);
   shadows them. The framework deletes the field at mount and warns, and
   `node vdx/tools/optimize.js --lint-only` flags it statically. Ditto fields named `children`, `slots`,
   or `style`.
-- **Don't name a prop or class field after a framework internal** (`_isMounted`, `_ready`, ...). The
-  framework warns in the console, at define for a prop and at first construction for a field. Two
-  fields it cannot see: one named `_pchg`, and one whose value equals the framework's own
-  (`_isMounted = true`).
+- **Don't name a prop or class field after a framework internal** (`_isMounted`, `_ready`, ...), or
+  write one with `this._isMounted = ...`: the framework's value and yours overwrite each other. The
+  framework does not check at runtime; the build's lint does (`node vdx/tools/optimize.js --lint-only`,
+  `c2-internal-name`, a warning): a `static props` or options-format `props:` key, a class field, and a
+  `this.<name> =` write in a component class's body.
 - **The constructor runs once per element; `mounted()` runs on every connect.** Reconnection
   (moving the element in the DOM) does not re-run the constructor, and `mounted()`/`unmounted()`
   may fire several times around it. So seed state - from props or anything else - in the

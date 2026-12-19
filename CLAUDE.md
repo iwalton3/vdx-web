@@ -59,8 +59,9 @@ node tests/node/dist-check.mjs
 # run-framework-tests.js runs this (and its --self-test) after dist-check
 node tests/node/site-numbers.mjs
 
-# INTERNAL_NAMES (the `_` names the framework keeps on an element) matches the
-# code. No server; run-framework-tests.js runs it after site-numbers
+# INTERNAL_NAMES (tools/internal-names.js: the `_` names the framework keeps on an
+# element, which the build's lint c2-internal-name warns on) matches the code. No
+# server; run-framework-tests.js runs it after site-numbers
 node tests/node/internal-names.mjs
 
 # Attribute contract matrix - the cross product, in a browser
