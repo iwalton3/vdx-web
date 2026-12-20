@@ -4,7 +4,7 @@
  * triage/2026-12-20-v1-4-debounced-review, part B (rows D1-D4, L1, L2, L8, N, P).
  */
 import { describe, assert } from './test-runner.js';
-import { defineComponent, html, Component, flushSync, createStore, watch } from '../../lib/framework.js';
+import { defineComponent, html, Component, flushSync, createStore, watch, createEffect } from '../../lib/framework.js';
 import { debounced } from '../../lib/utils.js';
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -197,7 +197,7 @@ describe('debounced()', (it) => {
         assert.ok(thrown && thrown.message === 'x', 'detached: thrown to the reader');
     }));
 
-    it('L2: a change after the frame callback lands after the next paint, not in this one', async () => {
+    it('L2: a change after the frame callback joins that landing', async () => {
         const s = createStore({ q: 'a' });
         const d = debounced(() => s.state.q);
         void d.value;
@@ -211,7 +211,7 @@ describe('debounced()', (it) => {
         }));
         await paint(); await paint();
         const after = d.value; d.dispose();
-        assert.equal(inMsg, 'b', 'the value seen after the frame callback waits for the next paint');
+        assert.equal(inMsg, 'c', 'the value seen after the frame callback lands with the batch');
         assert.equal(after, 'c');
     });
 
@@ -360,6 +360,87 @@ describe('debounced()', (it) => {
         } finally { el.go = false; console.warn = ow; el.remove(); }
     });
 
+    for (const kind of ['strings', 'objects']) {
+        it(`S: no stale landing: a change after the frame callback is never rendered behind an older value (${kind})`, async () => {
+            const mk = kind === 'objects' ? (q) => ({ q }) : (q) => q;
+            const s = createStore({ q: mk('a') });
+            const d = debounced(() => s.state.q);
+            const seen = [];
+            const fx = createEffect(() => { const v = d.value; seen.push(kind === 'objects' ? v.q : v); });
+            await paint();
+            s.state.q = mk('b'); flushSync(() => {});
+            // Registered after the batch's frame callback: runs after it, before the landing message
+            await new Promise(r => requestAnimationFrame(() => { s.state.q = mk('c'); flushSync(() => {}); r(); }));
+            await paint(); await paint();
+            fx.dispose(); d.dispose();
+            assert.deepEqual(seen, ['a', 'c'], 'values the reader saw');
+        });
+    }
+
+    // Guards the frame callback's clearTimeout of the 250 ms timer: deleting it lands the object twice
+    it('T: the frame callback retires the timer: an object lands once', async () => {
+        const s = createStore({ q: { q: 'a' } });
+        const d = debounced(() => s.state.q);
+        let runs = 0;
+        const fx = createEffect(() => { void d.value; runs++; });
+        await paint();
+        runs = 0;
+        s.state.q = { q: 'b' }; flushSync(() => {});
+        await paint(); await sleep(300);
+        fx.dispose(); d.dispose();
+        assert.equal(runs, 1, 'reader runs after one change');
+    });
+
+    it('E: a read() that reads its own field: one follower, and the inner read gets the field', async () => {
+        // Bounded at 50: before the fix each inner read started a follower (a RangeError unbounded)
+        let runs = 0;
+        const inner = [];
+        const el = await mount(class extends Component {
+            constructor(p) {
+                super(p);
+                this.state = { q: 'a', shown: debounced(() => { runs++; if (runs < 50) inner.push(this.state.shown); return this.state.q; }) };
+            }
+            template() { return html`<b>${this.state.shown}</b>`; }
+        });
+        const first = runs;
+        el.state.q = 'b'; flushSync(() => {});
+        const afterChange = runs - first;
+        el.remove();
+        // The follower reads its own field, so its first value's write re-runs it once
+        assert.ok(first <= 2, `read() runs at the first read: ${first}`);
+        assert.equal(inner[0], undefined, 'the inner read returns the field (nothing landed yet)');
+        assert.equal(afterChange, 1, 'read() runs for one change (one follower)');
+    });
+
+    it('D2g: removed during the follower\'s first run, no follower runs after', async () => {
+        const s = createStore({ q: 'a' });
+        let runs = 0, kill = null;
+        const el = await mount(class extends Component {
+            constructor(p) { super(p); this.state = { shown: debounced(() => { runs++; if (kill) { const k = kill; kill = null; k(); } return s.state.q; }) }; }
+            template() { return html`<i></i>`; }
+        });
+        kill = () => el.remove();
+        void el.state.shown;
+        await sleep(0);
+        const at = runs;
+        s.state.q = 'b'; flushSync(() => {}); await paint();
+        assert.equal(at, 1, 'the first run');
+        assert.equal(runs - at, 0, 'read() runs after a change of the source');
+    });
+
+    it('B2: dispose() before any read is final: .value is undefined and read() never runs', async () => {
+        const s = createStore({ q: 'a' });
+        let runs = 0;
+        const d = debounced(() => { runs++; return s.state.q; });
+        d.dispose();
+        const v = d.value;
+        s.state.q = 'b'; flushSync(() => {}); await paint(); await paint();
+        const v2 = d.value;
+        assert.equal(runs, 0, 'read() runs after dispose()');
+        assert.equal(v, undefined);
+        assert.equal(v2, undefined);
+    });
+
     it('standalone: .value lags, dispose() stops it, and one never read starts nothing', async () => {
         const s = createStore({ q: 'a' });
         let idle = 0;
@@ -383,10 +464,11 @@ describe('debounced()', (it) => {
         assert.equal(idle, 0, 'never read: its function never ran');
     });
 
-    it('removed while waiting: nothing lands, and a watch() on it hears nothing', async () => {
+    // Guards stop(): deleting its clearTimeout (delay) or its removal from the open batch (paint) lands after removal
+    for (const delay of [60, undefined]) it(`removed while waiting: nothing lands, and a watch() on it hears nothing (${delay ? 'delay' : 'paint'})`, async () => {
         const seen = [];
         const el = await mount(class extends Component {
-            constructor(p) { super(p); this.state = { q: '', shown: debounced(() => this.state.q, { delay: 60 }) }; }
+            constructor(p) { super(p); this.state = { q: '', shown: debounced(() => this.state.q, { delay }) }; }
             mounted() { this._w = watch(() => this.state.shown, (v) => seen.push(v)); }
             unmounted() { this._w(); }
             template() { return html`<b>${this.state.q}</b>`; }
@@ -396,11 +478,11 @@ describe('debounced()', (it) => {
         let heard = 0;
         const stop = watch(() => el.state.shown, () => heard++);
         el.state.q = 'x';
-        await sleep(0);
+        flushSync(() => {});
         el.remove();
         await sleep(120);
         stop();
-        assert.deepEqual(seen, ['abc']);
+        if (delay) assert.deepEqual(seen, ['abc']); else assert.equal(seen[seen.length - 1], 'abc');
         assert.equal(heard, 0, 'nothing landed after removal');
     });
 });
