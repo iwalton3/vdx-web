@@ -94,12 +94,15 @@ confirming the matrix still fails:
 | mutation in `lib/` | rows |
 |---|---|
 | string `style` writes corrupted | 5 |
-| `GLOBAL_BOOLEAN_ATTRS` early return deleted from `isBooleanAttr` | 4 |
+| `GLOBAL_BOOLEAN_ATTRS` early return deleted from `isBooleanAttr` | 0 |
 
 Repeat that before trusting any future change that lowers the count. Note the
-second figure: deleting that early return - a live proposal - changes behaviour in **4** cells,
-all SVG `${''}`/`${0}`, and in none on components. The 14 rows it used to
-produce were the classifier's blind spot, not its blast radius.
+second figure: deleting that early return (`lib/core/constants.js`, `isBooleanAttr`) and running
+`run-attr-matrix.js` reports **0** cells (2026-12-20), yet it changes components: a literal bare
+`hidden`/`inert` on a custom tag renders absent, so `<x-comp hidden>` shows. The matrix has no axis
+for a literal bare global boolean on a component; the guard is
+`tests/framework/boolean-attrs.test.js`, "A literal bare global boolean on a custom tag keeps
+presence semantics", whose four rows all fail with the return deleted.
 
 ## What this does NOT cover
 

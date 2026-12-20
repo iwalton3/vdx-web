@@ -14,7 +14,7 @@
 
 import { describe, assert } from './test-runner.js';
 import { isBooleanAttr } from '../../lib/core/constants.js';
-import { defineComponent, html, Component, boolProp } from '../../lib/framework.js';
+import { defineComponent, html, Component, boolProp, flushSync } from '../../lib/framework.js';
 
 class BAttrProbe extends Component {
     static props = { disabled: null, checked: null };
@@ -171,5 +171,31 @@ describe('Global booleans in SVG', function(it) {
                 `${id}: no own 'hidden' property on an SVG element`);
         }
         el.remove();
+    });
+});
+
+// The GLOBAL_BOOLEAN_ATTRS early return in isBooleanAttr (lib/core/constants.js) is what keeps a
+// literal bare `hidden` on a custom tag present: without it the '' passes on and the attribute is
+// removed. The attribute matrix has no axis for this; these rows are the guard.
+defineComponent('battr-glob-plain', class extends Component { template() { return html`<i>x</i>`; } });
+defineComponent('battr-glob-decl', class extends Component { static props = { hidden: null }; template() { return html`<i>x</i>`; } });
+describe('A literal bare global boolean on a custom tag keeps presence semantics', function(it) {
+    let n = 0;
+    const render = (t) => {
+        const name = 'battr-glob-host-' + (++n);
+        defineComponent(name, class extends Component { template() { return t(); } });
+        const el = mount(name); flushSync(() => {}); return el;
+    };
+    for (const [label, t, sel, attr] of [
+        ['<x-comp hidden> hides', () => html`<battr-glob-plain hidden></battr-glob-plain>`, 'battr-glob-plain', 'hidden'],
+        ['a component declaring hidden, written bare, hides', () => html`<battr-glob-decl hidden></battr-glob-decl>`, 'battr-glob-decl', 'hidden'],
+        ['an unregistered custom tag written hidden hides', () => html`<battr-glob-unreg hidden></battr-glob-unreg>`, 'battr-glob-unreg', 'hidden'],
+        ['a component written inert keeps inert', () => html`<battr-glob-plain inert></battr-glob-plain>`, 'battr-glob-plain', 'inert'],
+    ]) it(label, () => {
+        const host = render(t); const c = host.querySelector(sel);
+        const present = c.hasAttribute(attr), shown = c.checkVisibility();
+        host.remove();
+        assert.ok(present, `${attr} attribute present`);
+        if (attr === 'hidden') assert.ok(!shown, 'element is hidden');
     });
 });
