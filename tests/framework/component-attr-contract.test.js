@@ -703,3 +703,65 @@ describe('Component Attribute Contract: a defaulted prop handed undefined', func
         assert.deepEqual(steps, ['undefined: dflt/dflt', 'an unrelated re-render: dflt/dflt', 'the default written: dflt/dflt', 'undefined again: dflt/dflt', 'null: null/null']);
     });
 });
+
+// A host-applied name (hidden, class, spellcheck...) that a component also declares as a prop: the
+// owner is told first, then the attribute is written. When the owner's handler moves the prop on,
+// the older host write must not land last (run 2026-12-20-v1-4-pre-bind, M2-HOST).
+const hostSeen = []; let hostParent = null; let hostMode = '';
+defineComponent('cac-host-hid', class extends Component {
+    static props = { hidden: false };
+    propsChanged(name, v) {
+        hostSeen.push(`${name}:${JSON.stringify(v)}`);
+        if (hostMode === 'flush' && name === 'hidden' && v === true) flushSync(() => { hostParent.state.h = false; });
+        if (hostMode === 'veto' && name === 'hidden' && v === true) this.hidden = false;
+    }
+    template() { return html`<s>x</s>`; }
+});
+defineComponent('cac-host-hidp', class extends Component {
+    constructor(p) { super(p); this.state = { h: false }; }
+    template() { return html`<cac-host-hid hidden="${this.state.h}"></cac-host-hid>`; }
+});
+let tpHostHook = null;
+class CacTpHidden extends HTMLElement {
+    get hidden() { return this._h; }
+    set hidden(v) { this._h = v; if (tpHostHook) { const f = tpHostHook; tpHostHook = null; f(); } }
+}
+customElements.define('cac-host-tp', CacTpHidden);
+defineComponent('cac-host-tpp', class extends Component {
+    constructor(p) { super(p); this.state = { h: false }; }
+    template() { return html`<cac-host-tp hidden="${this.state.h}"></cac-host-tp>`; }
+});
+
+describe('Component Attribute Contract: a host-applied prop moved on by its owner', function(it) {
+    const settle = () => new Promise(r => setTimeout(r, 30));
+    const run = async (mode) => {
+        const p = document.createElement('cac-host-hidp'); document.body.appendChild(p); await settle();
+        hostSeen.length = 0; hostMode = mode; hostParent = p;
+        p.state.h = true; await settle();
+        const c = p.querySelector('cac-host-hid');
+        const got = { stateH: p.state.h, prop: c.props.hidden, attr: c.hasAttribute('hidden') };
+        p.remove(); hostMode = ''; hostParent = null;
+        return got;
+    };
+    it('control: no handler write - prop and attribute follow the parent', async () => {
+        assert.deepEqual(await run(''), { stateH: true, prop: true, attr: true });
+    });
+    it('VDX owner: propsChanged flushSyncs the parent back to false - prop and attribute end false', async () => {
+        assert.deepEqual(await run('flush'), { stateH: false, prop: false, attr: false });
+    });
+    it('VDX owner: propsChanged sets its own prop back to false - prop and attribute end false', async () => {
+        const got = await run('veto');
+        assert.deepEqual({ prop: got.prop, attr: got.attr }, { prop: false, attr: false });
+    });
+    // Residual, pinned on purpose: a third-party owner leaves no commit stamp, so the older host write
+    // still lands after its setter's nested flushSync() (docs/upgrade-edge-cases.md)
+    it('third-party owner: its setter flushSyncs the parent back to false - the older attribute stays (known)', async () => {
+        const p = document.createElement('cac-host-tpp'); document.body.appendChild(p); await settle();
+        const c = p.querySelector('cac-host-tp');
+        tpHostHook = () => flushSync(() => { p.state.h = false; });
+        p.state.h = true; await settle();
+        const got = { stateH: p.state.h, prop: c.hidden, attr: c.hasAttribute('hidden') };
+        p.remove(); tpHostHook = null;
+        assert.deepEqual(got, { stateH: false, prop: false, attr: true });
+    });
+});

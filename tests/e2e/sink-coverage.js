@@ -40,7 +40,7 @@ const SINKS = {
  * "another test owns this", and that claim is checkable - each names the file.
  */
 const EXPLAINED = {
-    "try { deliverToOwner(el, propNameFor(name), value); } catch (e) { hostFailed = true; hostFirst = e; }":
+    "try { deliverToOwner(el, prop, value); } catch (e) { hostFailed = true; hostFirst = e; }":
         'an owner setter that throws - tests/framework/finally-errors.test.js "host rule"',
     "} catch (hostError) {":
         'a host rule that throws - tests/framework/finally-errors.test.js "host rule"',

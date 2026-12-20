@@ -77,6 +77,10 @@ you have.
 - When a keyed list's move and its `onReorder` after-hook both throw, or a component's setter for `hidden`/`class`
   (any host-applied name) and the attribute write both throw, the first error is the one thrown and the later one
   goes to a timer. The later error used to replace the first.
+- A component that declares a host-applied name (`hidden`, `class`, `spellcheck`) as a prop and writes it back in
+  `propsChanged`, or runs a nested `flushSync()` there, ends with the newer value on both the prop and the
+  attribute. The older attribute used to land last, so the element stayed hidden while the parent said visible.
+  A third-party element whose setter does the same still ends with the older attribute.
 
 ### Added
 

@@ -672,10 +672,14 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
 - Measured on: not measured.
 - Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 
-#### Known: a host-applied name that is also a prop
-- A host-applied name (`hidden`, `spellcheck`, `class`) that a component also declares as a prop
-  can end with the older value after a nested `flushSync()`: the prop and the attribute disagree.
-  Unchanged from 1.2; fixed in 1.4.
+#### A host-applied name that is also a prop
+- A host-applied name (`hidden`, `spellcheck`, `class`) that a VDX component also declares as a prop
+  could end with the older value when the component's `propsChanged` wrote the prop back
+  (`this.hidden = false`) or ran a nested `flushSync()`: the prop and the attribute disagreed, and
+  the element stayed hidden while the parent said visible. Unchanged from 1.2; fixed in 1.4, for both
+  triggers.
+- Known in 1.4: a third-party owner (a custom element that is not a VDX component) whose `hidden`
+  setter runs a nested `flushSync()` still ends with the older attribute.
 - Measured on: not measured.
 - Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 

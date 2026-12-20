@@ -314,9 +314,14 @@ report will raise them again. Each is a decision, and the reasoning is written d
   boundary bubble-up has failed", and: "The error handling should just be a console error log, keep everything else
   rendering like it was." So do not propose it again. (With `setEffectErrorHandler()` installed, a slot's error goes
   to that handler.) Record: `triage/2026-12-13-v1-4-regroup-review-r4/` (`plan-review/`, `plan-review-2/`).
-- **`applyAttributeDirect` is not to be restructured first** - its side-effect
-  ordering is load-bearing and restructuring it would not have prevented any
-  finding so far.
+- **`applyAttributeDirect` is not to be restructured first** - its side-effect ordering (deliver
+  to the owner, host write, clear `_suppressAttributeChange`) is load-bearing and restructuring it
+  would not have prevented any finding so far. 1.4 changed it in two places, both inside that
+  order (run `2026-12-20-v1-4-pre-bind`): the owner's error and a host-rule error no longer
+  replace each other - the first is thrown, a later one goes to a timer (M3); and the host write
+  is skipped when a newer commit of that prop landed while the owner was told (M2-HOST, owner:
+  "Take it"). A third-party owner whose setter `flushSync()`s still ends with the older
+  attribute; a row pins it.
 
 Round records are written to the review and planning skills' stores,
 `$(git rev-parse --git-common-dir)/triage/` and `/plan/`: shared across worktrees,
