@@ -711,7 +711,7 @@ const existing=customElements.get(name);if (existing){const registered=component
 return registered;}
 if ('then'in Component.prototype||(options.methods&&'then'in options.methods)){warnThenable(name);if (options._class) options._thenChecked=true;}
 Component._vdxSource=source;customElements.define(name,Component);componentDefinitions.set(name,Component);return Component;}
-class XAwaitThen extends Component{static props={promise:null,thenFn:null,pending:null,catch:null};constructor(props){super(props);this.state={status:'pending',value:null,err:null};}
+let warnedNoThenFn=false;class XAwaitThen extends Component{static props={promise:null,thenFn:null,pending:null,catch:null};constructor(props){super(props);this.state={status:'pending',value:null,err:null};}
 _trackPromise(){const promise=this.props.promise;if (promise===this._trackedPromise){return;}
 this._trackedPromise=promise;if (promise==null||typeof promise.then!=='function'){this.state.value=promise;this.state.err=null;this.state.status='resolved';return;}
 this.state.status='pending';this.state.value=null;this.state.err=null;const tracked=promise;promise.then(resolvedValue=>{if (this._trackedPromise===tracked){this.state.value=resolvedValue;this.state.status='resolved';}},error=>{if (this._trackedPromise===tracked){if (this.props.catch==null){console.error(`[${this.tagName.toLowerCase()}] Promise rejected with no catch handler:`,error);}
@@ -722,6 +722,7 @@ return catchFn||html``;}
 if (typeof thenFn==='function'){try{return thenFn(value);}catch (err){if (typeof catchFn==='function'){return catchFn(err);}
 if (catchFn){return catchFn;}
 throw err;}}
+if (!warnedNoThenFn){warnedNoThenFn=true;console.warn('[VDX] <x-await-then>: resolved with no then-fn, so it renders nothing. Since 1.3 the prop is then-fn (not then); awaitThen(promise, fn) sets it.');}
 return html``;}
 template(){this._trackPromise();return this._getContent();}}
 defineComponent('x-await-then',XAwaitThen);const MUTATING_METHODS=new Set(['push','pop','shift','unshift','splice','sort','reverse','fill','copyWithin']);const READ_METHODS=new Set(['map','filter','forEach','slice','find','findIndex','findLast','findLastIndex','some','every','reduce','reduceRight','indexOf','lastIndexOf','includes','join','concat','flatMap','flat','entries','keys','values','at','toSorted','toReversed','toSpliced','with']);const LIST_ITERATOR_METHODS=new Set(['entries','keys','values']);const LIST_ITERATOR_PROTO=Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]()));function isListIndex(key){const n=key.length;if (n===0) return false;for (let i=0;i<n;i++){const c=key.charCodeAt(i);if (c<48||c>57) return false;}

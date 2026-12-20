@@ -106,6 +106,8 @@ you have.
   `c2-internal-name`, a warning ([optimization.md](docs/optimization.md#class-components)). The framework
   no longer warns at define or first construction (about 350 bytes gzip less): an app that does not run the
   lint is not told.
+- `<x-await-then>` that resolves with no `then-fn` warns once per page, naming `then-fn` and `awaitThen()`: a
+  hand-written `then="${fn}"` (the 1.2 name) rendered nothing, silently.
 
 ## 1.3.0 — 2026-12-22
 
