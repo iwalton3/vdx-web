@@ -4,7 +4,7 @@
  * triage/2026-12-20-v1-4-debounced-review, part B (rows D1-D4, L1, L2, L8, N, P).
  */
 import { describe, assert } from './test-runner.js';
-import { defineComponent, html, Component, flushSync, createStore, watch, createEffect } from '../../lib/framework.js';
+import { defineComponent, html, Component, flushSync, createStore, watch, createEffect, reactive, computed, setEffectErrorHandler } from '../../lib/framework.js';
 import { debounced } from '../../lib/utils.js';
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -25,6 +25,26 @@ async function move(el) {
     const box = document.createElement('div'); document.body.appendChild(box);
     box.appendChild(el); await sleep(0); flushSync(() => {});
     return box;
+}
+
+// A landing that runs code: an error handler calling flushSync() re-runs a follower inside the landing loop
+async function handlerLanding(stopB) {
+    const s = reactive({ a: 0, b: 0 });
+    const a = debounced(() => s.a);
+    const b = debounced(() => ({ n: s.b }));
+    const seen = [];
+    const fx = createEffect(() => seen.push(b.value.n));
+    let calls = 0;
+    const oe = console.error; console.error = () => {};
+    const prev = setEffectErrorHandler(() => { if (++calls === 2) { flushSync(() => { s.b = 2; }); if (stopB) b.dispose(); } });
+    let c;
+    try {
+        c = computed(() => { void a.value; throw Error('test'); });
+        flushSync(() => { s.a = 1; s.b = 1; });
+        await paint(); await paint();
+    } finally { setEffectErrorHandler(prev); console.error = oe; }
+    c?.dispose?.(); fx.dispose(); a.dispose(); b.dispose();
+    return seen;
 }
 
 describe('debounced()', (it) => {
@@ -202,7 +222,7 @@ describe('debounced()', (it) => {
         const d = debounced(() => s.state.q);
         void d.value;
         await paint();
-        s.state.q = 'b'; await sleep(0);
+        s.state.q = 'b'; flushSync(() => {});
         const inMsg = await new Promise(r => requestAnimationFrame(() => {
             s.state.q = 'c'; flushSync(() => {});
             const ch = new MessageChannel();
@@ -220,8 +240,7 @@ describe('debounced()', (it) => {
         const d = debounced(() => s.state.q);
         void d.value;
         await paint();
-        s.state.q = 'b';
-        await sleep(0);
+        s.state.q = 'b'; flushSync(() => {});
         const inFrame = await new Promise(r => requestAnimationFrame(() => r(d.value)));
         await paint();
         const after = d.value; d.dispose();
@@ -464,25 +483,94 @@ describe('debounced()', (it) => {
         assert.equal(idle, 0, 'never read: its function never ran');
     });
 
-    // Guards stop(): deleting its clearTimeout (delay) or its removal from the open batch (paint) lands after removal
+    // Guards the landing's owner check (and stop() retiring the owner): deleting either lands after
+    // removal. On the paint clock a connected sibling lands in the same batch, so the wait ends only
+    // once that batch has closed: a fixed sleep shorter than a slow frame passed with the check deleted
     for (const delay of [60, undefined]) it(`removed while waiting: nothing lands, and a watch() on it hears nothing (${delay ? 'delay' : 'paint'})`, async () => {
         const seen = [];
-        const el = await mount(class extends Component {
+        const mk = (rec) => class extends Component {
             constructor(p) { super(p); this.state = { q: '', shown: debounced(() => this.state.q, { delay }) }; }
-            mounted() { this._w = watch(() => this.state.shown, (v) => seen.push(v)); }
-            unmounted() { this._w(); }
+            mounted() { if (rec) this._w = watch(() => this.state.shown, (v) => seen.push(v)); }
+            unmounted() { if (this._w) this._w(); }
             template() { return html`<b>${this.state.q}</b>`; }
-        });
+        };
+        const el = await mount(mk(true));
+        const sib = delay ? null : await mount(mk(false));
+        if (sib) void sib.state.shown;
         for (const c of ['a', 'ab', 'abc']) { el.state.q = c; await sleep(20); }
         await sleep(120);
         let heard = 0;
         const stop = watch(() => el.state.shown, () => heard++);
         el.state.q = 'x';
+        if (sib) sib.state.q = 'x';
         flushSync(() => {});
         el.remove();
-        await sleep(120);
+        let landed = 'x';
+        if (sib) {
+            for (let t = 0; sib.state.shown !== 'x' && t < 50; t++) await sleep(20);
+            landed = sib.state.shown;
+            sib.remove();
+        } else await sleep(120);
         stop();
+        assert.equal(landed, 'x', 'the connected copy landed');
         if (delay) assert.deepEqual(seen, ['abc']); else assert.equal(seen[seen.length - 1], 'abc');
         assert.equal(heard, 0, 'nothing landed after removal');
+    });
+
+    it('M: moved during the first run: one follower, none after removal', async () => {
+        const s = createStore({ q: 'a' });
+        let runs = 0, act = null;
+        const el = await mount(class extends Component {
+            constructor(p) { super(p); this.state = { shown: debounced(() => { runs++; if (act) { const k = act; act = null; k(); } return s.state.q; }) }; }
+            template() { return html`<i></i>`; }
+        });
+        const box = document.createElement('div'); document.body.appendChild(box);
+        act = () => box.appendChild(el);
+        void el.state.shown; await sleep(0);
+        const at = runs;
+        s.state.q = 'b'; flushSync(() => {});
+        const perChange = runs - at; await paint();
+        let heard = 0; const w = watch(() => el.state.shown, () => heard++);
+        el.remove();
+        const before = runs;
+        s.state.q = 'c'; flushSync(() => {});
+        const after = runs - before; await paint();
+        w(); box.remove();
+        assert.deepEqual([perChange, after, heard], [1, 0, 0], '[read() runs per change, read() runs after removal, landings heard after removal]');
+    });
+
+    it('H: a copy disposed while a landing runs code (a handler\'s flushSync) never lands', async () => {
+        assert.deepEqual(await handlerLanding(true), [0]);
+    });
+
+    it('H2: a field changed again during its landing renders once, at the newest value', async () => {
+        assert.deepEqual(await handlerLanding(false), [0, 2]);
+    });
+
+    for (const delay of [10, undefined]) it(`SD: a read() that disposes its own copy lands nothing (${delay ? 'delay' : 'paint'})`, async () => {
+        const s = createStore({ q: 0 });
+        const d = debounced(() => { const q = s.state.q; if (q) d.dispose(); return q; }, { delay });
+        void d.value;
+        flushSync(() => { s.state.q = 1; });
+        await sleep(50); await paint(); await paint();
+        assert.equal(d.value, 0);
+    });
+
+    // Guards the check when read() returns: a stopped-and-restarted run must not write. Deleting it
+    // leaves the field at 0: the outer, retired run's first-value write overwrites the new start's
+    for (const delay of [undefined, 60]) it(`R: a move inside the first run that changes the source: the field ends on the new value (${delay ? 'delay' : 'paint'})`, async () => {
+        const s = createStore({ q: 0 });
+        let act = null;
+        const el = await mount(class extends Component {
+            constructor(p) { super(p); this.state = { shown: debounced(() => { const q = s.state.q; if (act) { const k = act; act = null; k(); } return q; }, { delay }) }; }
+            template() { return html`<i></i>`; }
+        });
+        const box = document.createElement('div'); document.body.appendChild(box);
+        act = () => { s.state.q = 1; box.appendChild(el); };
+        void el.state.shown; await sleep(0); flushSync(() => {});
+        await paint(); await sleep(100);
+        const v = el.state.shown;
+        el.remove(); box.remove();
+        assert.equal(v, 1);
     });
 });
