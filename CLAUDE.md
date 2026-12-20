@@ -93,6 +93,7 @@ node tools/scripts/test-js-tokens.mjs       # the tokenizer under the lint, opti
 node tools/scripts/test-optimize.mjs        # optimize.js: what the build changes, and its lints
 node tools/scripts/test-tool-fixtures.mjs   # minifier output, run against its source
 node tools/scripts/test-bundler-asi.mjs     # the bundler's class-field line breaks
+node tools/scripts/test-tool-closure.mjs    # what optimize.js/template-lint.js import: the release zip and the mrepo vendoring ship it all
 ```
 
 ## Regenerating Bundles

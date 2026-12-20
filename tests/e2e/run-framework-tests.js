@@ -61,7 +61,8 @@ async function runFrameworkTests() {
     // The tools: tokenizer, lint, optimizer, minifiers, bundler.
     for (const file of ['tools/scripts/test-js-tokens.mjs', 'tools/scripts/test-template-lint.mjs',
         'tools/scripts/test-optimize.mjs', 'tools/scripts/test-tool-fixtures.mjs',
-        'tools/scripts/test-bundler-asi.mjs', 'tools/scripts/test-bundler-scan.mjs']) {
+        'tools/scripts/test-bundler-asi.mjs', 'tools/scripts/test-bundler-scan.mjs',
+        'tools/scripts/test-tool-closure.mjs']) {
         const r = spawnSync(process.execPath, [path.join(__dirname, '..', '..', file)], { encoding: 'utf8' });
         const out = (r.stdout || '') + (r.stderr || '');
         if (r.status !== 0) {
