@@ -79,7 +79,7 @@ function debouncedCell(read,delay,name){const cell=reactive({v:undefined});let f
 if (sameRaw(v,seen)) return;seen=v;if (delay==null) landAfterPaint(take);else{clearTimeout(timer);timer=setTimeout(land,delay);}},{label:`debounced:${name}`,onError:(e)=>console.error(`[VDX] debounced ${name}: read() threw - keeping the previous value`,e)})).effect;};const stop=()=>{if (fx){const f=fx;fx=null;f.dispose();}
 clearTimeout(timer);timer=0;if (paintBatch) paintBatch.takes.delete(take);};return{cell,start,stop,running:()=>fx!==null};}
 export function debounced(read,{delay}={}){let solo=null;return{get value(){if (!solo){solo=debouncedCell(read,delay,'(.value)');solo.start();}
-return solo.cell.v;},dispose(){if (solo) solo.stop();},[STATE_FIELD](raw,key,host){const follow=()=>{host.track();return read();};const l=debouncedCell(follow,delay,`"${String(key)}"`);let resume=false;host.onConnect((connected)=>{if (!connected){resume=l.running();l.stop();}
+return solo.cell.v;},dispose(){if (solo) solo.stop();},[STATE_FIELD](raw,key,host){const follow=()=>{host.track();return read();};const l=debouncedCell(follow,delay,`"${String(key)}"`);let resume=false;host.onConnect((connected)=>{if (!connected){resume=resume||l.running();l.stop();}
 else if (resume){resume=false;l.start();}});function get(){if (!l.running()){if (!host.mounted()) return follow();l.start();}
 return l.cell.v;}
 get[STATE_FIELD]=()=>{};Object.defineProperty(raw,key,{get,set(){throw new TypeError(`state.${String(key)} is a debounced() field: it follows its function and cannot be written`);},enumerable:true,configurable:true,});},};}

@@ -296,6 +296,28 @@ describe('debounced()', (it) => {
         assert.deepEqual(heard, ['C'], 'heard the getter after the move');
     });
 
+    it('D2f: adopted as light DOM by a component connected later (a skipped connect, then a second disconnect), a following field keeps following', async () => {
+        const heard = [];
+        const el = await mount(class extends Component {
+            constructor(p) { super(p); this.state = { q: 'a', shown: debounced(() => this.state.q, { delay: 40 }) }; }
+            mounted() { if (!this._w) this._w = watch(() => this.state.shown, (v) => heard.push(v)); }
+            template() { return html`<i>${this.state.q}</i>`; }
+        });
+        el.state.q = 'b'; await sleep(100);
+        const tag = 'dbn-outer-' + (++n);
+        defineComponent(tag, class extends Component {
+            template() { return html`<div>${this.props.children}</div>`; }
+        });
+        const outer = document.createElement(tag);
+        outer.appendChild(el);                  // disconnect 1
+        document.body.appendChild(outer);       // outer takes its light DOM: el's connect is skipped, disconnect 2
+        await sleep(0); flushSync(() => {}); await sleep(20);
+        assert.ok(el.isConnected, 'el is back on the page inside outer');
+        el.state.q = 'c'; await sleep(100);
+        el._w(); outer.remove();
+        assert.deepEqual(heard, ['b', 'c'], 'heard after the adoption');
+    });
+
     it('D2e: a field never read stays idle across a reconnect', async () => {
         let runs = 0;
         const el = await mount(class extends Component {
