@@ -571,6 +571,18 @@ export function resetLinked(state: object, key?: string): void;
 export function isWritten(state: object, key: string): boolean;
 
 /**
+ * A value that follows `read()` late: after the next paint, or `delay` ms after
+ * what `read()` returns last changed. One return type serves both uses:
+ * - as a top-level key of a component's initial state it is the field's value
+ *   `T` (read `this.state.shown`; `.value` is `undefined` there at runtime);
+ * - anywhere else read `.value`, and call `dispose()` when done.
+ *
+ * @example
+ * this.state = { q: '', shown: debounced(() => this.state.q, { delay: 150 }) };
+ */
+export function debounced<T>(read: () => T, options?: { delay?: number }): T & { readonly value: T; dispose(): void };
+
+/**
  * Keep scrolled elements in moved keyed-list rows where they were:
  * `each(rows, row, keyFn, { onReorder: keepScroll })`, or bracket moveNode().
  */

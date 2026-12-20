@@ -77,6 +77,11 @@ you have.
 
 ### Added
 
+- **`debounced(read, { delay })`** in `lib/utils.js`: a value that follows `read()` late - after the next
+  paint, or `delay` ms after it last changed - for a heavy reader of a value that changes often (a list
+  filtered as you type). A top-level state field (`this.state.shown`) or, anywhere else, `.value` and
+  `dispose()` ([performance.md](docs/performance.md#heavy-readers-a-lagging-copy)). Nothing in the
+  framework bundle changes.
 - `optimize.js --lint-only --fail-on <checks>`: findings of those checks fail the run whatever their level.
 - **The warning at define moved to the build's lint.** A prop, class field or `this.<name> =` write named
   after a framework internal (`_isMounted`, `_ready`, ...) is reported by `optimize.js --lint-only` as

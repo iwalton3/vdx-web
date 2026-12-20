@@ -1393,6 +1393,22 @@ field keeps its previous value. Top-level keys of the initial state only; the co
 the marker, not the value, and must not write the field (it would become plain state). `value`,
 `deps` and `keep` only read. New `children`/`slots` settle a field that follows them. See [components.md](components.md#values-the-user-and-the-page-share-linked).
 
+### debounced(read, { delay })
+
+A value that follows `read()` late: after the next paint, or `delay` ms after the value `read()`
+returns last changed (a change of that value, compared with `===`, restarts the delay; a re-run
+that returns the same value does not). The first value is not late.
+
+- In a component's initial state, a top-level key: `this.state = { q: '', shown: debounced(() =>
+  this.state.q) }`; read `this.state.shown`. It follows while the component is connected; a read
+  while detached returns `read()` now and starts nothing. A write throws; `delete` leaves it.
+- Anywhere else: `const d = debounced(() => store.state.q)`; read `d.value` (tracked), which
+  starts it; `d.dispose()` stops it.
+- A reader that keeps writing what the field follows gets one `console.warn` after 50 landings in
+  a row; the field keeps following.
+
+See [performance.md, Heavy readers](performance.md#heavy-readers-a-lagging-copy).
+
 ### keepScroll(nodes)
 
 An `onReorder` for keyed lists (`each(rows, row, key, { onReorder: keepScroll })`): reads the
@@ -1528,7 +1544,8 @@ defineComponent('my-counter', MyCounter);
 Also exported from `./lib/utils.js`:
 
 - `memoize(fn)` - Cache the last result; recomputes when an argument differs shallowly from the last call's
-- `debounce(fn, delay)` / `throttle(fn, limit)` / `rafThrottle(fn)` - Rate-limiting wrappers
+- `debounce(fn, delay)` / `throttle(fn, limit)` / `rafThrottle(fn)` - Rate-limiting wrappers for functions
+  (a lagging *value* is [`debounced()`](#debouncedread--delay-))
 - `fetchJSON(url, options)` - `fetch` wrapper that handles JSON encoding/decoding and errors
 - `eventBus` - Simple global pub/sub (`on`, `off`, `emit`)
 - `formData(formElement)` / `serializeForm(formElement)` - Read form contents as an object

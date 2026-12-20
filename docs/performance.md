@@ -233,24 +233,33 @@ This is a supported mode, not a workaround. The component boundary is the contra
 
 ### Heavy readers: a lagging copy
 
-There is about one commit per microtask turn the writes span: each task that writes state gets its own commit, before that frame paints, and so do writes separated by an `await` in one task. A value written from many tasks a frame (a burst of messages, pointer or audio events), or in a loop with an `await` between writes, re-renders its readers once per commit - measured with 300 children: 20 writing tasks a frame, 36 fps; awaited writes in one task, 150 `propsChanged` calls a write (1.2: 300 calls in all for 1000 writes). Past about 250 such writes in one task the framework yields, and the rest land together in the next task ([the loop stop](reactivity.md)). Throttle utilities are planned for 1.4. Give an expensive reader a lagging copy instead of the value. A small component keeps the copy, updated from `propsChanged` on a timer, and passes it to the heavy one:
+There is about one commit per microtask turn the writes span: each task that writes state gets its own commit, before that frame paints, and so do writes separated by an `await` in one task. A value written from many tasks a frame (a burst of messages, pointer or audio events), or in a loop with an `await` between writes, re-renders its readers once per commit - measured with 300 children: 20 writing tasks a frame, 36 fps; awaited writes in one task, 150 `propsChanged` calls a write (1.2: 300 calls in all for 1000 writes). Past about 250 such writes in one task the framework yields, and the rest land together in the next task ([the loop stop](reactivity.md)). Typing into a field that filters a large list is the common case: every key re-renders the list.
+
+Give the expensive reader a lagging copy instead of the value: `debounced()` from `lib/utils.js`. The field stays live; the heavy reader reads the copy.
 
 ```javascript
-class SpectrumThrottle extends Component {
-    static props = { level: 0 };
-    constructor(props) { super(props); this.state = { shown: props.level }; }
-    propsChanged(name) {
-        if (name !== 'level' || this._timer) return;
-        // at most every 100 ms, with the latest value when it fires
-        this._timer = setTimeout(() => { this._timer = 0; this.state.shown = this.props.level; }, 100);
+import { debounced } from './vdx/dist/utils.js';
+
+class Search extends Component {
+    constructor(props) {
+        super(props);
+        this.state = { q: '', shown: debounced(() => this.state.q, { delay: 150 }) };
     }
-    unmounted() { clearTimeout(this._timer); this._timer = 0; }   // a move may reconnect it
-    // This template re-runs on every prop change (cheap); the heavy child only when the copy does
-    template() { return html`<spectrum-bars level="${this.state.shown}"></spectrum-bars>`; }
+    get rows() { return filterRows(this.state.shown); }   // re-runs when the copy lands
+    template() {
+        return html`<input x-model="q">
+            <ul>${each(this.rows, r => html`<li>${r.text}</li>`, r => r.id)}</ul>`;
+    }
 }
 ```
 
-The copy has to cross a component boundary: a component's `template()` re-runs on any prop change, so reading the copy in the heavy component's own template (or in a `contain()` there) still renders it once per write. The same works on the page side: keep writing `state.level`, update a `state.levelShown` on a timer, and pass `levelShown` to the heavy child. (Measured: 100 writes over 250 ms, 4 renders of the heavy child, ending on the last value.)
+- **When it lands.** With no `delay`, after the next paint: all waiting copies land together in one task, so the input paints first. That is not a debounce in the timer sense - a heavy list still re-renders about once a frame while keys come (6-9 times in 18 keys on the typing bench), but the field no longer waits for it. With `{ delay }`, `delay` ms after the followed value last changed: the list renders once when typing stops. Its neighbour `debounce(fn, delay = 300)` wraps a function (a handler, a server call); `debounced(read)` is a value. A value that never stops changing (a playback position, a level meter) wants the paint default: a `delay` restarts on each change, so it lands only when the changes pause.
+- **Follow the cheap input, not the heavy result.** `read` runs on every change of what it reads: `debounced(() => this.state.q)` and filter from `this.state.shown`, never `debounced(() => this.rows)`.
+- **A value changed in place is never late.** If `read` returns the same array or object, mutated, readers see that one object; only a new value lags.
+- **Where it is declared decides how long it lives.** As a top-level key of a component's initial state it follows while the component is connected, and stops when it is removed; it cannot be written. Anywhere else - nested state (`this.state = { form: { shown: debounced(...) } }`), a store, a class field, a module - it is the standalone form: read `.value`, and it follows from the first read until something calls `dispose()`. In a component, that form must be disposed in `unmounted()`, or it keeps following after the component is gone.
+- **Debounce in the component that owns the value.** A component's `template()` re-runs on any prop change, so a list component that debounces its own prop still re-renders per key (19 filter runs against 1 on the bench). Debounce on the page that passes the prop, and pass the copy: `<big-list q="${this.state.shown}">`.
+- **It does not throttle a server request by itself.** A `watch()` on the copy does: `watch(() => this.state.shown, (q) => this.search(q))`, started in `mounted()` and stopped in `unmounted()`.
+- **A reader that writes what the copy follows** (it reads the copy, then writes the input from it) loops at frame rate. The framework does not stop it; after 50 landings in a row it prints one `console.warn` naming the field.
 
 ## Inline ternaries
 

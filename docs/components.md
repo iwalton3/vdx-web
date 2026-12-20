@@ -415,6 +415,24 @@ this.state = {
 Some values are none of these: a `selectedIndex` that keeps the last pick on `-1` depends on
 history, so it is remembered state checked against the last index seen, not a getter.
 
+### A value that follows another late (debounced)
+
+A field that a heavy reader follows, but later: `debounced(read)` (`lib/utils.js`) lands what
+`read()` returns after the next paint, or with `{ delay }` that many ms after it last changed.
+
+```javascript
+this.state = { q: '', shown: debounced(() => this.state.q, { delay: 150 }) };
+get rows() { return filterRows(this.state.shown); }
+```
+
+- As a top-level key of the initial state it follows while the component is connected and stops
+  when it is removed. It cannot be written (a write throws); `delete` leaves it as it is.
+- Anywhere else (nested state, a store, a class field, a module) it is the standalone form: read
+  `.value`; it follows from the first read until `dispose()`. In a component, dispose it in
+  `unmounted()`.
+- Follow the cheap input (`() => this.state.q`), not the heavy result. When to use it, and its
+  limits: [performance.md, Heavy readers](performance.md#heavy-readers-a-lagging-copy).
+
 ### Complete Example
 
 ```javascript

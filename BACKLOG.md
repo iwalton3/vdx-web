@@ -175,18 +175,25 @@ used to collapse keystrokes within a frame into one render for free; a heavy rea
 "add a throttled feature for v1.4 since that deserves a brief discussion of how it combined with
 other options".
 
-- [ ] **The deferral sits with the reader**, as React's `useDeferredValue` does: the heavy subtree
-      reads a lagging copy, while the field stays live. It is also the answer to 1.3's known limit
-      that a page heavy enough to yield can tear typed input (docs/reactivity.md, The loop stop):
-      owner, 2026-12-09, "The deferred feature planned for 1.4 would be the correct solution ...
-      not a smarter yield."
-- [ ] **Shape (a):** an option on `linked()`, beside `live`, `deps` and `keep`. For example
-      `linked(() => this.state.q, { throttle: 'frame' })`. To settle: leading or trailing edge, and
-      how it combines with `live` and `keep`.
-- [ ] **Shape (b):** a dedicated `throttled()` usable in any value passed into another component
-      across a render boundary.
-- [ ] **Until then, the recipe:** throttle by hand with a timeout and `propsChanged`. Document it
-      with the 1.3 microtask change.
+- [x] **Done as `debounced()`** (`lib/utils.js`, 1.4): the heavy reader follows a lagging copy while
+      the field stays live. Owner, 2026-12-19: "Debounce makes more sense I think"; "Default to after
+      next paint"; "Yeah keep it in utils, with the same name"; "One name, two uses". It is also the
+      answer to 1.3's known limit that a page heavy enough to yield can tear typed input
+      (docs/reactivity.md, The loop stop; owner, 2026-12-09, "The deferred feature planned for 1.4
+      would be the correct solution ... not a smarter yield"): `node tests/bench-typing/run-tear.mjs
+      ... base f`.
+- **Shape (a)**, an option on `linked()`: not built; `debounced()` is its own field.
+- **Shape (b)**, "usable in any value passed into another component across a render boundary": not
+  built. That was `deferred()`'s reach, backlogged below.
+- **Not built, each with its reason:**
+      - a pending/"behind" signal: no known user; `this.state.q !== this.state.shown` gives it;
+      - a test helper that lands every waiting value now: no known user outside this repository's
+        tests, which wait for the paint or the delay; `flushSync()` does not land one (it would undo
+        the delay);
+      - sliced or dropped rendering (spike idea 2, React's thrown-away renders): the spike's verdict
+        and numbers (`plan/2026-12-13-v1-4-deferred/spike-fable.md`, "Idea 2"), not taken;
+      - skipping kept rows whose values are the same: that is K (P3, dropped in the 1.4 triage), and
+        it fails the trusted-input row o1:S2 (owner 2026-12-19, "Drop it again").
 
 ## deferred(): backlogged 2026-12-19
 
