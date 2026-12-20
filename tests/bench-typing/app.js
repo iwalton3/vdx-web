@@ -77,6 +77,7 @@ window.addEventListener('input', (e) => {
     const rec = { t: e.timeStamp, handler: performance.now(), value: e.target.value };
     M.keys.push(rec);
     requestAnimationFrame(() => {
+        rec.frame = performance.now();
         const c = new MessageChannel();
         c.port1.onmessage = () => { rec.painted = performance.now(); rec.shown = document.getElementById('q').value; };
         c.port2.postMessage(0);
@@ -104,6 +105,10 @@ try {
     M.events = [];
     new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name === 'keydown' || e.name === 'input') M.events.push({ name: e.name, delay: Math.round(e.processingStart - e.startTime), dur: e.duration }); })
         .observe({ type: 'event', durationThreshold: 16, buffered: true });
+    // every keydown, whatever its duration: the count of keys, and the long ones by their interaction
+    M.kd = [];
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.name === 'keydown') M.kd.push({ start: e.startTime, delay: e.processingStart - e.startTime, dur: e.duration }); })
+        .observe({ type: 'event', durationThreshold: 16 });
 } catch (e) { /* no event timing */ }
 
 document.body.appendChild(document.createElement(variant === 'one' || variant === 'onef' ? 'bench-one' : 'bench-app'));
