@@ -1,7 +1,7 @@
 // node tests/bench-typing/split.mjs [rows=10000] [rowkind=li|comp] [cpu=1]
 // One list render at a time, split: JavaScript (the write + flushSync) against the frame after it (style, layout, paint).
-import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
-const tree = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const tree = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const puppeteer = createRequire(path.join(tree, 'tests/e2e/package.json'))('puppeteer');
 const types = { '.js': 'text/javascript', '.html': 'text/html' };
 const [rows = '10000', rowkind = 'li', cpu = '1'] = process.argv.slice(2);

@@ -1,8 +1,8 @@
 // node tests/bench-typing/run-tear.mjs [--pin tree] [--cells 3000] [--spans 30] [--cpu 4] [--delay 150] [--upper 1] cfg...
 // cfg: pin:base | base | f (tear.js)     Types "hello world" on a schedule (not awaited) into a one-way field
 // whose text is bound into --cells components, and reports every value the field showed.
-import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
-const here = path.dirname(new URL(import.meta.url).pathname), tree = path.resolve(here, '../..');
+import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const here = path.dirname(fileURLToPath(import.meta.url)), tree = path.resolve(here, '../..');
 const argv = process.argv.slice(2);
 const opt = (name, d) => { const i = argv.indexOf('--' + name); if (i < 0) return d; const v = argv[i + 1]; argv.splice(i, 2); return v; };
 const pin = opt('pin', '/working/vdx-web'), cells = opt('cells', '3000'), spans = opt('spans', '30'), cpu = Number(opt('cpu', 4)), delay = Number(opt('delay', 150)), upper = opt('upper', '0'), depth = opt('depth', '0'), settleMs = Number(opt('settle', 120000));

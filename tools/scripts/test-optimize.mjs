@@ -6,8 +6,9 @@
 import { spawnSync } from 'child_process';
 import { SourceMap } from 'module';
 import fs from 'fs'; import path from 'path'; import os from 'os';
+import { fileURLToPath } from 'url';
 
-const HERE = path.dirname(new URL(import.meta.url).pathname);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OPT = path.resolve(process.argv[2] || path.join(HERE, '../optimize.js'));
 const FIX = path.join(HERE, 'fixtures/optimize');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vdx-optimize-test-'));

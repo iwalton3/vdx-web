@@ -1,8 +1,8 @@
 // node run.mjs <tree> <probe.js>
 // Serves /probe/* from this directory and everything else from <tree>, loads the
 // probe module, and prints window.done (the probe's measured results) as JSON.
-import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
-const here = path.dirname(new URL(import.meta.url).pathname);
+import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const here = path.dirname(fileURLToPath(import.meta.url));
 const [treeArg, probe] = process.argv.slice(2);
 const tree = path.resolve(treeArg);
 const puppeteer = createRequire(new URL('../../../tests/e2e/package.json', import.meta.url))('puppeteer');

@@ -1,8 +1,8 @@
 // node tests/bench-typing/unused.mjs <rowkind=li|comp> <rounds> name=libroot...
 // The feature unused: JavaScript time of 30 list renders (write + flushSync) with lib/ served from
 // each root in turn, one page load per root per round. Roots: a checkout or `git archive` of a commit.
-import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
-const tree = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const tree = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const puppeteer = createRequire(path.join(tree, 'tests/e2e/package.json'))('puppeteer');
 const types = { '.js': 'text/javascript', '.html': 'text/html' };
 const [rowkind = 'li', rounds = '7', ...arms] = process.argv.slice(2);

@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 
 const ACROSS = '--across-yield';
 const across = process.argv.includes(ACROSS);
-const tree = path.resolve(process.argv.slice(2).find(a => a !== ACROSS) || path.join(path.dirname(new URL(import.meta.url).pathname), '../..'));
+const tree = path.resolve(process.argv.slice(2).find(a => a !== ACROSS) || path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'));
 if (across) {
     const { reactive, createEffect, flushEffects, nextRender } = await import(pathToFileURL(path.join(tree, 'lib/core/reactivity.js')).href);
     console.warn = () => {};   // the yield line

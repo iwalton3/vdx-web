@@ -1,8 +1,8 @@
 // node run.mjs <tree> <probe.test.js>  - serves <tree> at /, this dir at /probes/
 // (adapted from tests/e2e/run-framework-file.mjs, which only serves files inside the tree)
-import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
+import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const [tree, file] = [path.resolve(process.argv[2]), process.argv[3]];
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = path.dirname(fileURLToPath(import.meta.url));
 const puppeteer = createRequire(new URL('../../../tests/e2e/package.json', import.meta.url))('puppeteer');
 const b = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox'], executablePath: process.env.VDX_BROWSER });
 const p = await b.newPage();

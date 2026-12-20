@@ -2,8 +2,8 @@
 // cfg: <variant>[:<delay>], variant one | onef | base | f | cf (app.js), delay paint (default) or ms: one, onef:paint, onef:150
 // ("pin:" serves lib/ from --pin). Not part of any suite.
 // Keys are sent on a fixed schedule and not awaited: a busy page does not slow the typist.
-import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
-const here = path.dirname(new URL(import.meta.url).pathname), tree = path.resolve(here, '../..');
+import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const here = path.dirname(fileURLToPath(import.meta.url)), tree = path.resolve(here, '../..');
 const argv = process.argv.slice(2);
 const opt = (name, d) => { const i = argv.indexOf('--' + name); if (i < 0) return d; const v = argv[i + 1]; argv.splice(i, 2); return v; };
 const pin = opt('pin', '/working/vdx-web'), delay = Number(opt('delay', 80)), cpu = Number(opt('cpu', 1)), rows = opt('rows', '10000'), field = opt('field', 'xmodel'), runs = Number(opt('runs', 3)), rowkind = opt('rowkind', 'li'), nkeys = Number(opt('keys', 18)), extra = opt('extra', '');
