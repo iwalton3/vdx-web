@@ -118,6 +118,8 @@ you have.
   alone still shows nothing until the next blur.
 - `componentlib.d.ts` accepts options of any object shape on `cl-dropdown` and `cl-multiselect` (the fields
   `optionlabel`/`optionvalue` name): an app's `interface Country { name; code }` did not compile.
+- `framework.d.ts` says what `propsChanged` sees since 1.3: `this.props` is current there, sibling props included.
+  It said to use `newValue`, not `this.props`.
 
 ### Added
 

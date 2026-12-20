@@ -491,7 +491,8 @@ export abstract class Component<P = any, S = any, St = any> extends HTMLElement 
   /** Called after each render (before browser layout/paint) */
   afterRender?(): void;
 
-  /** Called when a prop value changes - use newValue, not this.props */
+  /** Called when a prop changes, after every prop of the update is stored: this.props is current
+   *  here, sibling props included; newValue/oldValue are given as well */
   propsChanged?(prop: string, newValue: unknown, oldValue: unknown): void;
 
   /** Error boundary - return a fallback template when template() throws */
