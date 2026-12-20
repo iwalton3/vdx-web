@@ -547,6 +547,14 @@ describe('debounced()', (it) => {
         assert.deepEqual(await handlerLanding(false), [0, 2]);
     });
 
+    // Pins the accepted behaviour (owner, 2026-12-20, G1 of round 2026-12-20-v1-4-debounced-narrow-review):
+    // a start stopped in its own first run writes nothing, so its first value is never seen
+    it('SD1: a read() that disposes its own copy in its first run leaves it undefined', async () => {
+        const s = createStore({ q: 7 });
+        const d = debounced(() => { d.dispose(); return s.state.q; });
+        assert.equal(d.value, undefined);
+    });
+
     for (const delay of [10, undefined]) it(`SD: a read() that disposes its own copy lands nothing (${delay ? 'delay' : 'paint'})`, async () => {
         const s = createStore({ q: 0 });
         const d = debounced(() => { const q = s.state.q; if (q) d.dispose(); return q; }, { delay });
