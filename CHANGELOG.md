@@ -100,6 +100,8 @@ you have.
   page logs no warning of its own; one after the loop ends still does.
 - `cl-input-mask`, and `cl-calendar`'s text field, show a partial entry as it is sent when not focused: `12/`,
   not `12//`.
+- `cl-textarea` with `autoresize` takes the height of the text `reset()` shows: after the page clears a long text
+  in its `change` listener, it shrank only at the next input.
 
 ### Added
 

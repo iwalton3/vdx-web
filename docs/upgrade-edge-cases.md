@@ -311,8 +311,8 @@ cites that wording, quoted whole in
 - Rule: [componentlib.md](componentlib.md#values-the-user-and-the-page-share)
 
 #### Known: after `reset('value')`
-- `cl-textarea`'s autoresize height and `cl-input-mask`'s "required" message stay as they were
-  until the next input or blur.
+- `cl-input-mask`'s "required" message stays as it was until the next input or blur.
+  (`cl-textarea`'s autoresize height follows since 1.4.)
 - Measured on: not measured.
 - Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 

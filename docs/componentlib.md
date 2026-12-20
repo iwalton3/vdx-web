@@ -76,8 +76,7 @@ user has not changed it; the prop (`el.activeindex`) stays what the page wrote.
   value at the next render. The text fields, `cl-checkbox` and
   `cl-input-number` (since 1.3) have `reset()`. `input`, validation,
   `search` and `complete` describe the text as typed, as in 1.2. Until the next
-  input or blur, `cl-textarea`'s autoresize height and `cl-input-mask`'s
-  "required" message stay as they were.
+  input or blur, `cl-input-mask`'s "required" message stays as it was.
 - A `change` listener that writes the inner field instead (1.2's way) works as
   in 1.2. `cl-textarea` and `cl-code-editor` show the write at once: their field
   follows the page's value, not the typed text. `cl-input-text` and
