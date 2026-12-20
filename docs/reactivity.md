@@ -270,6 +270,16 @@ Known limits:
   more - is not counted: hooks queued while a hook runs never find the settle queue empty, so they
   are never a pass of their own. It is never stopped. It yields about once a second, so the page
   is not hung;
+- a recursive fan-out rendered from state - each component's template renders children whose
+  templates render more - is never stopped either, because each level is finite work that goes
+  quiet. A tree of 400,000 of them took 15.8 s, with a worst gap of 8.1 s between turns (an earlier
+  measurement, not re-run for 1.4);
+- an endless loop over `await nextRender()` (`while (on) { write(); await nextRender(); }`) is
+  never stopped: each step lets a task end quiet. Its cost is high when each round renders a lot.
+  Measured on one machine (2026-12-20), with 3,000 rows re-rendered per round, the page painted
+  about 1 frame a second and answered clicks after a median of about 0.7 s (up to about 1.1 s); the
+  same work driven by `requestAnimationFrame` ran at 30 frames a second with clicks answered in
+  about 13 ms. Drive an endless animation with `requestAnimationFrame`, not `nextRender()`;
 - after a yield, held work resumes in the framework's order, not the order it was asked for: an
   effect can run before an earlier component's `mounted()`, and the app's own microtasks after a
   child's `mounted()`. Every hook still runs once, and effects read the final state;
