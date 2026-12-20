@@ -39,6 +39,10 @@ you have.
   nothing: every check always runs. A name read in an ordinary slot is no longer reported. State
   copied outside a hand-written `contain()` and used inside it is reported, `c1-capture`: an error for the plain
   mistake (`const n = this.state.n`), else a warning ([optimization.md](docs/optimization.md#captured-names)).
+- **An unquoted attribute value keeps its `/`**, as in HTML: it ends only at whitespace or `>`. `href=/docs`
+  used to become `href="" docs=""`, `href=a/b` became `href="a" b=""`, `<a href=/>x</a>` closed the `<a>`, and
+  `href=/docs/${x}` lost the slot. `<img src=a.png/>` now gets `src="a.png/"`, as a browser does: write
+  `<img src=a.png />` or quote it. `<br/>` and `<input value=${x}/>` are unchanged.
 
 ### Fixed
 

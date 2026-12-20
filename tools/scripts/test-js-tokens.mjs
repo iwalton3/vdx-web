@@ -278,7 +278,9 @@ for (const [name, body] of MIN_ROWS) {
     tpl('the three escapes that are no markup', 'a  \\`  \\${  \\\\  b', 'a \\` \\${ \\\\ b');
     tpl('an escape is no whitespace, and is read as the tag is handed it (F55, a line continuation)', '<p>long\\\ntext  x \\n \\u23F3  y</p>', '<p>long\\\ntext x \\n \\u23F3 y</p>');
     tpl('an escape that spells markup', '\\x3cpre>  a\\x3c/pre>');
-    tpl('what the framework reads otherwise than it looks: as written (Astra 1)', '<a href=${x}/q= title="><textarea>">A  B<!--gone--></textarea></a>');
+    // Rests on the `</textarea junk>` edge (BACKLOG, parser edges): the parser keeps `A  B` in the
+    // textarea where HTML closes it. Once that is fixed this is read as it looks; find another misread.
+    tpl('what the framework reads otherwise than it looks: as written (Astra 1)', '<textarea>t</textarea junk>A  B<!--gone--></p>');
     tpl('a template the framework refuses', '<p  ?x="${a}">  </p>');
     tpl('a comment whose going would change what is read stays, the rest is done', '<p>a  <b  c=<!--x--></b></p>', minify('x=html`<p>a  <b  c=<!--x--></b></p>`').slice(7, -1));
     tpl('a tag that only ends in html is another function (F7)', '<!--note-->A  B', '<!--note-->A  B', 'myhtml');
