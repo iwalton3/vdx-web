@@ -793,16 +793,13 @@ function lintLinkedMarkers(source) {
         const lit = stateLiteral(cls, ctor);
         if (lit >= 0) nestedIn(lit, 'nested in the initial state');
         // `this.state.key = marker` anywhere in the class but the constructor and what it calls, run then
-        const early = [];
+        const atConstruction = [];
         if (ctor) {
-            const later = deferred(ctor[0], ctor[1]);
-            early.push(([s, e]) => (pos) => pos >= s && pos < e && !inside(later, pos));
-            for (const method of ctorCalls(ctor)) {
-                const span = chainMethod(name, method);
-                if (span) early.push(() => (pos) => pos >= span[0] && pos < span[1] && !inside(deferred(span[0], span[1]), pos));
+            for (const [s, e] of [ctor, ...[...ctorCalls(ctor)].map(m => chainMethod(name, m)).filter(Boolean)]) {
+                const later = deferred(s, e);
+                atConstruction.push((pos) => pos >= s && pos < e && !inside(later, pos));
             }
         }
-        const atConstruction = early.map((f, i) => i === 0 ? f(ctor) : f());
         for (const w of masked.slice(cls.start, cls.end).matchAll(/this\.state\.[A-Za-z_$][\w$]*\s*=(?!=)\s*(linked|debounced)\s*\(/g)) {
             const pos = cls.start + w.index;
             if (!atConstruction.some(f => f(pos))) report(pos + w[0].lastIndexOf(w[1]), w[1], 'written to this.state after construction');
