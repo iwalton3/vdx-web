@@ -6,7 +6,7 @@
  */
 import { describe, assert } from './test-runner.js';
 import { createEffect, reactive } from '../../lib/core/reactivity.js';
-import { defineComponent, Component, html, when, nextRender, onLoopStop } from '../../lib/framework.js';
+import { defineComponent, Component, html, when, nextRender, onLoopStop, flushSync } from '../../lib/framework.js';
 
 const settle = async () => { for (let i = 0; i < 4; i++) await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); };
 const watch = () => {
@@ -108,5 +108,69 @@ describe('loop stop: a nextRender() released beside a loop does not un-stop it',
         assert.ok(got.bystander > 0, 'the bystander ran');
         assert.ok(got.rounds < BOUND, `stopped before ${BOUND} rounds: ${got.rounds}`);
         assert.equal(got.stops, 1, JSON.stringify(got));
+    });
+});
+
+// The quiet task end that releases an awaited loop's waiter also reset the streak, so such a loop
+// logged the yield warning at every yield (59 in a 30,000-round blink). It is logged once per loop.
+defineComponent('lsa-warn-dot', class extends Component { template() { return html`<i>*</i>`; } });
+defineComponent('lsa-warn-blink', class extends Component {
+    constructor(p) { super(p); this.state = { on: false }; }
+    template() { return html`<div>${when(this.state.on, () => html`<lsa-warn-dot></lsa-warn-dot>`)}</div>`; }
+});
+defineComponent('lsa-warn-many', class extends Component { static props = { v: 0 }; template() { return html`<b>${this.props.v}</b>`; } });
+describe('loop stop: an awaited loop logs one yield warning', function (it) {
+    const yieldWarns = () => {
+        const w = { warn: 0, stop: 0 }, ow = console.warn, oe = console.error, h = (e) => e.preventDefault();
+        console.warn = (a) => { if (String(a).includes('continues in the next task')) w.warn++; };
+        console.error = (a) => { if (String(a).includes('loop stopped')) w.stop++; };
+        window.addEventListener('error', h);
+        w.off = () => { console.warn = ow; console.error = oe; window.removeEventListener('error', h); };
+        return w;
+    };
+    // 1,500 flushSync() writes in one task: one yield
+    const burst = async () => {
+        const el = document.createElement('lsa-warn-many'); document.body.append(el); await settle();
+        const w = yieldWarns();
+        for (let i = 1; i <= 1500; i++) flushSync(() => { el.v = i; });
+        await nextRender(); const ok = el.textContent === '1500'; await settle(); w.off(); el.remove();
+        return { warn: w.warn, ok };
+    };
+    const blink = async (el, n, live) => {
+        let wrong = 0;
+        for (let i = 1; i <= n && live.on; i++) {
+            el.state.on = !el.state.on; await nextRender();
+            if (!!el.querySelector('lsa-warn-dot') !== el.state.on) wrong++;
+        }
+        return wrong;
+    };
+    it('a blink of 30,000 awaited rounds logs 1; a burst after it, and another, log 1 each', async () => {
+        const w = yieldWarns(); const el = document.createElement('lsa-warn-blink'); document.body.append(el); await settle();
+        const wrong = await blink(el, 30000, { on: true });
+        await settle(); w.off(); el.remove();
+        const after = await burst(), again = await burst();
+        assert.deepEqual({ warn: w.warn, stop: w.stop, wrong, after, again },
+            { warn: 1, stop: 0, wrong: 0, after: { warn: 1, ok: true }, again: { warn: 1, ok: true } });
+    });
+    it('two awaited blinks, one after the other, log 1 each', async () => {
+        const out = [];
+        for (let k = 0; k < 2; k++) {
+            const w = yieldWarns(); const el = document.createElement('lsa-warn-blink'); document.body.append(el); await settle();
+            await blink(el, 3000, { on: true }); await settle(); w.off(); out.push(w.warn); el.remove(); await settle();
+        }
+        assert.deepEqual(out, [1, 1]);
+    });
+    // The cost of the latch, pinned: a yield elsewhere WHILE an awaited loop runs logs nothing more
+    it('a burst while an awaited blink is running adds no warning (known)', async () => {
+        const w = yieldWarns(); const el = document.createElement('lsa-warn-blink'); document.body.append(el); await settle();
+        const live = { on: true }; const p = blink(el, 1e9, live);
+        await new Promise(r => setTimeout(r, 1500));
+        const el2 = document.createElement('lsa-warn-many'); document.body.append(el2);
+        await new Promise(r => setTimeout(r, 50));
+        for (let i = 1; i <= 1500; i++) flushSync(() => { el2.v = i; });
+        await new Promise(r => setTimeout(r, 1500));
+        live.on = false; await p; await settle(); w.off();
+        const landed = el2.textContent === '1500'; el.remove(); el2.remove();
+        assert.deepEqual({ warn: w.warn, landed, stop: w.stop }, { warn: 1, landed: true, stop: 0 });
     });
 });

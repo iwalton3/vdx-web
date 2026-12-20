@@ -955,6 +955,24 @@ window.exec = () => {
 };
 window.ready = true;`;
 
+// An endless loop over await nextRender() with real clicks in between (L2): the quiet task end that
+// releases its waiter reset the yield streak, and a trusted input turn reset it too, so it warned at
+// every yield (1,372 in one run here before 1.4). One warning per loop, whatever the clicks.
+PAGES.l2 = `
+import { defineComponent, html, Component, when, nextRender } from '/lib/framework.js';
+window.warns = 0; const ow = console.warn; console.warn = (...a) => { if (String(a[0]).includes('continues in the next task')) window.warns++; ow(...a); };
+defineComponent('l2-dot', class extends Component { template() { return html\`<i>*</i>\`; } });
+defineComponent('t-all', class extends Component {
+  constructor(p) { super(p); this.state = { on: false, hits: 0 }; }
+  hit() { this.state.hits++; }
+  template() { return html\`<button id="btn" on-click="hit">hits <b id="hits">\${this.state.hits}</b></button>
+    <div>\${when(this.state.on, () => html\`<l2-dot></l2-dot>\`)}</div>\`; }
+});
+const el = document.body.appendChild(document.createElement('t-all'));
+window.go = true;
+window.done = (async () => { while (window.go) { el.state.on = !el.state.on; await nextRender(); } })();
+window.ready = true;`;
+
 PAGES.fm = `
 import { defineComponent, html, Component } from '/lib/framework.js';
 import '/ui/form/input-text.js'; import '/ui/form/otp.js'; import '/ui/form/input-number.js'; import '/ui/form/checkbox.js';
@@ -1067,6 +1085,12 @@ row('burst', 'checkbox', 'regress', { done: true, stops: 0, yielded: true }, asy
     'a script loop of checkbox.click() whose input handler renders (the input event is trusted) is one task: it yields');
 row('burst', 'exec', 'regress', { done: true, stops: 0, yielded: true }, async h => { await fresh(h); return h.p.evaluate(() => exec()); },
     'a script loop of execCommand(insertText) - trusted input events - is one task: it yields');
+
+row('l2', 'L2', 'fix:L2', { warns: 1, hits: '10' }, async h => {
+    await wait(1000);
+    for (let i = 0; i < 10; i++) { await h.click('#btn'); await wait(400); }
+    return h.p.evaluate(async () => { window.go = false; await window.done; return { warns: window.warns, hits: document.querySelector('#hits').textContent }; });
+}, 'an endless awaited blink with ten trusted clicks logs one yield warning');
 
 // ---------------------------------------------------------------------------
 

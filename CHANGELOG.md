@@ -95,6 +95,9 @@ you have.
 - A removed `<x-await-then>` (and what holds it) can be garbage-collected while its promise is pending and the
   app still holds that promise; the promise's callbacks kept it alive. Moved or re-attached while pending, it
   still renders when the promise settles.
+- A loop over `await nextRender()` logs the yield warning once, not at every yield: 59 times in a 30,000-round
+  blink, and more than a thousand with real clicks in between. While such a loop runs, a yield elsewhere on the
+  page logs no warning of its own; one after the loop ends still does.
 
 ### Added
 
