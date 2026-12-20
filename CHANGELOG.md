@@ -120,6 +120,7 @@ you have.
   `optionlabel`/`optionvalue` name): an app's `interface Country { name; code }` did not compile.
 - `framework.d.ts` says what `propsChanged` sees since 1.3: `this.props` is current there, sibling props included.
   It said to use `newValue`, not `this.props`.
+- The `raw()` example in docs/components.md (`PasswordGenerator`) has the `copyPassword` method its button calls.
 
 ### Added
 

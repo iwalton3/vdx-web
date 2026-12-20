@@ -730,8 +730,13 @@ The `raw()` function works with children for rendering dynamic HTML (password ge
 ```javascript
 class PasswordGenerator extends Component {
     state = {
+        password: 'aB3$xY9!',
         passwordHtml: '<code>aB3$xY9!</code>'
     };
+
+    copyPassword() {
+        navigator.clipboard.writeText(this.state.password);
+    }
 
     template() {
         return html`
