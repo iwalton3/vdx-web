@@ -470,10 +470,11 @@ export class ClInputMask extends Component {
                 result += char || (this.state.focused ? slotChar : '');
                 bufferIdx++;
             } else {
-                // Only show literal if we have content before it or we're focused
-                const hasContentBefore = this.state.buffer.slice(0, bufferIdx).some(c => c);
+                // Not focused: a literal shows when content follows it or the slot before it is
+                // filled - what emitInput sends ("12/"), not every later separator ("12//")
+                const filledBefore = bufferIdx > 0 && !!this.state.buffer[bufferIdx - 1];
                 const hasContentAfter = this.state.buffer.slice(bufferIdx).some(c => c);
-                if (this.state.focused || hasContentBefore || hasContentAfter) {
+                if (this.state.focused || filledBefore || hasContentAfter) {
                     result += mask[i];
                 }
             }

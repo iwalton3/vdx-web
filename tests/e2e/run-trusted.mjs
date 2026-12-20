@@ -973,6 +973,13 @@ window.go = true;
 window.done = (async () => { while (window.go) { el.state.on = !el.state.on; await nextRender(); } })();
 window.ready = true;`;
 
+// cl-input-mask / cl-calendar's text field (S12): real keys "12", then focus leaves. Not focused it
+// showed every later separator ("12//"), not what it emits ("12/").
+PAGES.s12 = `
+import '/ui/form/input-mask.js'; import '/ui/form/calendar.js';
+document.body.innerHTML = '<cl-input-mask id="m" mask="99/99/9999"></cl-input-mask><cl-calendar id="c"></cl-calendar><p id="other" tabindex="0">other</p>';
+window.ready = true;`;
+
 PAGES.fm = `
 import { defineComponent, html, Component } from '/lib/framework.js';
 import '/ui/form/input-text.js'; import '/ui/form/otp.js'; import '/ui/form/input-number.js'; import '/ui/form/checkbox.js';
@@ -1086,6 +1093,12 @@ row('burst', 'checkbox', 'regress', { done: true, stops: 0, yielded: true }, asy
 row('burst', 'exec', 'regress', { done: true, stops: 0, yielded: true }, async h => { await fresh(h); return h.p.evaluate(() => exec()); },
     'a script loop of execCommand(insertText) - trusted input events - is one task: it yields');
 
+for (const [id, sel] of [['S12-mask', '#m input[type=text]'], ['S12-cal', '#c input[type=text]']]) {
+    row('s12', id, 'fix:S12', '12/', async h => {
+        await h.click(sel); await wait(80); await h.p.keyboard.press('1'); await h.p.keyboard.press('2'); await wait(150);
+        await h.click('#other'); await wait(150); return h.val(sel);
+    }, 'real keys 1,2 then blur: shows what it emits');
+}
 row('l2', 'L2', 'fix:L2', { warns: 1, hits: '10' }, async h => {
     await wait(1000);
     for (let i = 0; i < 10; i++) { await h.click('#btn'); await wait(400); }

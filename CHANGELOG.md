@@ -98,6 +98,8 @@ you have.
 - A loop over `await nextRender()` logs the yield warning once, not at every yield: 59 times in a 30,000-round
   blink, and more than a thousand with real clicks in between. While such a loop runs, a yield elsewhere on the
   page logs no warning of its own; one after the loop ends still does.
+- `cl-input-mask`, and `cl-calendar`'s text field, show a partial entry as it is sent when not focused: `12/`,
+  not `12//`.
 
 ### Added
 
