@@ -66,9 +66,10 @@ export default defineComponent('todo-list', TodoList);   // import the class to 
   docs/components.md#values-the-user-and-the-page-share-linked.
 - **A heavy reader of a value that changes often follows a `debounced()` copy**: `state = { q: '',
   shown: debounced(() => this.state.q, { delay: 150 }) }` (from `lib/utils.js`) lands after the
-  next paint, or `delay` ms after `q` last changed; filter from `this.state.shown`. Outside a
-  component's top-level state it is read as `.value` and must be `dispose()`d. See
-  docs/performance.md#heavy-readers-a-lagging-copy.
+  next paint, or `delay` ms after `q` last changed; filter from `this.state.shown`. In a store or
+  module it is read as `.value` and `dispose()`d; in a component use the state field (a standalone
+  one is created in `mounted()`, disposed in `unmounted()`), and never write it in the constructor -
+  that leaves plain state. See docs/performance.md#heavy-readers-a-lagging-copy.
 - **Timing**: after a state or prop write, `await this.nextRender()` - `propsChanged` has run and
   the DOM is current, every component level deep (unless a loop was stopped first: see
   reactivity.md, **The loop stop**). Commits run on a microtask, before paint - unless the task

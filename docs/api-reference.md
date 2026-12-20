@@ -1396,16 +1396,20 @@ the marker, not the value, and must not write the field (it would become plain s
 ### debounced(read, { delay })
 
 A value that follows `read()` late: after the next paint, or `delay` ms after the value `read()`
-returns last changed (a change of that value, compared with `===`, restarts the delay; a re-run
-that returns the same value does not). The first value is not late.
+returns last changed (a change of that value, compared with `===` except that NaN equals NaN,
+restarts the delay; a re-run that returns the same value does not). The first value is not late.
+A throw in `read()` is logged naming the field (not through `setEffectErrorHandler()`), and the copy
+keeps the last value `read()` returned.
 
 - In a component's initial state, a top-level key: `this.state = { q: '', shown: debounced(() =>
-  this.state.q) }`; read `this.state.shown`. It follows while the component is connected; a read
-  while detached returns `read()` now and starts nothing. A write throws; `delete` leaves it.
-- Anywhere else: `const d = debounced(() => store.state.q)`; read `d.value` (tracked), which
-  starts it; `d.dispose()` stops it.
-- A reader that keeps writing what the field follows gets one `console.warn` after 50 landings in
-  a row; the field keeps following.
+  this.state.q) }`; read `this.state.shown`. It follows from its first read while connected, and
+  is kept across moves; it stops when the component is removed; a read while detached returns
+  `read()` now (or throws what it throws) and starts nothing. A write throws; `delete` leaves it.
+  The constructor reads the marker, not the value, and must not write the field (it would become
+  plain state).
+- In a store or a module: `const d = debounced(() => store.state.q)`; read `d.value` (tracked), which
+  starts it; `d.dispose()` stops it for good. In a component use the field; a standalone one is
+  created in `mounted()` and disposed in `unmounted()`.
 
 See [performance.md, Heavy readers](performance.md#heavy-readers-a-lagging-copy).
 

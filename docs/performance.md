@@ -238,7 +238,7 @@ There is about one commit per microtask turn the writes span: each task that wri
 Give the expensive reader a lagging copy instead of the value: `debounced()` from `lib/utils.js`. The field stays live; the heavy reader reads the copy.
 
 ```javascript
-import { debounced } from './vdx/dist/utils.js';
+import { debounced } from './vdx/lib/utils.js';
 
 class Search extends Component {
     constructor(props) {
@@ -256,10 +256,10 @@ class Search extends Component {
 - **When it lands.** With no `delay`, after the next paint: all waiting copies land together in one task, so the input paints first. That is not a debounce in the timer sense - a heavy list still re-renders about once a frame while keys come (6-9 times in 18 keys on the typing bench), but the field no longer waits for it. With `{ delay }`, `delay` ms after the followed value last changed: the list renders once when typing stops. Its neighbour `debounce(fn, delay = 300)` wraps a function (a handler, a server call); `debounced(read)` is a value. A value that never stops changing (a playback position, a level meter) wants the paint default: a `delay` restarts on each change, so it lands only when the changes pause.
 - **Follow the cheap input, not the heavy result.** `read` runs on every change of what it reads: `debounced(() => this.state.q)` and filter from `this.state.shown`, never `debounced(() => this.rows)`.
 - **A value changed in place is never late.** If `read` returns the same array or object, mutated, readers see that one object; only a new value lags.
-- **Where it is declared decides how long it lives.** As a top-level key of a component's initial state it follows while the component is connected, and stops when it is removed; it cannot be written. Anywhere else - nested state (`this.state = { form: { shown: debounced(...) } }`), a store, a class field, a module - it is the standalone form: read `.value`, and it follows from the first read until something calls `dispose()`. In a component, that form must be disposed in `unmounted()`, or it keeps following after the component is gone.
+- **Where it is declared decides how long it lives.** As a top-level key of a component's initial state it follows from its first read while connected, and is kept across moves; it stops when the component is removed; it cannot be written, and a write in the constructor replaces it with plain state. In a store or a module it is the standalone form: read `.value`; it follows from the first read until `dispose()`, which is final. In a component use the field form. A component that needs the standalone form creates it in `mounted()` and disposes it in `unmounted()`: one created in the constructor and disposed in `unmounted()` stays stopped after a move, and one never disposed keeps following after the component is gone.
 - **Debounce in the component that owns the value.** A component's `template()` re-runs on any prop change, so a list component that debounces its own prop still re-renders per key (19 filter runs against 1 on the bench). Debounce on the page that passes the prop, and pass the copy: `<big-list q="${this.state.shown}">`.
 - **It does not throttle a server request by itself.** A `watch()` on the copy does: `watch(() => this.state.shown, (q) => this.search(q))`, started in `mounted()` and stopped in `unmounted()`.
-- **A reader that writes what the copy follows** (it reads the copy, then writes the input from it) loops at frame rate. The framework does not stop it; after 50 landings in a row it prints one `console.warn` naming the field.
+- **A reader that writes what the copy follows** (it reads the copy, then writes the input from it) loops at frame rate, or once per `delay`. The framework does not stop it, as it does not stop any loop that waits for a frame or a timer ([the loop stop](reactivity.md#what-flushsync-guarantees)), and nothing warns.
 
 ## Inline ternaries
 
