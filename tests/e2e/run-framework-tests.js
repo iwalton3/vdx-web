@@ -50,6 +50,14 @@ async function runFrameworkTests() {
         return 1;
     }
 
+    // computed()/createEffect on 2000 random graphs: the hashes are pinned.
+    const identity = spawnSync(process.execPath,
+        [path.join(__dirname, '..', 'node', 'computed-identity.mjs')], { stdio: 'inherit' });
+    if (identity.status !== 0) {
+        console.error('\n💥 computed-identity check failed - see above\n');
+        return 1;
+    }
+
     // The tools: tokenizer, lint, optimizer, minifiers, bundler.
     for (const file of ['tools/scripts/test-js-tokens.mjs', 'tools/scripts/test-template-lint.mjs',
         'tools/scripts/test-optimize.mjs', 'tools/scripts/test-tool-fixtures.mjs',

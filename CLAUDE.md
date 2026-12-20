@@ -46,6 +46,11 @@ node tools/scripts/test-bundler-scan.mjs
 # computed() flag machine - every cell, in node, no server (~0.1s)
 node tests/node/computed-cells.mjs
 
+# computed()/createEffect on 2000 random graphs, hashes pinned - node, no server (~0.3s).
+# A change on purpose re-pins both with the reason in the commit. run-framework-tests.js
+# runs it after internal-names
+node tests/node/computed-identity.mjs
+
 # reactivity.js alone (not a supported entry; the node probes load it): a loop still ends in one
 # stop, on a timer - node, no server
 node tests/node/reactivity-alone.mjs
@@ -83,7 +88,7 @@ node tests/e2e/run-framework-file.mjs [tree] tests/framework/x.test.js
 node tests/node/entities.mjs
 
 # The tools, no server. run-framework-tests.js runs these, and test-template-lint and
-# test-bundler-scan above, after internal-names
+# test-bundler-scan above, after computed-identity
 node tools/scripts/test-js-tokens.mjs       # the tokenizer under the lint, optimizer and bundler
 node tools/scripts/test-optimize.mjs        # optimize.js: what the build changes, and its lints
 node tools/scripts/test-tool-fixtures.mjs   # minifier output, run against its source
