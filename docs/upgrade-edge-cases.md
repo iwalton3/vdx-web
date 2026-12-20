@@ -310,12 +310,6 @@ cites that wording, quoted whole in
 - Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
 - Rule: [componentlib.md](componentlib.md#values-the-user-and-the-page-share)
 
-#### Known: after `reset('value')`
-- `cl-input-mask`'s "required" message stays as it was until the next input or blur.
-  (`cl-textarea`'s autoresize height follows since 1.4.)
-- Measured on: not measured.
-- Evidence: not measured against 1.2 ([the earlier release note](upgrade-edge-cases-probes/earlier-release-note.md)).
-
 #### `cl-otp` Backspace
 - 1.3: Backspace on a filled box sends `change` once and `complete` at most once. 1.2: twice (from
   the browser's `input` and a timed re-read).

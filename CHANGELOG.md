@@ -102,6 +102,9 @@ you have.
   not `12//`.
 - `cl-textarea` with `autoresize` takes the height of the text `reset()` shows: after the page clears a long text
   in its `change` listener, it shrank only at the next input.
+- A required `cl-input-mask` the page empties in its `change` listener (with `reset('value')`) after the user left
+  it shows "This field is required"; it showed no message. A page that empties it by writing the `value` prop
+  alone still shows nothing until the next blur.
 
 ### Added
 

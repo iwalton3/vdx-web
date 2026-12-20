@@ -980,6 +980,22 @@ import '/ui/form/input-mask.js'; import '/ui/form/calendar.js';
 document.body.innerHTML = '<cl-input-mask id="m" mask="99/99/9999"></cl-input-mask><cl-calendar id="c"></cl-calendar><p id="other" tabindex="0">other</p>';
 window.ready = true;`;
 
+// A required cl-input-mask under the reset recipe (B9-MASK): real keys "12", Tab; the page rejects
+// it in its change listener and calls reset('value'). Blur validated "12" before change fired, so
+// the field emptied by the page showed no message. Each row sets sessionStorage.rejectTo and reloads.
+PAGES.b9 = `
+import { defineComponent, html, Component } from '/lib/framework.js'; import '/ui/form/input-mask.js';
+const rejectTo = sessionStorage.getItem('rejectTo') ?? '';
+defineComponent('t-all', class extends Component {
+  constructor(p) { super(p); this.state = { v: '' }; }
+  onChange(e, v) { if (v === '12') { this.state.v = rejectTo; e.currentTarget.reset('value'); } else this.state.v = v; }
+  template() { return html\`<cl-input-mask mask="99" required="\${true}" value="\${this.state.v}" on-change="onChange"></cl-input-mask><button id="other">x</button>\`; }
+});
+document.body.append(document.createElement('t-all'));
+window.shown = () => { const m = document.querySelector('cl-input-mask'), e = m.querySelector('.error-text');
+  return [m.querySelector('input').value, e ? e.textContent.trim() : null]; };
+window.ready = true;`;
+
 PAGES.fm = `
 import { defineComponent, html, Component } from '/lib/framework.js';
 import '/ui/form/input-text.js'; import '/ui/form/otp.js'; import '/ui/form/input-number.js'; import '/ui/form/checkbox.js';
@@ -1099,6 +1115,21 @@ for (const [id, sel] of [['S12-mask', '#m input[type=text]'], ['S12-cal', '#c in
         await h.click('#other'); await wait(150); return h.val(sel);
     }, 'real keys 1,2 then blur: shows what it emits');
 }
+const b9 = async (h, rejectTo, pre) => {
+    await h.p.evaluate(r => sessionStorage.setItem('rejectTo', r), rejectTo);
+    await h.p.reload(); await h.p.waitForFunction('window.ready', { timeout: 10000 }); await wait(200);
+    const inp = 'cl-input-mask input';
+    if (pre === 'blank') { await h.click(inp); await wait(50); await h.p.keyboard.press('Tab'); await wait(200); }
+    if (pre === '1') { await h.click(inp); await h.p.keyboard.type('1'); await h.p.keyboard.press('Tab'); await wait(200); }
+    await h.click(inp); await wait(50);
+    if (pre === '1') { await h.p.keyboard.down('Control'); await h.p.keyboard.press('a'); await h.p.keyboard.up('Control'); await h.p.keyboard.press('Backspace'); }
+    await h.p.keyboard.type('12'); await wait(50); await h.p.keyboard.press('Tab'); await wait(300);
+    return h.p.evaluate(() => window.shown());
+};
+row('b9', 'B9-empty', 'fix:B9-MASK', ['', 'This field is required'], h => b9(h, '', ''), '12, Tab; the page empties it: "required" shows');
+row('b9', 'B9-34', 'regress', ['34', null], h => b9(h, '34', ''), '12, Tab; the page writes 34: no message');
+row('b9', 'B9-req', 'fix:B9-MASK', ['', 'This field is required'], h => b9(h, '', 'blank'), '"required" shown, then 12, Tab; the page empties it: "required" shows');
+row('b9', 'B9-part', 'fix:B9-MASK', ['', 'This field is required'], h => b9(h, '', '1'), '"Please complete" shown, then 12, Tab; the page empties it: "required" shows');
 row('l2', 'L2', 'fix:L2', { warns: 1, hits: '10' }, async h => {
     await wait(1000);
     for (let i = 0; i < 10; i++) { await h.click('#btn'); await wait(400); }
