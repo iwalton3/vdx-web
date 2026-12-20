@@ -116,6 +116,8 @@ you have.
 - A required `cl-input-mask` the page empties in its `change` listener (with `reset('value')`) after the user left
   it shows "This field is required"; it showed no message. A page that empties it by writing the `value` prop
   alone still shows nothing until the next blur.
+- `componentlib.d.ts` accepts options of any object shape on `cl-dropdown` and `cl-multiselect` (the fields
+  `optionlabel`/`optionvalue` name): an app's `interface Country { name; code }` did not compile.
 
 ### Added
 

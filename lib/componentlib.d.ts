@@ -450,8 +450,9 @@ export interface ClRatingProps {
  * </cl-dropdown>
  */
 export interface ClDropdownProps {
-  /** Available options */
-  options?: Array<SelectOption | string>;
+  /** Available options: strings, SelectOption, or objects whose fields optionlabel/optionvalue name.
+   *  `object`, not Record<string, unknown>: an app's interface has no index signature */
+  options?: Array<SelectOption | object | string>;
   /** Selected value */
   value?: unknown;
   /** Placeholder text when no selection */
@@ -472,8 +473,9 @@ export interface ClDropdownProps {
  * cl-multiselect - Multiple selection dropdown
  */
 export interface ClMultiselectProps {
-  /** Available options */
-  options?: Array<SelectOption | string>;
+  /** Available options: strings, SelectOption, or objects whose fields optionlabel/optionvalue name.
+   *  `object`, not Record<string, unknown>: an app's interface has no index signature */
+  options?: Array<SelectOption | object | string>;
   /** Selected values */
   value?: unknown[];
   /** Placeholder text when no selection */
