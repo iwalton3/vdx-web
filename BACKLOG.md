@@ -194,6 +194,12 @@ other options".
         and numbers (`plan/2026-12-13-v1-4-deferred/spike-fable.md`, "Idea 2"), not taken;
       - skipping kept rows whose values are the same: that is K (P3, dropped in the 1.4 triage), and
         it fails the trusted-input row o1:S2 (owner 2026-12-19, "Drop it again").
+- [ ] **The gap key** (deferred, untested): a key typed between the paint batch's frame callback and its
+      landing joins that landing, so its letter paints after one render of the heavy list
+      (docs/performance.md, When it lands). Refinement left out: a field that joins after the frame
+      callback moves once to a fresh batch, so that key paints before the list (Fable's sketch,
+      `triage/2026-12-20-v1-4-debounced-impl-review/measure.md`). Pick it up only if a real page shows the
+      gap key lagging.
 
 ## deferred(): backlogged 2026-12-19
 

@@ -431,14 +431,16 @@ get rows() { return filterRows(this.state.shown); }
   `delete` leaves it as it is. The constructor reads the marker, not the value (the field is
   installed when the constructor returns): **do not write it in the constructor** - the write
   replaces it, and the field is plain state from then on (`optimize.js --lint-only` reports this
-  for `linked()` only).
+  for `linked()` only). A `watch()` of it started in the constructor reads the marker too and hears
+  nothing: start it in `mounted()`.
 - In a store or a module it is the standalone form: read `.value`; it follows from the first read
   until `dispose()`, which is final. In a component use the field above. A component that needs the
   standalone form creates it in `mounted()` and `dispose()`s it in `unmounted()`, like a store
   [`subscribe()` by hand](#unmounted); the first render runs before `mounted()` and has none to read.
 - A throw in `read` is logged, naming the field, and the field keeps the last value `read` returned,
-  as `linked()` reports its throws: an installed `setEffectErrorHandler()` does not see it. A read
-  while detached throws to the reader.
+  as `linked()` reports its throws: that line is not sent to an installed `setEffectErrorHandler()`.
+  A getter that `read` reads and that throws is reported as any getter's throw is, which does reach
+  the handler. A read while detached throws to the reader.
 - Follow the cheap input (`() => this.state.q`), not the heavy result. When to use it, and its
   limits: [performance.md, Heavy readers](performance.md#heavy-readers-a-lagging-copy).
 
