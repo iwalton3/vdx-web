@@ -91,6 +91,11 @@ mechanics for cutting the tag:
   not installed as a top-level state field throws, which catches nesting and a constructor
   write that replaced the marker. No cost on the write path. In round 3 the owner said code that
   mishandles its own data should fail loudly; a check on the write path was not measured.
+- **`linked()`'s live arm asks "still wanted?", not "still mine?"** (`arm()` in lib/utils.js: the
+  `if (!has)` check after `createEffect`), the shape `debounced()` had before its owner rule.
+  Reproducible only by a `deps()` that moves its host, which linked's contract ("value(), deps()
+  and keep() only read") rules out. If ever needed, the fix is debounced()'s owner rule (round
+  2026-12-20-v1-4-debounced-narrow-review, L2).
 
 ## 1.4: deferred from the 1.3.0 review (round 2026-12-03-v1x-review-r7)
 

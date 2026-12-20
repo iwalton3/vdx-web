@@ -439,8 +439,7 @@ get rows() { return filterRows(this.state.shown); }
   [`subscribe()` by hand](#unmounted); the first render runs before `mounted()` and has none to read.
 - A throw in `read` is logged, naming the field, and the field keeps the last value `read` returned,
   as `linked()` reports its throws: that line is not sent to an installed `setEffectErrorHandler()`.
-  A getter that `read` reads and that throws is reported as any getter's throw is, which does reach
-  the handler. A read while detached throws to the reader.
+  A read while detached throws to the reader.
 - Follow the cheap input (`() => this.state.q`), not the heavy result. When to use it, and its
   limits: [performance.md, Heavy readers](performance.md#heavy-readers-a-lagging-copy).
 

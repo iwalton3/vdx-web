@@ -1398,9 +1398,8 @@ the marker, not the value, and must not write the field (it would become plain s
 A value that follows `read()` late: after the next paint, or `delay` ms after the value `read()`
 returns last changed (a change of that value, compared with `===` except that NaN equals NaN,
 restarts the delay; a re-run that returns the same value does not). The first value is not late.
-A throw in `read()` is logged naming the field, a line not sent to `setEffectErrorHandler()` (a
-throwing getter that `read()` reads is reported as any getter's throw is, which reaches it), and the
-copy keeps the last value `read()` returned.
+A throw in `read()` is logged naming the field ([where that line goes](components.md#a-value-that-follows-another-late-debounced)),
+and the copy keeps the last value `read()` returned.
 
 - In a component's initial state, a top-level key: `this.state = { q: '', shown: debounced(() =>
   this.state.q) }`; read `this.state.shown`. It follows from its first read while connected, and
