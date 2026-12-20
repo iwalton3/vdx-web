@@ -1,6 +1,7 @@
 /**
  * debounced() (lib/utils.js): a value that follows its function late - after the next paint, or
- * `delay` ms after the followed value last changed. Plan: triage/2026-12-19-v1-4-deferred-review, B2/B3.
+ * `delay` ms after the followed value last changed. Plans: triage/2026-12-19-v1-4-deferred-review, B2/B3;
+ * triage/2026-12-20-v1-4-debounced-review, part B (rows D1-D4, L1, L2, L8, N, P).
  */
 import { describe, assert } from './test-runner.js';
 import { defineComponent, html, Component, flushSync, createStore, watch } from '../../lib/framework.js';
@@ -18,6 +19,12 @@ async function mount(Cls) {
     await sleep(0);
     flushSync(() => {});
     return el;
+}
+const quiet = async (fn) => { const oe = console.error; const errs = []; console.error = (...a) => errs.push(String(a[0])); try { await fn(errs); } finally { console.error = oe; } };
+async function move(el) {
+    const box = document.createElement('div'); document.body.appendChild(box);
+    box.appendChild(el); await sleep(0); flushSync(() => {});
+    return box;
 }
 
 describe('debounced()', (it) => {
@@ -151,35 +158,184 @@ describe('debounced()', (it) => {
         el.remove();
     });
 
-    it('a reader that writes what the field follows: one warning, and the field keeps landing', async () => {
-        const warns = [];
-        const ow = console.warn;
-        console.warn = (...a) => { warns.push(String(a[0])); };
+    it('D1a: one field throwing at the paint does not hold up another', async () => quiet(async (errs) => {
+        const s = createStore({ sel: { name: 'a' }, q: 'a' });
+        const bad = debounced(() => s.state.sel.name), good = debounced(() => s.state.q);
+        void bad.value; void good.value;
+        s.state.sel = { name: 'b' }; s.state.q = 'b'; await sleep(0);
+        s.state.sel = null; await paint(); await sleep(300);
+        const g = good.value, b = bad.value; bad.dispose(); good.dispose();
+        assert.equal(g, 'b', 'the other field landed');
+        assert.equal(b, 'b', 'the failing field keeps the last value its function returned');
+        assert.ok(errs.some(e => e.includes('[VDX] debounced (.value): read() threw')), 'the throw is logged, naming the form');
+    }));
+
+    it('D1b: with a delay, a throw at the landing does not freeze the field', async () => quiet(async () => {
+        const s = createStore({ sel: { name: 'a' } });
+        const d = debounced(() => s.state.sel.name, { delay: 40 });
+        void d.value;
+        const b = { name: 'b' };
+        s.state.sel = b; await sleep(0);
+        s.state.sel = null; await sleep(100);
+        s.state.sel = b; await sleep(100);
+        const v = d.value; d.dispose();
+        assert.equal(v, 'b');
+    }));
+
+    it('L8: a first read() that throws: logged and undefined while connected; thrown to a reader while detached', async () => quiet(async (errs) => {
+        let boom = true;
+        const el = await mount(class extends Component {
+            constructor(p) { super(p); this.state = { q: 'a', shown: debounced(() => { if (boom) throw new Error('x'); return this.state.q; }) }; }
+            template() { return html`<b>${this.state.shown}</b>`; }
+        });
+        assert.equal(el.state.shown, undefined);
+        assert.ok(errs.some(e => e.includes('[VDX] debounced "shown": read() threw - keeping the previous value')), 'logged, naming the field');
+        el.remove(); await sleep(0);
+        let thrown = null;
+        try { void el.state.shown; } catch (e) { thrown = e; }
+        boom = false;
+        assert.ok(thrown && thrown.message === 'x', 'detached: thrown to the reader');
+    }));
+
+    it('L2: a change after the frame callback lands after the next paint, not in this one', async () => {
+        const s = createStore({ q: 'a' });
+        const d = debounced(() => s.state.q);
+        void d.value;
+        await paint();
+        s.state.q = 'b'; await sleep(0);
+        const inMsg = await new Promise(r => requestAnimationFrame(() => {
+            s.state.q = 'c'; flushSync(() => {});
+            const ch = new MessageChannel();
+            ch.port1.onmessage = () => { ch.port1.close(); r(d.value); };
+            ch.port2.postMessage(0);
+        }));
+        await paint(); await paint();
+        const after = d.value; d.dispose();
+        assert.equal(inMsg, 'b', 'the value seen after the frame callback waits for the next paint');
+        assert.equal(after, 'c');
+    });
+
+    it('P: it lands after the paint, not in the frame callback before it', async () => {
+        const s = createStore({ q: 'a' });
+        const d = debounced(() => s.state.q);
+        void d.value;
+        await paint();
+        s.state.q = 'b';
+        await sleep(0);
+        const inFrame = await new Promise(r => requestAnimationFrame(() => r(d.value)));
+        await paint();
+        const after = d.value; d.dispose();
+        assert.equal(inFrame, 'a', 'still the old value inside the frame');
+        assert.equal(after, 'b');
+    });
+
+    it('L1: a tab that does not paint lands on the 250 ms timer and leaves no frame callback behind', async () => {
+        await paint(); await sleep(300);
+        const orig = window.requestAnimationFrame, origC = window.cancelAnimationFrame;
+        // Held, not run: a hidden tab. Every held callback goes back to the real rAF at the end (the test
+        // driver polls on rAF). flushSync runs the follower now, so the id registered right after a write is the field's
+        const pending = new Map(); let id = 0;
+        window.requestAnimationFrame = (f) => { pending.set(++id, f); return id; };
+        window.cancelAnimationFrame = (i) => { pending.delete(i); };
+        const s = createStore({ q: 0 });
+        const d = debounced(() => s.state.q); void d.value;
+        const mine = [];
+        let landed = [];
+        try {
+            for (let i = 1; i <= 5; i++) {
+                const before = id;
+                s.state.q = i; flushSync(() => {});
+                if (id > before) mine.push(id);
+                await sleep(320); landed.push(d.value);
+            }
+        } finally {
+            window.requestAnimationFrame = orig; window.cancelAnimationFrame = origC; d.dispose();
+            for (const f of pending.values()) orig(f);
+        }
+        assert.deepEqual(landed, [1, 2, 3, 4, 5], 'each landed on the timer');
+        assert.equal(mine.length, 5, 'one frame callback a change');
+        const left = mine.filter(i => pending.has(i)).length;
+        assert.equal(left, 0, `frame callbacks left: ${left}`);
+    });
+
+    it('N: NaN that stays NaN does not restart the delay', async () => {
+        const s = createStore({ x: 0, n: 0 });
+        const d = debounced(() => { void s.state.n; return s.state.x; }, { delay: 80 });
+        void d.value;
+        s.state.x = NaN; await sleep(0);
+        for (let i = 0; i < 6; i++) { await sleep(30); s.state.n++; await sleep(0); }
+        const v = d.value; d.dispose();
+        assert.ok(Number.isNaN(v), 'landed while n kept changing, got ' + v);
+    });
+
+    it('D2c: a field that was following keeps following across a move: a watch() started in mounted() hears the landing', async () => {
+        const heard = [];
+        const el = await mount(class extends Component {
+            constructor(p) { super(p); this.state = { q: 'a', shown: debounced(() => this.state.q, { delay: 40 }) }; }
+            mounted() { if (!this._w) this._w = watch(() => this.state.shown, (v) => heard.push(v)); }
+            template() { return html`<i>${this.state.q}</i>`; }
+        });
+        el.state.q = 'b'; await sleep(100);
+        const box = await move(el);
+        el.state.q = 'c'; await sleep(100);
+        el._w(); box.remove();
+        assert.deepEqual(heard, ['b', 'c'], 'heard after the move');
+    });
+
+    it('D2d: across a move, a field that follows a getter keeps following it', async () => {
+        const heard = [];
+        const el = await mount(class extends Component {
+            constructor(p) { super(p); this.state = { q: 'a', shown: debounced(() => this.up, { delay: 40 }) }; }
+            get up() { return this.state.q.toUpperCase(); }
+            mounted() { if (!this._w) this._w = watch(() => this.state.shown, (v) => heard.push(v)); }
+            template() { return html`<i>${this.state.q}</i>`; }
+        });
+        const box = await move(el);
+        el.state.q = 'c'; await sleep(100);
+        el._w(); box.remove();
+        assert.deepEqual(heard, ['C'], 'heard the getter after the move');
+    });
+
+    it('D2e: a field never read stays idle across a reconnect', async () => {
+        let runs = 0;
+        const el = await mount(class extends Component {
+            constructor(p) { super(p); this.state = { q: 'a', shown: debounced(() => { runs++; return this.state.q; }, { delay: 40 }) }; }
+            template() { return html`<i>${this.state.q}</i>`; }
+        });
+        const box = await move(el);
+        for (const c of ['b', 'c']) { el.state.q = c; await sleep(0); flushSync(() => {}); }
+        box.remove();
+        assert.equal(runs, 0, 'read() runs of a field never read');
+    });
+
+    it('D2b: options format: a field that follows a computed follows it', async () => {
+        const el = await mount({
+            data() { return { q: 'a', shown: debounced(() => this.up, { delay: 40 }) }; },
+            computed: { up() { return this.state.q.toUpperCase(); } },
+            template() { return html`<i>${this.up}</i><b>${this.state.shown}</b>`; }
+        });
+        const first = el.querySelector('b').textContent;
+        el.state.q = 'b'; await sleep(120); flushSync(() => {});
+        const after = el.querySelector('b').textContent;
+        el.remove();
+        assert.equal(first, 'A', 'the first value');
+        assert.equal(after, 'B', 'follows the computed');
+    });
+
+    it('D4: a reader that writes what the field follows: no warning, and the field keeps landing', async () => {
+        const warns = []; const ow = console.warn; console.warn = (...a) => { warns.push(String(a[0])); };
         let renders = 0;
         const el = await mount(class extends Component {
             constructor(p) { super(p); this.state = { k: 0, shown: debounced(() => this.state.k) }; }
-            template() {
-                renders++;
-                const v = this.state.shown;
-                if (this.go) this.state.k = v + 1;
-                return html`<b>${v}</b>`;
-            }
+            template() { renders++; const v = this.state.shown; if (this.go) this.state.k = v + 1; return html`<b>${v}</b>`; }
         });
         try {
-            el.go = true;
-            el.state.k = 1;
-            await sleep(2000);
-            const r1 = renders, v1 = +el.querySelector('b').textContent;
-            await sleep(500);
-            const w = warns.filter(x => x.includes('debounced'));
-            assert.equal(w.length, 1, `warnings: ${JSON.stringify(w)}`);
-            assert.ok(w[0].includes('"shown"'), 'names the field');
-            assert.ok(renders > r1 && +el.querySelector('b').textContent > v1, 'still lands after the warning');
-        } finally {
-            el.go = false;
-            console.warn = ow;
-            el.remove();
-        }
+            el.go = true; el.state.k = 1;
+            await sleep(1500);
+            const r1 = renders; await sleep(300);
+            assert.equal(warns.filter(x => x.includes('debounced')).length, 0, 'no warning');
+            assert.ok(renders > r1, 'still lands');
+        } finally { el.go = false; console.warn = ow; el.remove(); }
     });
 
     it('standalone: .value lags, dispose() stops it, and one never read starts nothing', async () => {
@@ -191,7 +347,8 @@ describe('debounced()', (it) => {
         const stop = watch(() => d.value, (v) => seen.push(v));
         assert.equal(d.value, 'a');
         s.state.q = 'b';
-        await sleep(0);
+        // flushSync, not sleep(0): a frame can come inside a clamped sleep(0), and then it has landed
+        flushSync(() => {});
         assert.equal(d.value, 'a', 'late until the paint');
         await paint();
         assert.equal(d.value, 'b');
