@@ -79,18 +79,10 @@ mechanics for cutting the tag:
 - **Default option for a bound `<select>`** (opt-in) - let the page choose the option
   shown for `null`/initial instead of blank or the first option. 1.3 matches 1.2 there
   (owner Q-SEL2, round 2026-12-02-v1x-review-r3).
-- **Refuse a misplaced `linked()` marker** (1.4) - a marker assigned after construction,
-  nested inside an object, or put into a store renders as "[object Object]" with no warning;
-  so does a constructor write that replaces one (the cl-virtual-list case; `optimize.js
-  --lint-only` catches the direct and one-hop shapes in 1.3). Owner: "Let's do the marker
-  refusal in 1.4, not now as it touches a bunch of machinery from the sound of it." Shape
-  proposed (round 2026-12-02-v1x-review-r5, C6c/F6, Fable's A6 rows in that round's
-  `reviews/fable-core-probes/r5f-linked.test.js`): `linked()` throws when called outside a
-  component's construction scope - a depth-counted scope around `runClassConstructor` and
-  options `data()` in component.js; at the end of construction, a marker created during it but
-  not installed as a top-level state field throws, which catches nesting and a constructor
-  write that replaced the marker. No cost on the write path. In round 3 the owner said code that
-  mishandles its own data should fail loudly; a check on the write path was not measured.
+- [x] **Done as a lint rule** (1.4, run `2026-12-20-v1-4-pre-bind`; owner: "A lint rule"): a misplaced
+  `linked()` or `debounced()` marker - nested in the initial state, in a `createStore({...})`, or written to
+  `this.state` after construction - is `optimize.js --lint-only`'s `c3-linked-marker`, a warning
+  (docs/optimization.md). No runtime refusal; the constructor write that replaces one stays the sibling error.
 - **`linked()`'s live arm asks "still wanted?", not "still mine?"** (`arm()` in lib/utils.js: the
   `if (!has)` check after `createEffect`), the shape `debounced()` had before its owner rule.
   Reproducible only by a `deps()` that moves its host, which linked's contract ("value(), deps()
@@ -99,14 +91,11 @@ mechanics for cutting the tag:
 
 ## 1.4: deferred from the 1.3.0 review (round 2026-12-03-v1x-review-r7)
 
-- **A per-element write stamp**, designed once for two items. D-SELF: a queued `propsChanged`
-  is skipped by comparing values, so A -> B -> A in the component's own handler is delivered
-  again; the stamp would skip "changed since queued" instead (owner: "Value compare is
-  *probably* fine for now, am inclined to revisit in 1.4"). D-HOSTATTR: a host-applied name a
-  component also declares as a prop can end with the older value after a nested `flushSync()`;
-  the stamp would skip the outer host write when a newer one landed (owner: "Defer to 1.4,
-  since 1.2 has it"). This is the first finding in `applyAttributeDirect`'s ordering:
-  CLAUDE.md's settled note on it stays for 1.3 and is revisited with this item.
+- [x] **A per-element write stamp** (1.4, run `2026-12-20-v1-4-pre-bind`). D-HOSTATTR landed (owner: "Take
+  it"): the outer host write is skipped when a newer commit of the prop landed while the owner was told; a
+  third-party owner whose setter `flushSync()`s still ends with the older attribute (a row pins it). D-SELF
+  is left as documented (owner: "Leave it as documented"; "A component shouldn't update it's own props.").
+  CLAUDE.md's settled note on `applyAttributeDirect` records the change.
 - **C15's speed fix**: the props version bump became an always-run untracked write
   (8879cd8), +18-31% on changed-value prop commits from script; `el._propsVersion.v =
   ++el._propsBumps` measured 0.87-0.98x of 1eba7fe (2026-12-03). Owner: "I'd say leave it for v1.4".
@@ -115,20 +104,17 @@ mechanics for cutting the tag:
   node). A user setter then runs inside the bracket, so the after-invalidate drain needs a
   `finally`. The pin row in `tests/framework/review-r7.test.js` (D-LIVE, "pin: writing a
   linked() field A ...") flips when this lands. Owner: "Log set trap as possible v1.4 addition".
-- **The reset-recipe residuals**: under 1.3's documented recipe (a `change` listener writes the
-  page's state, then calls `reset('value')`), `cl-textarea`'s autoresize height and
-  `cl-input-mask`'s "required" message stay as they were until the next input or blur. A fix re-runs autoresize and validation at the next render (a new hook in two
-  components; not measured).
+- [x] **The reset-recipe residuals** (1.4, run `2026-12-20-v1-4-pre-bind`). `cl-textarea` now resizes on
+  `reset()`. `cl-input-mask` never kept a stale message (blur validates before `change` fires); what it
+  lacked was "required" on an empty field the user left after the page rejected the entry and called
+  `reset('value')`, and it now shows it (owner: "Show it right away"). Writing the `value` prop alone still
+  shows nothing until the next blur.
 
 ## 1.4: deferred from the 1.3.0 review (round 2026-12-03-v1x-review-r8)
 
-- **Two older `finally` blocks that can replace an error in flight**, the shape the windowing
-  controller's `flushThen` fixed in round 8: in `lib/core/template-renderer.js`, the keyed
-  reorder's `afterMoves()` (an `onReorder` hook such as `keepScroll`) and a host attribute
-  rule's write. Each needs two faults in one update (a throwing keyed reconcile and a throwing
-  `onReorder`; a third-party accessor whose setter throws and a throwing host rule) and costs
-  one lost error report, with no wrong DOM - by reading, not measured. The rule: the drain's
-  first error reaches the caller, and a later one goes to a timer.
+- [x] **Two older `finally` blocks that could replace an error in flight** (1.4, run
+  `2026-12-20-v1-4-pre-bind`): the keyed reorder's `afterMoves()` and the host-rule write now throw the first
+  error and send a later one to a timer, as `flushThen` does.
 
 ## 1.4: deferred from the r9 field model (2026-12-04)
 
@@ -259,30 +245,11 @@ plus the deferred() feature" (`plan/2026-12-10-v1-4-triage/owner.md`), was dropp
   lock. A narrower gate (renderer batches only) misses the case. Pin:
   `tests/framework/review-f16.test.js`, q5z. Record and probes:
   `docs/upgrade-edge-cases-probes/s1/s1.md`.
-- **Types for `reset(name?)` / `state`, and props types for the six untyped `cl-*` tags**
-  (owner, 2026-12-05-f3-recheck D1: "Move all to 1.4"; it carries the earlier rulings "One shared
-  interface" and "20, plus 6 with full props", 2026-12-05-break-sweep-f3-sweep). Built for 1.3 as
-  `ca3fb09` and reverted by `aac314d`: `ClResettable` intersected into 26 tag-map entries;
-  `ClCodeEditorProps`, `ClInplaceProps`, `ClOtpProps`, `ClRatingProps`, `ClCodeRunnerProps`,
-  `ClSegmentedProps`; fixtures `tests/types/cl-reset.ts`, `cl-six.ts`. Until then a TS reader of
-  `el.state.value` (the 1.3 note, Upgrading 6) gets TS2339 and casts, as on 1.2. Known before it
-  ships again:
-  - Any change to an existing tag-map entry's type is TS2717 for an app that re-declares that tag
-    in its own `HTMLElementTagNameMap` - all 26 entries, not only the six new ones. The note's
-    `componentlib.d.ts` paragraph lists the other type changes that no longer compile; this one
-    belongs there with them.
-  - `cl-segmented` reads options as `{ value, label?, icon? }`, a string or a number
-    (`normalize()`, `ui/selection/segmented.js:8-14`; a missing label falls back to the value), not
-    as `SelectOption` (required `label`, a per-option `disabled` it drops).
-  - `SelectOption` requires `label` and types a per-option `disabled`; `cl-dropdown` and
-    `cl-multiselect` read the label through `optionlabel` and neither reads a per-option
-    `disabled`. Changing `SelectOption` is a type change for apps compiling against 1.2's.
-  - `ClRadioButtonProps` types `options`, `optionlabel` and `optionvalue`, but `cl-radio-button` is
-    one radio (`static props`: `value`, `modelvalue`, `name`, `disabled`, `label`); the entry has
-    been wrong since 1.2.
-  - `reset('unknown')`: `cl-checkbox` and `cl-input-number` ignore the name and resync
-    (`ui/form/checkbox.js:31`, `ui/form/input-number.js:198`), where `resetLinked` throws
-    (`lib/utils.js:1161`) - one `ClResettable` contract covers two behaviours.
+- [x] **Types for `reset(name?)` / `state`, and props types for the six untyped `cl-*` tags** (1.4, run
+  `2026-12-20-v1-4-pre-bind`; owner: "Ship it in the tag map, document the breaks"): `ClResettable` in the tag
+  map, the six tags, `ClSegmentedOption`, `cl-radio-button` as one radio; the compile breaks are in the
+  CHANGELOG. `options` on `cl-dropdown`/`cl-multiselect` takes any object shape (owner: "Widen it in 1.4").
+  `reset('unknown')`'s two behaviours are documented in docs/componentlib.md.
 
 ## 1.4: a component effect hook (2026-12-06)
 
@@ -316,16 +283,11 @@ depends on propsChanged in practice."
 Records for each, in the git dir: `triage/2026-12-09-v13-rc1-fable-pass/` (`owner.md`,
 `fable-arch.md`).
 
-- [ ] **Count nested mounts toward the stop.** A recursive fan-out in `mounted()` (each mount adds
-      more children) is counted on neither 1.3-rc1 nor 1.3.0: children queued from inside a
-      running settle job never find the queue empty, so they are never a counted pass (8,000 jobs,
-      2 counted, `zz-fable-arch-uncounted.test.js`). It yields on the one-second clock and is never
-      stopped. Owner: "Known limit, 1.4 backlog".
-- [ ] **One yield warning per awaited loop, not one per yield.** A loop over `await nextRender()`
-      logs a warning at every yield (59 in a 30,000-round blink), because the quiet task end that
-      releases its `nextRender()` also resets the yield streak. Keeping the streak across the
-      release hung the "echo 1 hop + loop" row in the Fable reader's try (`fable-arch.md` finding
-      1), so it needs its own design.
+- [x] **Count nested mounts toward the stop** - not built: a documented limit of the loop stop
+      (docs/reactivity.md, "Known limits"; run `2026-12-20-v1-4-pre-bind`, T7). Owner: "Known limit, 1.4
+      backlog".
+- [x] **One yield warning per awaited loop** (1.4, run `2026-12-20-v1-4-pre-bind`): a latch keeps the
+      warning to one per loop; a yield elsewhere while such a loop runs logs none of its own.
 - [x] **Why does an inline ternary over component templates work?** The docs call it broken
       ("throws or renders silently wrong DOM"); it does not reproduce on 1.2.0 or 1.3-rc1 - 7
       shapes (`zz-plan-d7-ternary.test.js`) and the owner's own
@@ -459,13 +421,14 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
 - [ ] **Compare minified output with its source by parse tree** (dev-time, TypeScript from another
       checkout, as `tools/scripts/oracle-js-tokens.mjs`). It would check what the line-break flags
       assume.
+- [ ] **A look, not a build: lint an undeclared but passed prop** (owner, run `2026-12-20-v1-4-pre-bind`,
+      S2): "May be work looking into if our optimizer can lint undefined but passed props."
 - [ ] **The capture lint does not know names read from `this.props`.** One captured by a `contain()` is
       not reported. Older than this round.
 
 ## Post-v1: known small issues (LOW, from the 2026-07-12 review)
 
-- Parser edges: unquoted attr values containing `/` truncate (`href=/docs`);
-  a `${x}` after a bare boolean attribute becomes that attribute's value;
+- Parser edges (the `/` in an unquoted value, and a `${x}` after a bare attribute, were fixed in 1.4):
   `</div junk>` never closes the element; multiline templates keep boundary
   whitespace text nodes (defeats toKeyedChild's single-element unwrap for
   multiline each() items — falls back to the fragment path, works but skips
@@ -476,7 +439,7 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
 - Duplication worth consolidating: store.js re-implements component-class.js's
   prototype scan + dep-free-getter fallback; utils `memoize` vs reactivity
   `memo`; windowing/gestures' identical `resolve()`/`resolveNum()` helpers.
-- Misc: x-await-then retains a detached element via a never-settling promise's
-  .then closure; utils `fetchJSON` forces Content-Type on GETs (extra CORS
-  preflights); utils `throttle()` drops the trailing call; debug.js
-  vnodeToString/diffVNodes expect a vnode shape the framework never produces.
+- Misc (x-await-then's retention of a removed element was fixed in 1.4): utils
+  `fetchJSON` forces Content-Type on GETs (extra CORS preflights); utils
+  `throttle()` drops the trailing call; debug.js vnodeToString/diffVNodes expect
+  a vnode shape the framework never produces.
