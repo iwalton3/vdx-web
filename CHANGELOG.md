@@ -92,6 +92,9 @@ you have.
   `propsChanged`, or runs a nested `flushSync()` there, ends with the newer value on both the prop and the
   attribute. The older attribute used to land last, so the element stayed hidden while the parent said visible.
   A third-party element whose setter does the same still ends with the older attribute.
+- A removed `<x-await-then>` (and what holds it) can be garbage-collected while its promise is pending and the
+  app still holds that promise; the promise's callbacks kept it alive. Moved or re-attached while pending, it
+  still renders when the promise settles.
 
 ### Added
 

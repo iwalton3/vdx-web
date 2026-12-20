@@ -100,3 +100,85 @@ describe('x-await-then: resolved with no then-fn', function (it) {
         assert.deepEqual({ text: got.text, warns: got.warns.length }, { text: 'got 3', warns: 0 }, JSON.stringify(got));
     });
 });
+
+// A never-settling promise's .then closure used to hold the element, so a removed <x-await-then>
+// (and its host) stayed alive while the app held the promise. Needs gc(): run-framework-tests.js
+// and run-framework-file.mjs launch with --expose-gc.
+let retainSeq = 0;
+async function leakCheck(box) {
+    const tag = `xat-retain-${++retainSeq}`;
+    defineComponent(tag, class extends Component { template() { return html`${awaitThen(box.p, () => html`<i>x</i>`, html`<s>wait</s>`)}`; } });
+    let host = document.createElement(tag); document.body.append(host);
+    await frame(); await frame();
+    const refs = { inner: new WeakRef(host.querySelector('x-await-then')), host: new WeakRef(host) };
+    host.remove(); host = null; box.p = null;
+    for (let i = 0; i < 6; i++) { await frame(); globalThis.gc(); }
+    return { innerAlive: !!refs.inner.deref(), hostAlive: !!refs.host.deref() };
+}
+
+describe('x-await-then: a removed element is let go while its promise is pending', function (it) {
+    it('needs gc()', () => assert.equal(typeof globalThis.gc, 'function'));
+    it('control: a pending promise nobody else holds - the element is collected', async () => {
+        const got = await leakCheck({ p: new Promise(() => {}) });
+        assert.deepEqual(got, { innerAlive: false, hostAlive: false });
+    });
+    it('a pending promise the app still holds - the removed element is collected', async () => {
+        window.__held = new Promise(() => {});
+        const got = await leakCheck({ p: window.__held });
+        assert.deepEqual(got, { innerAlive: false, hostAlive: false });
+    });
+    it('removed and re-attached while pending: still renders when the promise settles', async () => {
+        let resolve; const p = new Promise(r => { resolve = r; });
+        defineComponent('xat-retain-move', class extends Component { template() { return html`${awaitThen(p, (v) => html`<i>got ${v}</i>`, html`<s>wait</s>`)}`; } });
+        const host = document.createElement('xat-retain-move'); document.body.append(host);
+        await frame(); await frame();
+        const before = host.textContent.trim();
+        host.remove(); await frame(); document.body.append(host); await frame();
+        resolve(7); await frame(); await frame();
+        const after = host.textContent.trim(); host.remove();
+        assert.deepEqual({ before, after }, { before: 'wait', after: 'got 7' });
+    });
+    it('the promise prop swapped while the first, app-held promise is pending - then removed: collected', async () => {
+        window.__held2 = new Promise(() => {});
+        defineComponent('xat-retain-swap', class extends Component {
+            constructor(p) { super(p); this.state = { p: window.__held2 }; }
+            template() { return html`${awaitThen(this.state.p, (v) => html`<i>got ${v}</i>`, html`<s>wait</s>`)}`; }
+        });
+        let host = document.createElement('xat-retain-swap'); document.body.append(host);
+        await frame(); await frame();
+        const before = host.textContent.trim();
+        host.state.p = Promise.resolve(4);
+        await frame(); await frame();
+        const after = host.textContent.trim();
+        const inner = new WeakRef(host.querySelector('x-await-then'));
+        host.state.p = null; await frame();
+        host.remove(); host = null;
+        for (let i = 0; i < 6; i++) { await frame(); globalThis.gc(); }
+        assert.deepEqual({ before, after, innerAlive: !!inner.deref() }, { before: 'wait', after: 'got 4', innerAlive: false });
+    });
+    for (const how of ['sync move (insertBefore)', 'removed, a frame later re-attached']) {
+        it(`the x-await-then element itself, ${how}, while pending: still renders`, async () => {
+            let resolve; const p = new Promise(r => { resolve = r; });
+            const tag = `xat-retain-inner-${++retainSeq}`;
+            defineComponent(tag, class extends Component { template() { return html`<b></b>${awaitThen(p, (v) => html`<i>got ${v}</i>`, html`<s>wait</s>`)}`; } });
+            const host = document.createElement(tag); document.body.append(host);
+            await frame(); await frame();
+            const inner = host.querySelector('x-await-then'), b = host.querySelector('b');
+            if (how.startsWith('sync')) host.insertBefore(inner, b);
+            else { inner.remove(); await frame(); host.append(inner); }
+            await frame();
+            resolve(9); await frame(); await frame();
+            const after = inner.textContent.trim(), same = inner.isConnected; host.remove();
+            assert.deepEqual({ after, same }, { after: 'got 9', same: true });
+        });
+    }
+    it('removed and re-attached after it settled: keeps its content', async () => {
+        const p = Promise.resolve(8);
+        defineComponent('xat-retain-move2', class extends Component { template() { return html`${awaitThen(p, (v) => html`<i>got ${v}</i>`, html`<s>wait</s>`)}`; } });
+        const host = document.createElement('xat-retain-move2'); document.body.append(host);
+        await frame(); await frame();
+        host.remove(); await frame(); document.body.append(host); await frame(); await frame();
+        const after = host.textContent.trim(); host.remove();
+        assert.equal(after, 'got 8');
+    });
+});

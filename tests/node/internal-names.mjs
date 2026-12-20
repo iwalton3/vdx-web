@@ -22,6 +22,7 @@ const NOT_ON_ELEMENT = new Map([
     ['_checkFieldShadow', STORE], ['_computeds', STORE], ['_disposed', STORE],
     ['_getterDescriptors', STORE], ['_getterNames', STORE], ['_methodNames', STORE], ['_state', STORE],
     ['_getContent', X_AWAIT], ['_trackPromise', X_AWAIT], ['_trackedPromise', X_AWAIT],
+    ['_sub', X_AWAIT], ['_release', X_AWAIT],
     ['_pendingXModel', 'a parser node (html-parser.js), not a DOM element'],
 ]);
 
