@@ -40,6 +40,12 @@ const SINKS = {
  * "another test owns this", and that claim is checkable - each names the file.
  */
 const EXPLAINED = {
+    "try { deliverToOwner(el, propNameFor(name), value); } catch (e) { hostFailed = true; hostFirst = e; }":
+        'an owner setter that throws - tests/framework/finally-errors.test.js "host rule"',
+    "} catch (hostError) {":
+        'a host rule that throws - tests/framework/finally-errors.test.js "host rule"',
+    "if (hostFailed) throw hostFirst;":
+        'an owner setter or host rule that threw - tests/framework/finally-errors.test.js "host rule"',
     "const lname = typeof name === 'string' ? name.toLowerCase() : name;":
         'defensive - attribute names come from the compiler and are always strings',
     "if (typeof name !== 'string') return false;":

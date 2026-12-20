@@ -405,12 +405,13 @@ const newKeySet=new Set(newKeys);for (const[oldKey,oldItem]of oldItemMap){if (!n
 const reuse=new Array(newChildren.length).fill(null);for (let i=0;i<newChildren.length;i++){const newChild=newChildren[i];const existing=newChild?oldItemMap.get(newChild.key):null;if (existing&&isSameStructure(newChild,existing.compiled)){reuse[i]=existing;}else if (existing){removeItem(existing);}}
 const oldIndexByKey=new Map();for (let i=0;i<oldKeys.length;i++){if (!oldIndexByKey.has(oldKeys[i])){oldIndexByKey.set(oldKeys[i],i);}}
 const reusedPositions=[];for (let i=0;i<newChildren.length;i++){if (reuse[i]){reusedPositions.push({i,v:oldIndexByKey.get(newChildren[i].key)});}}
-const stableIndices=longestIncreasingIndices(reusedPositions);let insertPoint=placeholder;let afterMoves;try{for (let i=0;i<newChildren.length;i++){const newChild=newChildren[i];const key=newChild?.key;const existingItem=reuse[i];if (existingItem){if (existingItem.valuesRef){const newValues=newChild._itemValues||[];setCellValues(existingItem.valuesRef,newValues);}
+const stableIndices=longestIncreasingIndices(reusedPositions);let insertPoint=placeholder;let afterMoves;let failed=false,first;try{for (let i=0;i<newChildren.length;i++){const newChild=newChildren[i];const key=newChild?.key;const existingItem=reuse[i];if (existingItem){if (existingItem.valuesRef){const newValues=newChild._itemValues||[];setCellValues(existingItem.valuesRef,newValues);}
 const itemNodes=existingItem.nodes;if (!stableIndices.has(i)&&itemNodes[0]&&itemNodes[0].previousSibling!==insertPoint){if (afterMoves===undefined){afterMoves=(onReorder&&onReorder(reuse.flatMap(r=>(r?r.nodes:[]))))||null;}
 for (const node of itemNodes){moveNodeAfter(insertPoint,node);insertPoint=node;}}else if (itemNodes.length>0){insertPoint=itemNodes[itemNodes.length-1];}
 existingItem.compiled=newChild;newItemMap.set(key,existingItem);allNodes.push(...itemNodes);allEffects.push(...existingItem.effects);}else{const{fragment,record}=createItem(newChild,component,slotInSvg);insertPoint.after(fragment);const nodes=record.nodes;if (nodes.length>0){insertPoint=nodes[nodes.length-1];}
-newItemMap.set(key,record);allNodes.push(...nodes);allEffects.push(...record.effects);}}}finally{if (typeof afterMoves==='function') afterMoves();}
-if (allNodes.length===0&&newChildren.some(c=>c&&!isEmptyChild(c))){console.warn('[Fine-grained] updateKeyedList: Expected',newChildren.length,'items but created 0 nodes');return null;}
+newItemMap.set(key,record);allNodes.push(...nodes);allEffects.push(...record.effects);}}}catch (e){failed=true;first=e;}
+if (typeof afterMoves==='function'){try{afterMoves();}catch (e){if (failed) throwLater(e);else{failed=true;first=e;}}}
+if (failed) throw first;if (allNodes.length===0&&newChildren.some(c=>c&&!isEmptyChild(c))){console.warn('[Fine-grained] updateKeyedList: Expected',newChildren.length,'items but created 0 nodes');return null;}
 return{nodes:allNodes,effects:allEffects,itemMap:newItemMap};}
 function longestIncreasingIndices(positions){const tails=[];const prev=new Array(positions.length).fill(-1);for (let k=0;k<positions.length;k++){const v=positions[k].v;let lo=0,hi=tails.length;while (lo<hi){const mid=(lo+hi)>>1;if (positions[tails[mid]].v<v){lo=mid+1;}else{hi=mid;}}
 if (lo>0){prev[k]=tails[lo-1];}
@@ -501,8 +502,9 @@ function instantiateFragment(node,values,component,parent,effects,inSvg=false){f
 function propNameFor(name){return name.includes('-')?kebabToCamel(name):name;}
 function isNonRenderable(value){return typeof value==='object'||typeof value==='function'||typeof value==='symbol';}
 function applyAttributeDirect(el,name,value,isCustomTag){const notHtmlElement=isCustomTag||el.namespaceURI===SVG_NS;const lname=typeof name==='string'?name.toLowerCase():name;if (isRefusedAttr(lname,isCustomTag)){if (typeof console!=='undefined') console.warn(refusedAttrMessage(name));return;}
-value=sanitizeUrlAttr(el,lname,value);const host=hostAppliedRule(el,name);if (host){if (isCustomTag){el._suppressAttributeChange=true;try{deliverToOwner(el,propNameFor(name),value);}finally{try{host(el,name,value);}finally{el._suppressAttributeChange=false;}}
-return;}
+value=sanitizeUrlAttr(el,lname,value);const host=hostAppliedRule(el,name);if (host){if (isCustomTag){el._suppressAttributeChange=true;let hostFailed=false,hostFirst;try{deliverToOwner(el,propNameFor(name),value);}catch (e){hostFailed=true;hostFirst=e;}
+try{host(el,name,value);}catch (hostError){if (hostFailed) throwLater(hostError);else{hostFailed=true;hostFirst=hostError;}}finally{el._suppressAttributeChange=false;}
+if (hostFailed) throw hostFirst;return;}
 host(el,name,value);return;}
 if (isCustomTag){applyComponentAttr(el,name,value);}else{applyNativeAttr(el,name,value,notHtmlElement);}}
 function deliverToOwner(el,propName,value){if (isOwnElementProp(el,propName)){el[propName]=value;return true;}

@@ -74,6 +74,9 @@ you have.
   is. `--disable t13-bool-false` turns it off with `t14-bool-string` on. `t8-list-control` no longer reports a
   `.map()` or a ternary that is inside a template nested in the slot, sees a template tagged `vdx.html`, and is an
   error only where the `.map()` call that returns templates is the whole slot or a whole branch of it: else a warning.
+- When a keyed list's move and its `onReorder` after-hook both throw, or a component's setter for `hidden`/`class`
+  (any host-applied name) and the attribute write both throw, the first error is the one thrown and the later one
+  goes to a timer. The later error used to replace the first.
 
 ### Added
 
