@@ -1,6 +1,6 @@
-// deferred() probe: the 1.3 known limit "a page heavy enough to yield can tear what the user types".
+// Tearing probe: the 1.3 known limit "a page heavy enough to yield can tear what the user types".
 // A one-way field (value="${text}" + on-input writing text back) whose text is also bound into
-// many components. ?variant=base|u (deferred(() => text) at the prop)  &cells=3000 &spans=30 &lib=  &upper=1 (the handler uppercases)
+// many components. ?variant=base|f (the cells read a debounced() copy)  &cells=3000 &spans=30 &lib=  &upper=1 (the handler uppercases)
 // &depth=N: N nested levels, each with cells/N cells, the field a wrapper at the bottom. A level is
 // a pass of the effect flush, and the yield's clock starts at the 20th pass (loop-breaker.js CLOCK)
 const P = new URLSearchParams(location.search);
@@ -8,7 +8,8 @@ const variant = P.get('variant') || 'base';
 const CELLS = Number(P.get('cells') || 3000), SPANS = Number(P.get('spans') || 30);
 const upper = P.get('upper') === '1', depth = Number(P.get('depth') || 0);
 const lib = P.get('lib') || '../../lib/';
-const { defineComponent, html, Component, each, deferred } = await import(lib + 'framework.js');
+const { defineComponent, html, Component, each } = await import(lib + 'framework.js');
+const { debounced } = await import(lib + 'utils.js');
 
 const T = window.T = { samples: [], inputs: [], vdx: [] };
 const ow = console.warn, oe = console.error;
@@ -37,11 +38,11 @@ defineComponent('tear-level', class extends Component {
     }
 });
 defineComponent('tear-app', class extends Component {
-    constructor(p) { super(p); this.state = { text: '' }; }
+    constructor(p) { super(p); this.state = variant === 'f' ? { text: '', late: debounced(() => this.state.text) } : { text: '' }; }
     onInput(e) { this.state.text = upper ? e.target.value.toUpperCase() : e.target.value; }
     onTyped(e) { T.inputs.push(e.detail); this.state.text = upper ? e.detail.toUpperCase() : e.detail; }
     template() {
-        const v = variant === 'u' ? deferred(() => this.state.text) : this.state.text;
+        const v = variant === 'f' ? this.state.late : this.state.text;
         return depth
             ? html`<tear-level n="${depth}" v="${v}" value="${this.state.text}" on-typed="onTyped"></tear-level>`
             : html`<input id="f" value="${this.state.text}" on-input="onInput">

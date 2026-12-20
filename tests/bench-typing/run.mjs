@@ -1,5 +1,5 @@
-// node tests/bench-deferred/run.mjs [--pin /path/to/v1.3.0/tree] [--delay 80] [--cpu 1] [--rows 10000] [--field xmodel] [--runs 3] cfg...
-// cfg: <variant>[:<delay>], variant one | seg | base | cseg (app.js), delay paint (default) or ms: one, seg:paint, seg:150
+// node tests/bench-typing/run.mjs [--pin /path/to/v1.3.0/tree] [--delay 80] [--cpu 1] [--rows 10000] [--field xmodel] [--runs 3] cfg...
+// cfg: <variant>[:<delay>], variant one | onef | base | f | cf (app.js), delay paint (default) or ms: one, onef:paint, onef:150
 // ("pin:" serves lib/ from --pin). Not part of any suite.
 // Keys are sent on a fixed schedule and not awaited: a busy page does not slow the typist.
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
@@ -7,7 +7,7 @@ const here = path.dirname(new URL(import.meta.url).pathname), tree = path.resolv
 const argv = process.argv.slice(2);
 const opt = (name, d) => { const i = argv.indexOf('--' + name); if (i < 0) return d; const v = argv[i + 1]; argv.splice(i, 2); return v; };
 const pin = opt('pin', '/working/vdx-web'), delay = Number(opt('delay', 80)), cpu = Number(opt('cpu', 1)), rows = opt('rows', '10000'), field = opt('field', 'xmodel'), runs = Number(opt('runs', 3)), rowkind = opt('rowkind', 'li'), nkeys = Number(opt('keys', 18)), extra = opt('extra', '');
-const cfgs = argv.length ? argv : ['one', 'seg:paint', 'seg:150'];
+const cfgs = argv.length ? argv : ['one', 'onef:paint', 'onef:150'];
 const puppeteer = createRequire(path.join(tree, 'tests/e2e/package.json'))('puppeteer');
 const types = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css' };
 const PAT = ['k', 'a', 'Backspace', 'Backspace', 'n', 'e', 'Backspace', 'Backspace', 'r', 'o', 'Backspace', 'Backspace', 't', 'i', 'Backspace', 'Backspace', 'm', 'u', 'Backspace', 'Backspace'];
@@ -29,7 +29,7 @@ async function one(cfg) {
             r.respond({ status: 404, body: '' });
         });
         const errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if ((m.type() === 'error' && !/Failed to load resource/.test(m.text())) || /\[VDX\]/.test(m.text())) errors.push(m.text().slice(0, 160)); });
-        await p.goto(`http://vdx.test/tests/bench-deferred/index.html?variant=${variant}&delay=${clock}&rows=${rows}&rowkind=${rowkind}&field=${field}${extra ? '&' + extra : ''}&lib=${usePin ? '/pin/lib/' : '/lib/'}`);
+        await p.goto(`http://vdx.test/tests/bench-typing/index.html?variant=${variant}&delay=${clock}&rows=${rows}&rowkind=${rowkind}&field=${field}${extra ? '&' + extra : ''}&lib=${usePin ? '/pin/lib/' : '/lib/'}`);
         await p.waitForFunction('window.ready', { timeout: 60000 });
         await p.waitForFunction(`document.querySelectorAll('li').length === ${rows}`, { timeout: 120000 });
         if (cpu > 1) { const c = await p.target().createCDPSession(); await c.send('Emulation.setCPUThrottlingRate', { rate: cpu }); }

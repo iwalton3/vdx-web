@@ -1,7 +1,8 @@
-// deferred() bench: a text field driving an un-windowed filtered list of N rows.
-// ?variant=one|seg|base|cseg  &delay=paint|<ms>  &rows=10000  &rowkind=li|comp  &field=xmodel|oneway  &lib=<path to lib/>
-//   one: one component holds the field and the list, no deferred(); seg: the list in deferred()
-//   base: a parent passes the text to a list component; cseg: that list delays its own prop in deferred()
+// Typing bench: a text field driving an un-windowed filtered list of N rows.
+// ?variant=one|onef|base|f|cf  &delay=paint|<ms>  &rows=10000  &rowkind=li|comp  &field=xmodel|oneway  &lib=<path to lib/>
+//   one: one component holds the field and the list; onef: the list filters a debounced() copy
+//   base: a parent passes the text to a list component; f: the parent passes a debounced() copy;
+//   cf: the list debounces its own prop
 const P = new URLSearchParams(location.search);
 const variant = P.get('variant') || 'base';
 const delayRaw = P.get('delay') || 'paint';
@@ -12,7 +13,8 @@ const lib = P.get('lib') || '../../lib/';
 const rowkind = P.get('rowkind') || 'li';   // li | comp (each row holds a component)
 
 const fw = await import(lib + 'framework.js');
-const { defineComponent, html, Component, each, flushSync, deferred } = fw;
+const { defineComponent, html, Component, each, flushSync } = fw;
+const { debounced } = await import(lib + 'utils.js');
 
 // deterministic rows: six syllables each
 const SYL = 'ka ne ro ti mu so la pe di vo za ku re mi no ta le si bo du'.split(' ');
@@ -35,37 +37,37 @@ const row = rowkind === 'comp' ? (r => html`<li><bench-cell text="${r.text}"></b
 
 class BenchList extends Component {
     static props = { q: '' };
+    constructor(p) { super(p); if (variant === 'cf') this.state = { late: debounced(() => this.props.q, opts) }; }
     get rows() {
         const t0 = performance.now();
-        const out = filterRows(this.props.q);
+        const out = filterRows(variant === 'cf' ? this.state.late : this.props.q);
         M.filters++; M.filterMs += performance.now() - t0;
         return out;
     }
     afterRender() { M.renders++; }
     list() { return html`<p class="count">${this.rows.length}</p><ul>${each(this.rows, row, r => r.id)}</ul>`; }
-    template() { return variant === 'cseg' ? html`${deferred(() => this.list(), opts)}` : this.list(); }
+    template() { return this.list(); }
 }
 defineComponent('bench-list', BenchList);
 
 class BenchApp extends Component {
-    constructor(props) { super(props); this.state = { q: '' }; }
+    constructor(props) { super(props); this.state = variant === 'f' ? { q: '', late: debounced(() => this.state.q, opts) } : { q: '' }; }
     onInput(e) { this.state.q = e.target.value; }
     template() {
         return html`
             ${field === 'oneway' ? html`<input id="q" value="${this.state.q}" on-input="onInput">` : html`<input id="q" x-model="q">`}
-            <bench-list q="${this.state.q}"></bench-list>`;
+            <bench-list q="${variant === 'f' ? this.state.late : this.state.q}"></bench-list>`;
     }
 }
 defineComponent('bench-app', BenchApp);
 
 class BenchOne extends Component {
-    constructor(p) { super(p); this.state = { q: '' }; }
-    get rows() { const t0 = performance.now(); const out = filterRows(this.state.q); M.filters++; M.filterMs += performance.now() - t0; return out; }
+    constructor(p) { super(p); this.state = variant === 'onef' ? { q: '', late: debounced(() => this.state.q, opts) } : { q: '' }; }
+    get rows() { const t0 = performance.now(); const out = filterRows(variant === 'onef' ? this.state.late : this.state.q); M.filters++; M.filterMs += performance.now() - t0; return out; }
     afterRender() { M.renders++; }
     list() { return html`<p class="count">${this.rows.length}</p><ul>${each(this.rows, row, r => r.id)}</ul>`; }
     template() {
-        const seg = variant === 'seg' ? deferred(() => this.list(), opts) : this.list();
-        return html`<input id="q" x-model="q">${seg}`;
+        return html`<input id="q" x-model="q">${this.list()}`;
     }
 }
 defineComponent('bench-one', BenchOne);
@@ -104,5 +106,5 @@ try {
         .observe({ type: 'event', durationThreshold: 16, buffered: true });
 } catch (e) { /* no event timing */ }
 
-document.body.appendChild(document.createElement(variant === 'one' || variant === 'seg' ? 'bench-one' : 'bench-app'));
+document.body.appendChild(document.createElement(variant === 'one' || variant === 'onef' ? 'bench-one' : 'bench-app'));
 window.ready = true;

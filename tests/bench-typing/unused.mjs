@@ -1,4 +1,4 @@
-// node tests/bench-deferred/unused.mjs <rowkind=li|comp> <rounds> name=libroot...
+// node tests/bench-typing/unused.mjs <rowkind=li|comp> <rounds> name=libroot...
 // The feature unused: JavaScript time of 30 list renders (write + flushSync) with lib/ served from
 // each root in turn, one page load per root per round. Roots: a checkout or `git archive` of a commit.
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path';
@@ -11,7 +11,7 @@ const one = async (name) => {
     const b = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox'] });
     const p = await b.newPage(); await p.setRequestInterception(true);
     p.on('request', r => { const u = new URL(r.url()); const f = u.pathname.startsWith('/arm/') ? path.join(roots[name], u.pathname.slice(5)) : path.join(tree, u.pathname); if (u.hostname === 'vdx.test' && fs.existsSync(f) && fs.statSync(f).isFile()) return r.respond({ contentType: types[path.extname(f)] || 'text/plain', body: fs.readFileSync(f) }); r.respond({ status: 404, body: '' }); });
-    await p.goto(`http://vdx.test/tests/bench-deferred/index.html?variant=one&rows=10000&rowkind=${rowkind}&lib=/arm/lib/`);
+    await p.goto(`http://vdx.test/tests/bench-typing/index.html?variant=one&rows=10000&rowkind=${rowkind}&lib=/arm/lib/`);
     await p.waitForFunction(`window.ready && document.querySelectorAll('li').length === 10000`, { timeout: 120000 });
     const ms = await p.evaluate(async () => { const el = document.querySelector('bench-one'); let sum = 0;
         for (let rep = 0; rep < 3; rep++) for (const q of ['k', 'ka', 'k', '', 'n', 'ne', 'n', '', 'r', '']) { await new Promise(r => setTimeout(r, 30)); const t0 = performance.now(); el.state.q = q; M.flushSync(() => {}); sum += performance.now() - t0; }
