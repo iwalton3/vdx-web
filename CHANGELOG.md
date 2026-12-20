@@ -43,6 +43,10 @@ you have.
   used to become `href="" docs=""`, `href=a/b` became `href="a" b=""`, `<a href=/>x</a>` closed the `<a>`, and
   `href=/docs/${x}` lost the slot. `<img src=a.png/>` now gets `src="a.png/"`, as a browser does: write
   `<img src=a.png />` or quote it. `<br/>` and `<input value=${x}/>` are unchanged.
+- **A `${}` after a bare attribute throws**: `<input disabled ${x}>`, `<x-c flag ${x}>`. The slot used to become
+  that attribute's whole value, so `<input disabled ${false}>` rendered an enabled input. Write
+  `disabled="${x}"`. The error is thrown when the template is built, so it is a logged render error; the
+  template lint does not report it.
 
 ### Fixed
 

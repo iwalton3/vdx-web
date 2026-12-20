@@ -43,3 +43,37 @@ describe('Parser edges: an unquoted attribute value', function(it) {
         assert.deepEqual(got, { br: true, p: 'ab', input: 'v', span: 'after' });
     });
 });
+
+describe('Parser edges: a ${} after a bare attribute is refused', function(it) {
+    const watchErrors = () => {
+        const logged = []; const oe = console.error;
+        console.error = (...a) => logged.push(a.map(x => (x && x.message) || String(x)).join(' '));
+        return { logged, off() { console.error = oe; } };
+    };
+    it('<input disabled ${false}> renders no input, and the logged render error names disabled', () => {
+        const w = watchErrors();
+        let r;
+        try { r = render(() => html`<input disabled ${false}>`); } finally { w.off(); }
+        const inputs = r.el.querySelectorAll('input').length;
+        r.el.remove();
+        assert.equal(inputs, 0, 'no input rendered');
+        assert.ok(w.logged.some(m => /after the bare attribute 'disabled'/.test(m)), `logged: ${JSON.stringify(w.logged)}`);
+    });
+    const thrownBy = (fn) => { try { fn(); } catch (e) { return e.message; } return null; };
+    it('throws at the html`` call: on a native tag, a component, and with attributes after it', () => {
+        assert.deepEqual({
+            native: thrownBy(() => html`<input disabled ${false}>`),
+            component: thrownBy(() => html`<pe-any flag ${'x'}></pe-any>`),
+            after: thrownBy(() => html`<input disabled ${true} id=a>`),
+        }, {
+            native: `[VDX] a \${...} value after the bare attribute 'disabled' - write disabled="\${value}" (on <input>)`,
+            component: `[VDX] a \${...} value after the bare attribute 'flag' - write flag="\${value}" (on <pe-any>)`,
+            after: `[VDX] a \${...} value after the bare attribute 'disabled' - write disabled="\${value}" (on <input>)`,
+        });
+    });
+    it('a spaced = is a value, not a bare attribute: <div class = ${x}>', () => {
+        const { el, q } = render(() => html`<div class = ${'c'}>x</div>`);
+        const cls = q('div').className; el.remove();
+        assert.equal(cls, 'c');
+    });
+});
