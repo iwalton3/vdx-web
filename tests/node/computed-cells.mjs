@@ -251,19 +251,6 @@ cell('_depCount reflects the most recent run', () => {
         'a branch switch tracks the newly read dependency');
 });
 
-cell('a dependent that reads it while it invalidates leaves it tracking (deferred(): its sources are dropped after the trigger)', () => {
-    const state = reactive({ n: 1 });
-    const c = computed(() => state.n * 2);
-    c.get();
-    const { effect, dispose } = createEffect(() => { c.get(); });
-    effect._syncInvalidate = true;     // read inside the computed's own trigger
-    state.n = 2;
-    assert.equal(c.get(), 4);
-    state.n = 3;
-    assert.equal(c.get(), 6, 'the recomputed sources were kept, so the next write still reaches it');
-    dispose();
-});
-
 console.log(`\n${passed} passed, ${failures.length} failed\n`);
 if (failures.length) {
     for (const f of failures) console.error(f.e);

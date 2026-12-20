@@ -153,7 +153,7 @@ full table with fixes in [docs/tutorial.md](docs/tutorial.md#banned-patterns) sa
 does and what catches it. The static check is `node tools/template-lint.js <dirs>`.
 
 - `items.map(i => html\`...\`)` in a slot -> `each()` (`t8-list-control`)
-- `contain()` / `memoEach()` / `deferred()` / a plain value as a whole `each()` item -> wrap in `html\`<li>...</li>\`` (`t9-list-item`).
+- `contain()` / `memoEach()` / a plain value as a whole `each()` item -> wrap in `html\`<li>...</li>\`` (`t9-list-item`).
   `when()` as a whole item is fine.
 - `onclick="..."` -> `on-click="handler"` (`t10-inline-events`). Both the static and the `${fn}`
   form are refused at render with a console warning (one rule, `isRefusedAttr`, in both sinks);

@@ -175,19 +175,57 @@ used to collapse keystrokes within a frame into one render for free; a heavy rea
 "add a throttled feature for v1.4 since that deserves a brief discussion of how it combined with
 other options".
 
-- [x] **Done in 1.4 as `deferred(fn, { delay }?)` at the place of use** (plan 2026-12-13-v1-4-deferred;
-      owner 2026-12-19: function form only, after the next paint by default, a delay may be set). The
-      deferral sits with the reader, and it answers 1.3's tearing limit (docs/reactivity.md). The
-      delay restarts on each change (a debounce, not a throttle). Spike report and numbers:
-      `plan/2026-12-13-v1-4-deferred/spike-fable.md` and `spike-check.md` in the repository's git dir.
-- [ ] **Not built, each with its reason:**
-      - the state field (`deferred()` declared where the typed value lives, read as `this.state.late`):
-        no user yet; later, under another name, it gives `q !== late` for a "behind" signal;
-      - a `pending` callback or `deferredPending()`: no known user;
-      - sliced or dropped rendering (spike idea 2, React's thrown-away renders): the spike's verdict and
-        numbers (spike-fable.md, "Idea 2"), not taken;
-      - skipping kept rows whose values are the same: that is K (P3, dropped in the 1.4 triage), and it
-        fails the trusted-input row o1:S2 (owner 2026-12-19, "Drop it again").
+- [ ] **The deferral sits with the reader**, as React's `useDeferredValue` does: the heavy subtree
+      reads a lagging copy, while the field stays live. It is also the answer to 1.3's known limit
+      that a page heavy enough to yield can tear typed input (docs/reactivity.md, The loop stop):
+      owner, 2026-12-09, "The deferred feature planned for 1.4 would be the correct solution ...
+      not a smarter yield."
+- [ ] **Shape (a):** an option on `linked()`, beside `live`, `deps` and `keep`. For example
+      `linked(() => this.state.q, { throttle: 'frame' })`. To settle: leading or trailing edge, and
+      how it combines with `live` and `keep`.
+- [ ] **Shape (b):** a dedicated `throttled()` usable in any value passed into another component
+      across a render boundary.
+- [ ] **Until then, the recipe:** throttle by hand with a timeout and `propsChanged`. Document it
+      with the 1.3 microtask change.
+
+## deferred(): backlogged 2026-12-19
+
+`deferred(fn[, { delay }])`, a `contain()` whose re-run lands after the next paint, was built for 1.4
+and taken out before release. Kept on branch `archive/deferred-1.4` (ac334df2). Record:
+`$(git rev-parse --git-common-dir)/triage/2026-12-19-v1-4-deferred-review/`. Its debounce half
+shipped as `debounced()` in `lib/utils.js`.
+
+**Owner, 2026-12-19:** "it gets pulled out of backlog only if a real downstream need for it surfaces
+somewhere".
+
+**What `debounced()` does not cover** (superseded with a caveat): "a component could no longer
+debounce its own prop by itself (the page that passes the prop would, or the component keeps the
+paint clock)" (fable-shape-report.md). Measured there: with a 150 ms delay, a `debounced()` in the
+reading component still runs its filter 19 times against 1 in the passer; on the paint clock,
+371-628 ms key-to-paint median against deferred()'s 112-190 ms.
+
+**Repairs it would need before shipping** (the round's sort.md items):
+- the getter restart (item 1): the owner picked `proto`, "I agree let's build against proto";
+  `save2` and `cut` are in fable-d1-report.md;
+- scheduler states and a paint generation (item 6, L1);
+- a disposed place stays parked (item 5, L2);
+- an attribute deferred() re-parks on every parent re-render, and one clock per binding (items 8,
+  10; L3, L4);
+- a `contain()` inlining a deferred() loses its lateness (item 12, L5);
+- the `when()` guard reads properties off any condition (item 4, L6);
+- the loop bound sees only re-parks on the place's own stack (item 7, D2; owner "I lean b");
+- `when()`/`contain()` nested in a deferred() are not parked (item 11, D3; owner "I lean towards a
+  as well");
+- F15, a getter switching branch while parked: a docs line.
+
+Those leans were given for deferred(), not for `debounced()`.
+
+**Fable's ranking** (fable-shape-report.md, Recommendations): keep deferred() on the paint clock and
+drop `{ delay }` from it.
+
+**Nothing waits on it.** bind:'s 2026-12-10 condition, "only after the performance and gate fixes
+plus the deferred() feature" (`plan/2026-12-10-v1-4-triage/owner.md`), was dropped by the owner on
+2026-12-19: "The wait condition is dropped."
 
 ## 1.4: deferred from the 1.3 break sweep (2026-12-05)
 

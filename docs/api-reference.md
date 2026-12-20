@@ -392,28 +392,6 @@ template() {
 
 **Note:** Use sparingly - adds overhead. Prefer when the isolation benefit outweighs the cost (e.g., preventing large list re-renders).
 
-### deferred(fn, options?)
-
-A `contain()` whose re-run waits: when what `fn` read changes, it re-runs after the next paint, or with
-`{ delay: ms }` once nothing it reads has changed for `ms`. The first render is not delayed. Works in a
-text slot, an attribute and a child's prop. Every place waiting for the paint lands in one task.
-`each()`, `memoEach()` and `when()` throw when handed one as their list or condition.
-
-**Parameters:**
-- `fn` (function) - Returns what the place shows
-- `options.delay` (number, optional) - ms of no change before it lands; restarts on each change
-
-```javascript
-${deferred(() => html`<ul>${each(this.rows, r => html`<li>${r.name}</li>`, r => r.id)}</ul>`)}
-```
-
-[performance.md](performance.md#typing-into-a-heavy-page-deferred) has when to use it.
-
-### landDeferred()
-
-Lands every waiting `deferred()` place now: its re-run is queued, and runs at the next flush
-(`flushSync()` after it, in a test). `flushSync()` alone does not land one.
-
 ### raw(htmlString)
 
 Renders trusted HTML without escaping.

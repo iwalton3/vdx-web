@@ -1451,7 +1451,7 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                 const arrow = /=>\s*/.exec(mapFn);
                 if (!arrow) continue;                       // not an inline arrow - can't tell
                 const body = mapFn.slice(arrow.index + arrow[0].length);
-                const badDirective = /^(contain|memoEach|deferred)\s*\(/.exec(body);
+                const badDirective = /^(contain|memoEach)\s*\(/.exec(body);
                 const at = tpl.start + call.index;
                 if (listItemSeen.has(at)) continue;
                 listItemSeen.add(at);
@@ -1461,7 +1461,7 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                         `${call[1]}() item template returns ${badDirective[1]}() directly - it needs a `
                         + 'slot to own its state, which a list item root is not. Wrap it: '
                         + 'item => html`<li>${' + badDirective[1] + '(...)}</li>`'
-                        + (badDirective[1] !== 'memoEach' ? ', and read nothing of the row inside it: it would keep the old one' : ''));
+                        + (badDirective[1] === 'contain' ? ', and read nothing of the row inside it: it would keep the old one' : ''));
                 } else if (/^['"`]/.test(body.trim())) {
                     report(line, 't9-list-item', 'error',
                         `${call[1]}() item template returns a string, not an html\`\` template - `

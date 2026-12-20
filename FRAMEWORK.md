@@ -157,9 +157,6 @@ ${memoEach(items.slice(a, b), item => html`<div>${item.name}</div>`, item => ite
 // Reactive boundary (isolates high-frequency updates from parent)
 ${contain(() => html`<div>${this.state.timer}</div>`)}
 
-// Shown after the next paint (a heavy list filtered as the user types; never the field itself)
-${deferred(() => html`<ul>${each(this.rows, r => html`<li>${r}</li>`)}</ul>`)}
-
 // Async data
 ${awaitThen(promise, data => html`<p>${data}</p>`, html`<p>Loading...</p>`)}
 

@@ -279,8 +279,7 @@ Known limits:
   held by the yield shows that older value over what the user typed in between - for example, a
   form's state bound into a thousand components that all update at once. `x-model` on a native
   field is not affected. Keep typed input out of renders that heavy (a field should not wait on
-  them): wrap the heavy readers in [`deferred()`](performance.md#typing-into-a-heavy-page-deferred),
-  which lands them after the next paint, so the field's own render stays light;
+  them); a deferred-value feature is planned for 1.4;
 - where `scheduler.postTask` is missing (Safari), a long stream of the app's own tasks can log the
   "probably a loop" escalation line; it stops nothing;
 - the browser's own limit on deep trees: a recursion with little work per link - each `mounted()`

@@ -231,45 +231,9 @@ Each `contain()` block re-renders independently; the queue above never re-render
 
 This is a supported mode, not a workaround. The component boundary is the contract: inside your island, you own the DOM.
 
-### Typing into a heavy page: deferred()
-
-A list filtered as the user types renders once per key. Where that render is long, the field waits on
-it. `deferred(() => ...)` wraps the part that reads the typed value; it is shown late, and the field
-is not:
-
-```javascript
-import { html, each, deferred } from './vdx/lib/framework.js';
-
-get rows() { return this.state.all.filter(r => r.name.includes(this.state.q)); }
-template() {
-    return html`<input x-model="q">
-        ${deferred(() => html`<p>${this.rows.length}</p><ul>${each(this.rows, r => html`<li>${r.name}</li>`, r => r.id)}</ul>`)}`;
-}
-```
-
-- **Wrap the heavy reader, never the input.** The field stays a plain binding.
-- **When it lands.** By default after the next paint: what changed while it waited is drawn in one
-  render. Every `deferred()` place waiting for the paint lands in the same task, so one value shown in
-  two places is never shown two ways.
-- **`{ delay: ms }`** lands once nothing the place reads has changed for that long, also through a
-  getter: a debounce. While someone types faster than the delay the place does not move until they
-  pause; with keys 250 ms apart a 150 ms delay still renders between keys. A value that never pauses
-  (audio level, a pointer) never lands with a delay: use the default for those.
-- **What reads the value now.** A getter, a handler or a `watch()` reads the current value; only the
-  wrapped place shows the old one until it lands.
-- **In an attribute or a child's prop**: `<result-list q="${deferred(() => this.state.q)}">`. The child
-  gets the value, and renders, once per landing.
-- **It delays what is drawn, not a request.** A search that asks a server as the user types still
-  debounces the request (`debounce()`, lib/utils.js).
-- The first render is not delayed. `flushSync()` does not land a waiting place; `landDeferred()` lands
-  them all at once (tests, or a page that must be current now).
-- As with `contain()`, read state inside the function: a copy taken outside stays old (the `c1-capture`
-  lint reports it). `each(deferred(...))` and `when(deferred(...), ...)` throw: wrap the whole `each()`
-  or `when()`. A place that writes state it reads is stopped as a loop ([the loop stop](reactivity.md)).
-
 ### Heavy readers: a lagging copy
 
-There is about one commit per microtask turn the writes span: each task that writes state gets its own commit, before that frame paints, and so do writes separated by an `await` in one task. A value written from many tasks a frame (a burst of messages, pointer or audio events), or in a loop with an `await` between writes, re-renders its readers once per commit - measured with 300 children: 20 writing tasks a frame, 36 fps; awaited writes in one task, 150 `propsChanged` calls a write (1.2: 300 calls in all for 1000 writes). Past about 250 such writes in one task the framework yields, and the rest land together in the next task ([the loop stop](reactivity.md)). Hand the heavy child the value through [`deferred()`](#typing-into-a-heavy-page-deferred), `level="${deferred(() => this.state.level)}"`, and it gets the value after the next paint, at most once a frame. For a slower rate, give it a lagging copy instead of the value. A small component keeps the copy, updated from `propsChanged` on a timer, and passes it to the heavy one:
+There is about one commit per microtask turn the writes span: each task that writes state gets its own commit, before that frame paints, and so do writes separated by an `await` in one task. A value written from many tasks a frame (a burst of messages, pointer or audio events), or in a loop with an `await` between writes, re-renders its readers once per commit - measured with 300 children: 20 writing tasks a frame, 36 fps; awaited writes in one task, 150 `propsChanged` calls a write (1.2: 300 calls in all for 1000 writes). Past about 250 such writes in one task the framework yields, and the rest land together in the next task ([the loop stop](reactivity.md)). Throttle utilities are planned for 1.4. Give an expensive reader a lagging copy instead of the value. A small component keeps the copy, updated from `propsChanged` on a timer, and passes it to the heavy one:
 
 ```javascript
 class SpectrumThrottle extends Component {

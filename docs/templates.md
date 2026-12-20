@@ -927,21 +927,6 @@ If the hot part is already conditional, `when(cond, () => …)` isolates it with
 - When you need a proper component with props/state (use a real component)
 - For static content that never changes
 
-### deferred() - Shown After the Next Paint
-
-`deferred(fn, options?)` is a `contain()` that is shown late: when what `fn` read changes, it re-runs
-after the next paint, or with `{ delay: ms }` once nothing it reads has changed for that long. Wrap
-the heavy part that reads a typed value, never the field:
-
-```javascript
-${deferred(() => html`<ul>${each(this.rows, r => html`<li>${r.name}</li>`, r => r.id)}</ul>`)}
-<result-list q="${deferred(() => this.state.q)}"></result-list>   <!-- a child's prop, an attribute -->
-${deferred(() => this.state.q, { delay: 150 })}
-```
-
-When to use it, what it does with a delay, and its limits:
-[performance.md](performance.md#typing-into-a-heavy-page-deferred).
-
 **Comparison with components:**
 ```javascript
 // contain() - Lightweight, inline reactive boundary
