@@ -71,6 +71,13 @@ describe('Parser edges: a ${} after a bare attribute is refused', function(it) {
             after: `[VDX] a \${...} value after the bare attribute 'disabled' - write disabled="\${value}" (on <input>)`,
         });
     });
+    it('a ${} where an attribute name was expected throws: <div ${x}>, <div id=a ${x}>', () => {
+        const msg = (tag) => `[VDX] a \${...} value where an attribute name was expected - interpolated values cannot spread attributes (on <${tag}>)`;
+        assert.deepEqual({
+            bare: thrownBy(() => html`<div ${'x'}>a</div>`),
+            after: thrownBy(() => html`<div id=a ${'x'}>a</div>`),
+        }, { bare: msg('div'), after: msg('div') });
+    });
     it('a spaced = is a value, not a bare attribute: <div class = ${x}>', () => {
         const { el, q } = render(() => html`<div class = ${'c'}>x</div>`);
         const cls = q('div').className; el.remove();

@@ -47,6 +47,9 @@ you have.
   that attribute's whole value, so `<input disabled ${false}>` rendered an enabled input. Write
   `disabled="${x}"`. The error is thrown when the template is built, so it is a logged render error; the
   template lint does not report it.
+- **A `${}` where an attribute name goes throws**: `<div ${x}>`, `<div id=a ${x}>`. It used to be dropped with a
+  console warning; VDX has no attribute spread. (The session's decision, for consistency with the bare-attribute
+  throw above; run `2026-12-20-v1-4-pre-bind`.)
 
 ### Fixed
 
