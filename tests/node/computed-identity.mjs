@@ -5,9 +5,9 @@
  * step - goes into one hash, pinned below for both key modes (an array and a plain object).
  *
  * A changed hash means computed() or createEffect behaves differently somewhere in 2000 graphs.
- * If the change is on purpose, re-pin both hashes and give the reason in the commit. Origin: the
- * deferred() getter restart (triage/2026-12-19-v1-4-deferred-review, fable-d1/fuzz.mjs) changed
- * how a dirty computed held its sources, and only this fuzz saw it on pages without deferred().
+ * If the change is on purpose, re-pin both hashes and give the reason in the commit. From
+ * triage/2026-12-19-v1-4-deferred-review (fable-d1/fuzz.mjs): red against ac334df2's reactivity.js,
+ * the deferred() getter restart.
  *
  *     node tests/node/computed-identity.mjs [tree]      # tree: another checkout, default this one
  */
