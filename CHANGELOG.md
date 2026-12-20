@@ -50,6 +50,17 @@ you have.
 - **A `${}` where an attribute name goes throws**: `<div ${x}>`, `<div id=a ${x}>`. It used to be dropped with a
   console warning; VDX has no attribute spread. (The session's decision, for consistency with the bare-attribute
   throw above; run `2026-12-20-v1-4-pre-bind`.)
+- **`componentlib.d.ts` types more, and three things that compiled stop compiling.** It types `reset(name?)` and
+  `state` on the cl-* tags that have them, the six tags it lacked (`cl-otp`, `cl-rating`, `cl-segmented`,
+  `cl-code-editor`, `cl-inplace`, `cl-code-runner`), `cl-segmented`'s options as it reads them, and
+  `cl-radio-button` as one radio. Likeliest first:
+  1. An app that typed one of the six tags itself gets TS2717. `--skipLibCheck` does not hide it: delete the
+     app's own declaration.
+  2. `options` or `optionlabel` on `cl-radio-button` gets TS2339: it is one radio and never had them.
+  3. An app that re-declared one of the 20 tags whose type changed gets TS2717.
+
+  Re-vendoring `componentlib.d.ts` conflicts with any `HTMLElementTagNameMap` entry you wrote by hand for a cl-*
+  tag (TS2717): delete yours.
 
 ### Fixed
 

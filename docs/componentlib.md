@@ -67,7 +67,9 @@ user has not changed it; the prop (`el.activeindex`) stays what the page wrote.
 - `el.reset('prop')` shows the page's value again even when it did not change
   (a "reset" button), at the next render; `el.reset()` resets every linked
   field - for `cl-calendar` and `cl-autocomplete` that includes the half-typed
-  text.
+  text. `reset()` with a name the component does not have throws
+  (`state.<name> is not a linked() field`), except on `cl-checkbox` and
+  `cl-input-number`, which ignore it.
 - A page that filters or rejects the value in a field's `change` listener
   writes its own state there. Under `x-model` that is enough: the field shows
   the page's value (since 1.3 - the commit gives the field what it sent and
