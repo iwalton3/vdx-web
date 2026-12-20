@@ -118,8 +118,8 @@ function parseArgs() {
             case '--fail-on':
                 // Check ids whose findings fail the run, whatever their level
                 for (const id of (args[++i] || '').split(',').map(s => s.trim())) {
-                    if (id !== CAPTURE && id !== INTERNAL && !CHECK_IDS.includes(id)) {      // it would pass CI for good; '' too, from a variable that is not set
-                        console.error(`Error: --fail-on ${id || '(empty)'}: no such check. They are ${[CAPTURE, INTERNAL, ...CHECK_IDS].join(', ')}`);
+                    if (id !== CAPTURE && id !== INTERNAL && id !== LINKED_MARKER && !CHECK_IDS.includes(id)) {      // it would pass CI for good; '' too, from a variable that is not set
+                        console.error(`Error: --fail-on ${id || '(empty)'}: no such check. They are ${[CAPTURE, INTERNAL, LINKED_MARKER, ...CHECK_IDS].join(', ')}`);
                         process.exit(1);
                     }
                     options.failOn.add(id);
@@ -205,6 +205,7 @@ Captured names (lint): contain() re-runs without the template, so a copy of stat
 
 const CAPTURE = 'c1-capture';
 const INTERNAL = 'c2-internal-name';
+const LINKED_MARKER = 'c3-linked-marker';
 
 const isKey = (toks, k) => isP(toks[k + 1], ':') && isP(toks[k - 1], '{', ',');
 /** A `(` that calls, or a tag that does: format`...` (html`` is no call here: what it shows is what is in it). */
@@ -583,10 +584,8 @@ function lintClassComponentFields(source, filename = '') {
  * a method of the class (or its same-file chain) the constructor calls as
  * this.m(...). Deeper calls and writes through another module are not seen.
  */
-function lintLinkedConstructorWrites(source, filename = '') {
-    const issues = [];
-    if (!/\blinked\s*\(/.test(source) || !/\bclass\b[^{]*?\bextends\b/.test(source)) return issues;
-    const masked = maskStringsAndComments(source);
+/** The component classes of a masked file, and the walks the linked() checks share over them. */
+function classScan(source, masked) {
     const spanAfter = (from) => {   // `from` is just past an opening brace
         let depth = 1, i = from;
         while (i < masked.length && depth > 0) {
@@ -659,6 +658,39 @@ function lintLinkedConstructorWrites(source, filename = '') {
         return out;
     };
     const inside = (ranges, pos) => ranges.some(([s, e]) => pos >= s && pos < e);
+    // The initial state: `this.state = {` in the constructor, else a class field `state = {` at the
+    // class body's top level. The index just past its `{`, or -1
+    const stateLiteral = (cls, ctor) => {
+        const lit = ctor && /this\.state\s*=\s*\{/.exec(masked.slice(ctor[0], ctor[1]));
+        if (lit) return ctor[0] + lit.index + lit[0].length;
+        const fre = /(^|[\n;])[ \t]*state[ \t]*=[ \t]*\{/g;
+        const body = masked.slice(cls.start, cls.end);
+        let f;
+        while ((f = fre.exec(body)) !== null) {
+            let depth = 0;
+            for (let k = cls.start; k < cls.start + f.index; k++) {
+                if (masked[k] === '{') depth++; else if (masked[k] === '}') depth--;
+            }
+            if (depth === 0) return cls.start + f.index + f[0].length;
+        }
+        return -1;
+    };
+    // What the constructor calls on this, outside the callbacks it hands on: one hop
+    const ctorCalls = (ctor) => {
+        const called = new Set(), later = deferred(ctor[0], ctor[1]), ctorText = masked.slice(ctor[0], ctor[1]);
+        for (const c of ctorText.matchAll(/this\.([A-Za-z_$][\w$]*)\s*\(/g)) {
+            if (c[1] !== 'constructor' && !inside(later, ctor[0] + c.index)) called.add(c[1]);
+        }
+        return called;
+    };
+    return { classes, spanAfter, findMethod, chainMethod, lineOf, deferred, inside, stateLiteral, ctorCalls };
+}
+
+function lintLinkedConstructorWrites(source, filename = '') {
+    const issues = [];
+    if (!/\blinked\s*\(/.test(source) || !/\bclass\b[^{]*?\bextends\b/.test(source)) return issues;
+    const masked = maskStringsAndComments(source);
+    const { classes, spanAfter, findMethod, chainMethod, lineOf, deferred, inside, stateLiteral } = classScan(source, masked);
     const writes = ([a, b], keys) => {
         const out = [];
         const re = /this\.state\.([A-Za-z_$][\w$]*)\s*(?:=(?!=)|\+=|-=|\+\+|--)/g;
@@ -675,23 +707,7 @@ function lintLinkedConstructorWrites(source, filename = '') {
         const ctor = findMethod(cls, 'constructor');
         if (!ctor) continue;
         const ctorText = masked.slice(ctor[0], ctor[1]);
-        // The initial state: `this.state = {` in the constructor, else a class field
-        // `state = {` at the class body's top level
-        let litOpen = -1;
-        const lit = /this\.state\s*=\s*\{/.exec(ctorText);
-        if (lit) litOpen = ctor[0] + lit.index + lit[0].length;
-        else {
-            const fre = /(^|[\n;])[ \t]*state[ \t]*=[ \t]*\{/g;
-            const body = masked.slice(cls.start, cls.end);
-            let f;
-            while ((f = fre.exec(body)) !== null) {
-                let depth = 0;
-                for (let k = cls.start; k < cls.start + f.index; k++) {
-                    if (masked[k] === '{') depth++; else if (masked[k] === '}') depth--;
-                }
-                if (depth === 0) { litOpen = cls.start + f.index + f[0].length; break; }
-            }
-        }
+        const litOpen = stateLiteral(cls, ctor);
         if (litOpen < 0) continue;
         const [ls, le] = spanAfter(litOpen);
         // Top-level keys of the literal whose value is a linked(...) call
@@ -730,6 +746,81 @@ function lintLinkedConstructorWrites(source, filename = '') {
         }
     }
     return issues;
+}
+
+const MARKER = /\b(linked|debounced)\s*\(/g;
+
+/**
+ * linked() and debounced() return a marker that is installed only where it is a top-level key of a
+ * component's initial state; anywhere else it renders as [object Object]. Reported, as a warning
+ * (positions are textual): a marker as a property value nested in the initial state, or in a
+ * createStore({...}) argument, and `this.state.<key> = marker` outside the constructor and the methods
+ * it calls. A marker held in a variable, `this._x = linked(...)`, or made in a helper is not seen.
+ */
+function lintLinkedMarkers(source) {
+    if (!/\b(?:linked|debounced)\s*\(/.test(source)) return [];
+    const masked = maskStringsAndComments(source);
+    const { classes, spanAfter, findMethod, chainMethod, lineOf, deferred, inside, stateLiteral, ctorCalls } = classScan(source, masked);
+    const suppressed = suppressions(source);
+    const issues = new Map();
+    const report = (pos, fn, where) => {
+        const line = lineOf(pos);
+        if (issues.has(pos) || suppressed(line, LINKED_MARKER)) return;
+        issues.set(pos, { line, checkId: LINKED_MARKER, severity: 'warn', variable: fn, fixable: false, path: '',
+            message: `${fn}() ${where}: the marker is installed only as a top-level key of a component's initial state ` +
+                `(this.state = { key: ${fn}(...) } in the constructor, or a state = {...} field); here it renders as [object Object]` });
+    };
+    // Each marker call in [a, b) that is a property value (`key: linked(`), not in a callback, with the
+    // depth of object literals it stands in, counted from `a` (just past a literal's `{`: 0 is its own keys)
+    const markerValues = (a, b) => {
+        const out = [], later = deferred(a, b);
+        for (const m of masked.slice(a, b).matchAll(MARKER)) {
+            const pos = a + m.index;
+            if (inside(later, pos) || !/[{,]\s*(?:[A-Za-z_$][\w$]*|(['"])[^'"\n]*\1|\[[^\]\n]*\])\s*:\s*$/.test(masked.slice(Math.max(a - 1, pos - 200), pos))) continue;
+            let depth = 0;
+            for (let k = a; k < pos; k++) { if (masked[k] === '{') depth++; else if (masked[k] === '}') depth--; }
+            out.push({ pos, fn: m[1], depth });
+        }
+        return out;
+    };
+    const nestedIn = (open, where) => {   // `open` is just past the literal's `{`: depth 1 is a top-level key
+        const [ls, le] = spanAfter(open);
+        for (const v of markerValues(ls, le)) if (v.depth >= 1) report(v.pos, v.fn, where);
+    };
+
+    for (const [name, cls] of classes) {
+        const ctor = findMethod(cls, 'constructor');
+        const lit = stateLiteral(cls, ctor);
+        if (lit >= 0) nestedIn(lit, 'nested in the initial state');
+        // `this.state.key = marker` anywhere in the class but the constructor and what it calls, run then
+        const early = [];
+        if (ctor) {
+            const later = deferred(ctor[0], ctor[1]);
+            early.push(([s, e]) => (pos) => pos >= s && pos < e && !inside(later, pos));
+            for (const method of ctorCalls(ctor)) {
+                const span = chainMethod(name, method);
+                if (span) early.push(() => (pos) => pos >= span[0] && pos < span[1] && !inside(deferred(span[0], span[1]), pos));
+            }
+        }
+        const atConstruction = early.map((f, i) => i === 0 ? f(ctor) : f());
+        for (const w of masked.slice(cls.start, cls.end).matchAll(/this\.state\.[A-Za-z_$][\w$]*\s*=(?!=)\s*(linked|debounced)\s*\(/g)) {
+            const pos = cls.start + w.index;
+            if (!atConstruction.some(f => f(pos))) report(pos + w[0].lastIndexOf(w[1]), w[1], 'written to this.state after construction');
+        }
+    }
+    // The options format: a data() that returns its state
+    if (/\bdefineComponent\s*\(/.test(source)) {
+        for (const d of masked.matchAll(/(^|[^\w$.])data\s*\(\s*\)\s*\{/g)) {
+            const [ds, de] = spanAfter(d.index + d[0].length);
+            const r = /\breturn\s*\{/.exec(masked.slice(ds, de));
+            if (r) nestedIn(ds + r.index + r[0].length, 'nested in the state data() returns');
+        }
+    }
+    for (const s of masked.matchAll(/\bcreateStore\s*\(\s*\{/g)) {
+        const [ls, le] = spanAfter(s.index + s[0].length);
+        for (const v of markerValues(ls, le)) report(v.pos, v.fn, 'in a createStore({...}) argument');
+    }
+    return [...issues.values()].sort((x, y) => x.line - y.line);
 }
 
 // =============================================================================
@@ -1102,6 +1193,7 @@ function runLintOnly(inputDir, options) {
             issues = options.disable.has(CAPTURE) ? [] : lintCapturedNames(content);
             issues = issues.concat(lintClassComponentFields(content, relativePath));
             issues = issues.concat(lintLinkedConstructorWrites(content, relativePath));
+            if (!options.disable.has(LINKED_MARKER)) issues = issues.concat(lintLinkedMarkers(content));
         }
         // tests/ trees are skipped by default - they contain deliberate errors. The checks above do
         // read them, so a refusal there is reported unless only the template lint runs.

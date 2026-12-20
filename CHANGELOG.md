@@ -135,6 +135,10 @@ you have.
   `c2-internal-name`, a warning ([optimization.md](docs/optimization.md#class-components)). The framework
   no longer warns at define or first construction (about 350 bytes gzip less): an app that does not run the
   lint is not told.
+- `optimize.js --lint-only` reports `c3-linked-marker`, a warning: a `linked()` or `debounced()` marker nested in
+  a component's initial state, in a `createStore({...})` argument, or written to `this.state` after construction.
+  It is installed only as a top-level key of the initial state; elsewhere it renders as `[object Object]`
+  ([optimization.md](docs/optimization.md#class-components)).
 - `<x-await-then>` that resolves with no `then-fn` warns once per page, naming `then-fn` and `awaitThen()`: a
   hand-written `then="${fn}"` (the 1.2 name) rendered nothing, silently.
 

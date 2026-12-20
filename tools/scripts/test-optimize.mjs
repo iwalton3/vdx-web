@@ -309,6 +309,22 @@ try {
     check('linked ctor write: a class-field state literal reports', /class-field-state\.js[\s\S]*?Constructor writes linked field "x"/.test(w), w.slice(0, 600));
     const c = lint('linked-ctor/clean');
     check('linked ctor write: mounted(), an uncalled method, a plain key and writes in callbacks the constructor creates are clean', !/Constructor writes/.test(c), c.slice(0, 300));
+    // c3-linked-marker: a linked()/debounced() marker anywhere but a top-level key of the initial state
+    // renders as [object Object]; a warning per misplaced marker, none on the installed or standalone forms
+    {
+        const m = lint('linked-marker/misplaced');
+        const at = [...m.matchAll(/Line (\d+): \[c3-linked-marker\] (\w+)\(\) ([^:]+):/g)].map(x => `${x[1]} ${x[2]} ${x[3]}`);
+        check('c3-linked-marker: each misplaced marker reports, the suppressed one does not', JSON.stringify(at) === JSON.stringify([
+            '11 linked written to this.state after construction', '21 linked nested in the initial state',
+            '28 linked in a createStore({...}) argument', '37 linked written to this.state after construction',
+            '56 debounced nested in the initial state', '66 debounced written to this.state after construction',
+            '75 linked nested in the state data() returns']), JSON.stringify(at));
+        check('c3-linked-marker: a warning - the constructor-write error is what fails the run', /Line 48: \[D\] Constructor writes linked field "q"/.test(m) && /7 warning\(s\)/.test(m), m.slice(-400));
+        const l = lint('linked-marker/legal');
+        check('c3-linked-marker: top-level keys, a variable, the constructor and what it calls, and the standalone form are clean', /No issues found/.test(l) && !/c3-linked-marker/.test(l), l.slice(0, 400));
+        const f = spawnSync(process.execPath, [OPT, '--lint-only', '-i', path.join(FIX, 'linked-marker/legal'), '--fail-on', 'c3-linked-marker'], { encoding: 'utf8' });
+        check('c3-linked-marker: --fail-on accepts its id', f.status === 0, `exit ${f.status} ${f.stderr}`);
+    }
     const s = lint('tc-shadow');
     check('TcShadow: a class field shadowing a prop reports in a named class and in an anonymous one', /anon\.js[\s\S]*?\[x-foo\] Class field "title" shadows/.test(s) && /named\.js[\s\S]*?\[FooNamed\] Class field "title" shadows/.test(s), s.slice(0, 600));
     check('t13 through the optimizer: a flag of an anonymous class reports', /anon\.js[\s\S]*?\[t13-bool-false\] on="false"/.test(s), s.slice(0, 600));

@@ -151,6 +151,19 @@ Two more checks, both errors:
   (`items.forEach(...)`), a write through an alias (`const s = this.state; s.value = 1`), a
   compound write (`this.state.value += 1`), and code written without semicolons.
 
+`c3-linked-marker`, a warning: a `linked()` or `debounced()` marker where it is not installed. It is
+installed only as a top-level key of a component's initial state (`this.state = { ... }` in the
+constructor, a `state = { ... }` class field, or what an options-format `data()` returns); anywhere
+else it renders as `[object Object]`. Reported: a marker as a property value nested in that state
+(`{ form: { q: linked(...) } }`), a marker as a property value in a `createStore({ ... })` argument,
+and `this.state.<key> = linked(...)` in a component class outside the constructor and the methods it
+calls (`mounted()`, a handler, or a callback the constructor hands on). A warning because its
+positions are textual; `--fail-on c3-linked-marker` makes it fail the run, and
+`// vdx-lint-disable-next-line c3-linked-marker` silences one. The standalone forms are not reported:
+`const m = linked(...)` and `this._x = debounced(...)` in `mounted()`. Not seen: a marker made in a
+helper function, a marker held in a variable and placed somewhere it is not installed, a method found
+only by a deeper call, and another module. Like the check above, it finds methods that start a line.
+
 ### Template Binding Lint
 
 TypeScript (with class components) checks every `${...}` interpolation, but the
