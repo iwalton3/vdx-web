@@ -42,6 +42,15 @@ describe('Parser edges: an unquoted attribute value', function(it) {
         el.remove();
         assert.deepEqual(got, { br: true, p: 'ab', input: 'v', span: 'after' });
     });
+    it('a form feed is whitespace (HTML): it ends a value, and after a bare attribute it throws as a space does', () => {
+        const { el, q } = render(() => html`<a href=/docs\fid=x>t</a>`);
+        const got = { href: q('a').getAttribute('href'), id: q('a').getAttribute('id') };
+        el.remove();
+        let msg = null;
+        try { html`<input disabled\f${false}>`; } catch (e) { msg = e.message; }
+        assert.deepEqual({ got, throws: /after the bare attribute 'disabled'/.test(msg || '') },
+            { got: { href: '/docs', id: 'x' }, throws: true });
+    });
 });
 
 describe('Parser edges: a ${} after a bare attribute is refused', function(it) {
