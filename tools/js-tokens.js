@@ -656,7 +656,8 @@ function propose(src, texts, comments) {
 }
 
 /** Per text of a template, as the parser reads it (cooked()), whether the ${} after it is in an element whose text is
- *  its own: a template written there is that text, and keeps its whitespace. propose()'s walk, without the edits. */
+ *  its own: a template written there is that text, and keeps its whitespace. propose()'s walk, without the edits, and into the
+ *  tags a <pre> or <code> holds: a quoted `</pre>` there is a value. The others' text is raw, and holds none. */
 function ownAfter(texts) {
     const out = [];
     let tag = false, quote = '', own = '', name = '';
@@ -671,7 +672,7 @@ function ownAfter(texts) {
                 const m = /^<(?:!--[^]*?-->|\/?([a-z][^\s\/>]*))/i.exec(text.slice(i, i + 20000));
                 if (!m) continue;
                 if (m[1] && m[0][1] === '/') { if (m[1].toLowerCase() === own) own = ''; name = ''; tag = !own; }
-                else if (m[1] && !own) { name = m[1].toLowerCase(); tag = true; }
+                else if (m[1] && (!own || own === 'pre' || own === 'code')) { name = own ? '' : m[1].toLowerCase(); tag = true; }
                 i += m[0].length - 1;
             }
         }

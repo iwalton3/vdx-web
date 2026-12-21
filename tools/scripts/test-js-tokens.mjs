@@ -275,6 +275,11 @@ for (const [name, body] of MIN_ROWS) {
     // which element holds a ${} is read from the cooked text, as the comparison reads it (C11): a JS escape in the tag
     tpl('an escaped form feed in a <pre> tag: the ${} is still the <pre>\'s', '<pre\\fclass=x>${html`A   B`}</pre>');
     tpl('an escaped letter in the tag name: <p\\x72e> is a <pre>', '<p\\x72e>${html`A   B`}</pre>');
+    tpl('a quoted </pre> inside a <pre> closes nothing, escaped', '<pre><span title="\\x3c/pre>">ok</span>${html`A   B`}</pre>');
+    tpl('... and written plainly', '<pre><span title="</pre>">ok</span>${html`A   B`}</pre>');
+    tpl('... and in <code>', "<code><i title='</code>'>ok</i>${html`A   B`}</code>");
+    tpl('control: after the real </pre> the ${} is minified', '<pre><b title="x">k</b></pre>${html`A   B`}', '<pre><b title="x">k</b></pre>${html`A B`}');
+    tpl('control: a quoted </textarea> does end a <textarea>, whose text is raw', '<textarea><b title="</textarea>">${html`A   B`}', '<textarea><b title="</textarea>">${html`A B`}');
     tpl('an escaped line break in a <pre> tag', '<pre\\n>${html`A   B`}</pre>');
     tpl('control: a <p> with an escape in its tag is minified as ever', '<p\\fclass=x>${html`A   B`}</p>', '<p\\fclass=x>${html`A B`}</p>');
     tpl('a template in a ${} outside one is minified as ever', '<p>${html`<b>x    y</b>`}</p>  <pre></pre>${html`a   b`}', '<p>${html`<b>x y</b>`}</p> <pre></pre>${html`a b`}');
