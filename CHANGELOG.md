@@ -67,8 +67,9 @@ you have.
 - **A camelCase name on an element nobody owns is written as its kebab attribute**: an unregistered or
   third-party element given `fooBar="${v}"` gets `foo-bar`, where it got `foobar`, so a component registered
   later reads the attribute it would have mirrored. A name the element has as a DOM property (`tabIndex`,
-  `className`, `ariaLabel`) still sets the property. For a third-party element that expects an all-lowercase
-  attribute, write it lowercase in the template.
+  `className`, `ariaLabel`) still sets the property, and a capital-first name (`Hidden`), which has no kebab form,
+  is written as spelled, as before. For a third-party element that expects an all-lowercase attribute, write it
+  lowercase in the template.
 - **`componentlib.d.ts` types each cl-* prop under its declared name**, a TypeScript break: `renderitem` ->
   `renderItem`, and `slotChar`, `selectionMode` and `dateFormat` (`cl-calendar`), `activeIndex` (`cl-stepper`),
   `itemHeight`, `bufferSize`, `keyFn`, `emptyMessage`, `selectedIndex`, `scrollContainer`, `sidebarWidth`;

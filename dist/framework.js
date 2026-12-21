@@ -514,7 +514,7 @@ host(el,name,value);return;}
 if (isCustomTag){applyComponentAttr(el,name,value);}else{applyNativeAttr(el,name,value,notHtmlElement);}}
 function deliverToOwner(el,propName,value){if (isOwnElementProp(el,propName)){el[propName]=value;return true;}
 recordPendingProp(el,propName,value);return false;}
-function applyComponentAttr(el,name,value){const propName=propNameFor(name);const attr=/[A-Z]/.test(name)&&(isOwnElementProp(el,propName)||!(name in el))?toKebabCase(name):name;if (nullish(value)){const owned=isOwnElementProp(el,propName);const resolved=owned&&el._resolveProp?el._resolveProp(propName,value):undefined;const stored=el.props&&el.props[propName];if (resolved&&(resolved.value===stored||(resolved.value!==resolved.value&&stored!==stored))){deliverToOwner(el,propName,value);return;}
+function applyComponentAttr(el,name,value){const propName=propNameFor(name);const attr=/[A-Z]/.test(name)&&!/^[A-Z]/.test(name)&&(isOwnElementProp(el,propName)||!(name in el))?toKebabCase(name):name;if (nullish(value)){const owned=isOwnElementProp(el,propName);const resolved=owned&&el._resolveProp?el._resolveProp(propName,value):undefined;const stored=el.props&&el.props[propName];if (resolved&&(resolved.value===stored||(resolved.value!==resolved.value&&stored!==stored))){deliverToOwner(el,propName,value);return;}
 if (owned) el._suppressAttributeChange=true;try{el.removeAttribute(attr);}finally{if (owned) el._suppressAttributeChange=false;}
 deliverToOwner(el,propName,value);return;}
 if (deliverToOwner(el,propName,value)) return;if (name in el){if (isNonRenderable(value)){el.removeAttribute(name);return;}

@@ -983,3 +983,22 @@ describe('Component Attribute Contract: undefined handed to a component that reg
         assert.deepEqual(got, { attrs: '', prop: 'D' });
     });
 });
+
+// A capital-first name has no kebab form - `Hidden` would be `-hidden`, which the DOM refuses - so it is written as
+// spelled, and HTML lowercases it, as before 1.4 (owner, 2026-12-21: "Written as spelled")
+cacNbParent('cac-cap-p1', v => html`<cac-cap-third Hidden="${v}"></cac-cap-third><i>after</i>`, 'V');
+cacNbParent('cac-cap-p2', v => html`<cac-cap-kid Hidden="${v}"></cac-cap-kid><i>after</i>`, 'V');
+defineComponent('cac-cap-kid', class extends Component { static props = { hidden: false }; template() { return html`<s>x</s>`; } });
+describe('Component Attribute Contract: a capital-first name nobody owns', function(it) {
+    const settle = () => new Promise(r => setTimeout(r, 30));
+    const attrs = (el) => [...el.attributes].map(a => `${a.name}=${a.value}`).sort().join(' ');
+    for (const [p, tag] of [['cac-cap-p1', 'cac-cap-third'], ['cac-cap-p2', 'cac-cap-kid']]) {
+        it(`${tag}: renders, written as spelled (HTML lowercases it)`, async () => {
+            const oe = console.error; console.error = () => {};
+            const el = mount(p); await settle(); console.error = oe;
+            const c = el.querySelector(tag), got = { rendered: !!c && !!el.querySelector('i'), attrs: c ? attrs(c) : null };
+            el.remove();
+            assert.deepEqual(got, { rendered: true, attrs: 'hidden=V' });
+        });
+    }
+});
