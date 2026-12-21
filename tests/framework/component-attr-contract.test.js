@@ -767,8 +767,8 @@ describe('Component Attribute Contract: a host-applied prop moved on by its owne
 });
 
 // A built-in name declared camelCase is an ordinary prop: its mirror is the kebab attribute (content-editable),
-// and a JS write never touches the built-in one. A template still writes the built-in attribute (the host table
-// claims the name), so the stale-write skip must not apply here: the built-in shows the template's latest value.
+// and neither a JS write nor a template's camelCase spelling touches the built-in one ("you get what you write").
+// The built-in's own spelling, `contenteditable`, writes the built-in and is not the prop.
 let cacBuiltinVeto = false;
 defineComponent('cac-ce', class extends Component {
     static props = { contentEditable: 'false' };
@@ -778,6 +778,10 @@ defineComponent('cac-ce', class extends Component {
 defineComponent('cac-cep', class extends Component {
     constructor(p) { super(p); this.state = { h: 'false' }; }
     template() { return html`<cac-ce contentEditable="${this.state.h}"></cac-ce>`; }
+});
+defineComponent('cac-cel', class extends Component {
+    constructor(p) { super(p); this.state = { h: 'false' }; }
+    template() { return html`<cac-ce contenteditable="${this.state.h}"></cac-ce>`; }
 });
 defineComponent('cac-cn', class extends Component {
     static props = { className: '' };
@@ -799,21 +803,25 @@ describe('Component Attribute Contract: a built-in name declared camelCase, move
         p.remove();
         return got;
     };
-    it('control, contentEditable: no handler write - prop, contenteditable and content-editable follow the parent', async () => {
+    it('control, contentEditable: no handler write - prop and content-editable follow the parent, no contenteditable', async () => {
         assert.deepEqual(await run('cac-cep', 'cac-ce', false, 'true', 'contenteditable', 'content-editable', 'contentEditable'),
-            { prop: 'true', builtin: 'true', mirror: 'true' });
+            { prop: 'true', builtin: null, mirror: 'true' });
     });
-    it('contentEditable: the handler moves the prop - contenteditable shows the template\'s latest value, content-editable the prop', async () => {
+    it('contentEditable: the handler moves the prop - content-editable shows the prop, no contenteditable', async () => {
         assert.deepEqual(await run('cac-cep', 'cac-ce', true, 'true', 'contenteditable', 'content-editable', 'contentEditable'),
-            { prop: 'plaintext-only', builtin: 'true', mirror: 'plaintext-only' });
+            { prop: 'plaintext-only', builtin: null, mirror: 'plaintext-only' });
     });
-    it('control, className: no handler write - prop, class and class-name follow the parent', async () => {
+    it('control, className: no handler write - prop and class-name follow the parent, no class', async () => {
         assert.deepEqual(await run('cac-cnp', 'cac-cn', false, 'a', 'class', 'class-name', 'className'),
-            { prop: 'a', builtin: 'a', mirror: 'a' });
+            { prop: 'a', builtin: null, mirror: 'a' });
     });
-    it('className: the handler moves the prop - class shows the template\'s latest value, class-name the prop', async () => {
+    it('className: the handler moves the prop - class-name shows the prop, no class', async () => {
         assert.deepEqual(await run('cac-cnp', 'cac-cn', true, 'a', 'class', 'class-name', 'className'),
-            { prop: 'b', builtin: 'a', mirror: 'b' });
+            { prop: 'b', builtin: null, mirror: 'b' });
+    });
+    it('lowercase contenteditable on a component declaring contentEditable writes the built-in, not the prop', async () => {
+        assert.deepEqual(await run('cac-cel', 'cac-ce', false, 'true', 'contenteditable', 'content-editable', 'contentEditable'),
+            { prop: 'false', builtin: 'true', mirror: null });
     });
 });
 

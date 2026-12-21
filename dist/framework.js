@@ -508,8 +508,8 @@ function instantiateFragment(node,values,component,parent,effects,inSvg=false){f
 function propNameFor(name){return name.includes('-')?kebabToCamel(name):name;}
 function isNonRenderable(value){return typeof value==='object'||typeof value==='function'||typeof value==='symbol';}
 function applyAttributeDirect(el,name,value,isCustomTag){const notHtmlElement=isCustomTag||el.namespaceURI===SVG_NS;const lname=typeof name==='string'?name.toLowerCase():name;if (isRefusedAttr(lname,isCustomTag)){if (typeof console!=='undefined') console.warn(refusedAttrMessage(name));return;}
-value=sanitizeUrlAttr(el,lname,value);const host=hostAppliedRule(el,name);if (host){if (isCustomTag){el._suppressAttributeChange=true;let hostFailed=false,hostFirst;const prop=propNameFor(name),mark=seqCounter;try{deliverToOwner(el,prop,value);}catch (e){hostFailed=true;hostFirst=e;}
-try{const r=value===undefined&&el._resolveProp?el._resolveProp(prop,value):undefined;if (!(name===lname&&el._pchg&&el._pchg[prop]>mark+1)) host(el,name,r?r.value:value);}catch (hostError){if (hostFailed) throwLater(hostError);else{hostFailed=true;hostFirst=hostError;}}finally{el._suppressAttributeChange=false;}
+value=sanitizeUrlAttr(el,lname,value);const host=isCustomTag&&name!==lname?null:hostAppliedRule(el,name);if (host){if (isCustomTag){el._suppressAttributeChange=true;let hostFailed=false,hostFirst;const prop=propNameFor(name),mark=seqCounter;try{deliverToOwner(el,prop,value);}catch (e){hostFailed=true;hostFirst=e;}
+try{const r=value===undefined&&el._resolveProp?el._resolveProp(prop,value):undefined;if (!(el._pchg&&el._pchg[prop]>mark+1)) host(el,name,r?r.value:value);}catch (hostError){if (hostFailed) throwLater(hostError);else{hostFailed=true;hostFirst=hostError;}}finally{el._suppressAttributeChange=false;}
 if (hostFailed) throw hostFirst;return;}
 host(el,name,value);return;}
 if (isCustomTag){applyComponentAttr(el,name,value);}else{applyNativeAttr(el,name,value,notHtmlElement);}}
