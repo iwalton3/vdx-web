@@ -1230,7 +1230,7 @@ Which channel a name takes is decided by **ownership**:
 |-------------|--------------|
 | declared in `static props` | goes straight to the prop; the mirror is maintained for strings only |
 | an inherited DOM name (`id`, `title`) | keeps native semantics, exactly as on any element |
-| owned by nothing | goes to the attribute, which is where an unregistered tag will read it |
+| owned by nothing | goes to the attribute, which is where an unregistered tag will read it; a camelCase name (`fromUnit`) goes to its kebab attribute (`from-unit`). Write lowercase for a third-party element that expects an all-lowercase attribute |
 
 Being a component does not make every name on it a prop. `tabindex="${0}"` still
 makes the element focusable, because `tabindex` means what it means everywhere.

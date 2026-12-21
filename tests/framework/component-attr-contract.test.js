@@ -854,3 +854,78 @@ describe('Component Attribute Contract: a host-applied prop with a default, hand
         });
     });
 });
+
+// An element nobody owns gets a camelCase name as its kebab attribute (owner, 2026-12-21: "Write kebab at render"),
+// so a component registered late finds the same attribute an early one mirrors. A name the element already has as a
+// DOM property (tabIndex) keeps native semantics; a name with no capital is written as spelled.
+const cacNbParent = (tag, tpl, start) => defineComponent(tag, class extends Component {
+    constructor(p) { super(p); this.state = { v: start }; }
+    template() { return tpl(this.state.v); }
+});
+cacNbParent('cac-nb-p1', v => html`<cac-nb-l1 fromUnit="${v}"></cac-nb-l1>`, 'V');
+cacNbParent('cac-nb-p2', v => html`<cac-nb-l2 fromUnit="${v}"></cac-nb-l2>`, 5);
+cacNbParent('cac-nb-p3', v => html`<cac-nb-l3 fromUnit="${v}"></cac-nb-l3>`, 'V');
+cacNbParent('cac-nb-p4', v => html`<cac-nb-r4 fromUnit="${v}"></cac-nb-r4>`, 'a');
+cacNbParent('cac-nb-p5', v => html`<cac-nb-third fooBar="${v}"></cac-nb-third>`, 'V');
+cacNbParent('cac-nb-p6', v => html`<cac-nb-third foobar="${v}"></cac-nb-third>`, 'V');
+cacNbParent('cac-nb-p7', v => html`<cac-nb-third tabIndex="${v}"></cac-nb-third>`, 0);
+defineComponent('cac-nb-r4', class extends Component { static props = { fromUnit: 'D' }; template() { return html`<s>x</s>`; } });
+
+describe('Component Attribute Contract: a camelCase name nobody owns is written as its kebab attribute', function(it) {
+    const settle = () => new Promise(r => setTimeout(r, 30));
+    const attrs = (el) => [...el.attributes].map(a => `${a.name}=${a.value}`).sort().join(' ');
+    const lazy = (tag) => defineComponent(tag, class extends Component { static props = { fromUnit: 'D' }; template() { return html`<s>x</s>`; } });
+    it('lazy registration: from-unit before the upgrade, from-unit and the prop after, no fromunit', async () => {
+        const p = mount('cac-nb-p1'); await settle();
+        const c = p.querySelector('cac-nb-l1'), before = attrs(c);
+        lazy('cac-nb-l1'); await settle();
+        const got = { before, after: attrs(c), prop: c.props.fromUnit };
+        p.remove();
+        assert.deepEqual(got, { before: 'from-unit=V', after: 'from-unit=V', prop: 'V' });
+    });
+    it('lazy registration, a number: the prop is the number, not the attribute text', async () => {
+        const p = mount('cac-nb-p2'); await settle();
+        const c = p.querySelector('cac-nb-l2'), before = attrs(c);
+        lazy('cac-nb-l2'); await settle();
+        const got = { before, prop: c.props.fromUnit };
+        p.remove();
+        assert.deepEqual(got, { before: 'from-unit=5', prop: 5 });
+    });
+    it('lazy registration, a value then null: the kebab attribute is removed', async () => {
+        const p = mount('cac-nb-p3'); await settle();
+        const c = p.querySelector('cac-nb-l3');
+        p.state.v = null; await settle();
+        const got = attrs(c);
+        p.remove();
+        assert.equal(got, '');
+    });
+    it('registered: fromUnit going to null leaves a fromunit attribute that is no prop\'s', async () => {
+        const p = mount('cac-nb-p4'); await settle();
+        const c = p.querySelector('cac-nb-r4');
+        c.setAttribute('fromunit', 'pints');
+        p.state.v = null; await settle();
+        const got = c.getAttribute('fromunit');
+        p.remove();
+        assert.equal(got, 'pints');
+    });
+    it('a never-registered element: fooBar arrives as foo-bar', async () => {
+        const p = mount('cac-nb-p5'); await settle();
+        const got = attrs(p.querySelector('cac-nb-third'));
+        p.remove();
+        assert.equal(got, 'foo-bar=V');
+    });
+    it('control: a never-registered element given lowercase foobar gets foobar', async () => {
+        const p = mount('cac-nb-p6'); await settle();
+        const got = attrs(p.querySelector('cac-nb-third'));
+        p.remove();
+        assert.equal(got, 'foobar=V');
+    });
+    it('control: tabIndex on an element nobody owns sets the DOM property, and null removes tabindex', async () => {
+        const p = mount('cac-nb-p7'); await settle();
+        const c = p.querySelector('cac-nb-third'), got = { attrs: attrs(c), tabIndex: c.tabIndex };
+        p.state.v = null; await settle();
+        got.cleared = attrs(c);
+        p.remove();
+        assert.deepEqual(got, { attrs: 'tabindex=0', tabIndex: 0, cleared: '' });
+    });
+});
