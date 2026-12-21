@@ -272,6 +272,11 @@ for (const [name, body] of MIN_ROWS) {
     tpl('a template in a <textarea>\'s ${} keeps its whitespace', '<textarea>${html`first    last`}</textarea>  x', '<textarea>${html`first    last`}</textarea> x');
     tpl('a template in a <style>\'s ${} keeps its whitespace', '<style>${html`[title="A  B"] { color: red }`}</style>');
     tpl('deeper in that ${} too: a row of an each() in a <pre>', '<pre>${each(r, x => html`<i>${x}   a</i>`)}</pre>', '<pre>${each(r,x=>html`<i>${x}   a</i>`)}</pre>');
+    // which element holds a ${} is read from the cooked text, as the comparison reads it (C11): a JS escape in the tag
+    tpl('an escaped form feed in a <pre> tag: the ${} is still the <pre>\'s', '<pre\\fclass=x>${html`A   B`}</pre>');
+    tpl('an escaped letter in the tag name: <p\\x72e> is a <pre>', '<p\\x72e>${html`A   B`}</pre>');
+    tpl('an escaped line break in a <pre> tag', '<pre\\n>${html`A   B`}</pre>');
+    tpl('control: a <p> with an escape in its tag is minified as ever', '<p\\fclass=x>${html`A   B`}</p>', '<p\\fclass=x>${html`A B`}</p>');
     tpl('a template in a ${} outside one is minified as ever', '<p>${html`<b>x    y</b>`}</p>  <pre></pre>${html`a   b`}', '<p>${html`<b>x y</b>`}</p> <pre></pre>${html`a b`}');
     tpl('a <style> cut by ${} (F14)', '<style>[title="A  B"]{color:${c}}  </style>  x', '<style>[title="A  B"]{color:${c}}  </style> x');
     tpl('whitespace next to a ${} stays, as one, and at the two ends', '\n  ${a}  ${b}  <b>  ${c}</b>  ', '\n${a} ${b} <b> ${c}</b> ');

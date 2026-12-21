@@ -624,9 +624,8 @@ function meaning(texts) {
     return JSON.stringify(read(htmlParse(texts), false));
 }
 
-/** Where whitespace runs and comments look to be. A proposal: templateEdits() has it checked. `own` gets, per
- *  text, whether the ${} after it is in an element whose text is its own (a misreading keeps whitespace). */
-function propose(src, texts, comments, own_ = null) {
+/** Where whitespace runs and comments look to be. A proposal: templateEdits() has it checked. */
+function propose(src, texts, comments) {
     const edits = [];
     let tag = false, quote = '', own = '', name = '';
     for (const { s, e } of texts) {
@@ -652,9 +651,33 @@ function propose(src, texts, comments, own_ = null) {
                 i += m[0].length - 1;
             }
         }
-        if (own_) own_.push(!!own);
     }
     return edits;
+}
+
+/** Per text of a template, as the parser reads it (cooked()), whether the ${} after it is in an element whose text is
+ *  its own: a template written there is that text, and keeps its whitespace. propose()'s walk, without the edits. */
+function ownAfter(texts) {
+    const out = [];
+    let tag = false, quote = '', own = '', name = '';
+    for (const text of texts) {
+        for (let i = 0; i < text.length; i++) {
+            const c = text[i];
+            if (quote) { if (c === quote) quote = ''; }
+            else if (tag) {
+                if (c === '>') { tag = false; if (OWN_TEXT.test(name)) own = name; }
+                else if (c === '"' || c === "'") quote = c;
+            } else if (c === '<') {
+                const m = /^<(?:!--[^]*?-->|\/?([a-z][^\s\/>]*))/i.exec(text.slice(i, i + 20000));
+                if (!m) continue;
+                if (m[1] && m[0][1] === '/') { if (m[1].toLowerCase() === own) own = ''; name = ''; tag = !own; }
+                else if (m[1] && !own) { name = m[1].toLowerCase(); tag = true; }
+                i += m[0].length - 1;
+            }
+        }
+        out.push(!!own);
+    }
+    return out;
 }
 
 // A `${` or a backtick that no backslash escapes
@@ -681,7 +704,10 @@ export function cooked(raws) {
 export function templateEdits(src, texts, own = []) {
     const read = (edits) => { const now = cooked(applyEdits(src, edits, texts)); return now && meaning(now); }, { warn } = console;
     console.warn = () => {};        // the parser's advice on the template is the lint's to give, with a line
-    propose(src, texts, false, own);
+    // Which element holds each ${}, from the cooked text the comparison reads: a JS escape in a tag (`<pre\fclass=x>`)
+    // is the character it stands for. Not one template: keep every nested one as written
+    const now = cooked(applyEdits(src, [], texts));
+    own.push(...(now ? ownAfter(now) : texts.map(() => true)));
     try {
         const was = read([]);
         if (was) for (const comments of [true, false]) {
