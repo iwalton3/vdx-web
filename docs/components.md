@@ -487,7 +487,7 @@ class ProductCard extends Component {
 export default defineComponent('product-card', ProductCard);
 
 // Use in HTML (textual props)
-<product-card name="Widget" price="29.99" inStock="true"></product-card>
+<product-card name="Widget" price="29.99" in-stock="true"></product-card>
 
 // Use programmatically
 const card = document.createElement('product-card');
@@ -1465,7 +1465,7 @@ template() {
  *   - cancel: Emitted when user cancels editing
  *
  * @example
- * <user-profile userId="123" editable="true"></user-profile>
+ * <user-profile user-id="123" editable="true"></user-profile>
  */
 class UserProfile extends Component {
     static props = {
