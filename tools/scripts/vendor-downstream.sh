@@ -28,12 +28,13 @@ mrepo)
     if [ -d "$dst/frontend/componentlib/overlay" ]; then
         cp "$src/ui/overlay/scroll-lock.js" "$dst/frontend/componentlib/overlay/"
     fi
-    # tools: mrepo keeps html-parser.js beside them (one-line import divergence)
+    # tools: mrepo keeps html-parser.js and constants.js beside them (one-line import divergences)
     cp "$src/tools/optimize.js" "$src/tools/bundler-esm.js" "$src/tools/parse-check.js" "$src/tools/internal-names.js" "$dst/tools/"
     for f in template-lint js-tokens; do
-        sed 's#\.\./lib/core/html-parser\.js#./html-parser.js#' "$src/tools/$f.js" > "$dst/tools/$f.js"
+        sed -e 's#\.\./lib/core/html-parser\.js#./html-parser.js#' -e 's#\.\./lib/core/constants\.js#./constants.js#' "$src/tools/$f.js" > "$dst/tools/$f.js"
     done
     cp "$src/lib/core/html-parser.js" "$dst/tools/html-parser.js"
+    cp "$src/lib/core/constants.js" "$dst/tools/constants.js"
     (cd "$dst/frontend" && node spider-deps.js > /dev/null)
     ;;
 codemap)

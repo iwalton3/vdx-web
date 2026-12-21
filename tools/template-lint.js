@@ -36,6 +36,7 @@ import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
 import { htmlParse } from '../lib/core/html-parser.js';
+import { kebabToCamel, toKebabCase } from '../lib/core/constants.js';
 import { tokenize, allTokens, templates as templateTokens, TokenizeError, cooked } from './js-tokens.js';
 import { notUtf8 } from './parse-check.js';
 
@@ -907,10 +908,6 @@ function callArgRanges(text, open) {
     return null;
 }
 
-function kebabToCamel(s) {
-    return s.replace(/-([a-z0-9])/g, (_, ch) => ch.toUpperCase());
-}
-
 /** Does an attribute name map to a declared prop under the runtime's rules? The prop's own spelling, its
  *  kebab-case, or any case of an all-lowercase prop (`iconPos` for `iconpos`: attribute names ignore case).
  *  Since 1.4 the smushed-lowercase `fromunit` binds nothing for `fromUnit`. */
@@ -1186,7 +1183,7 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                 const declared = [...target.props].sort().slice(0, 8).join(', ');
                 const lowered = [...target.props].find(p => p.toLowerCase() === lower);
                 report(line, 't5-props', 'warn', lowered
-                    ? `<${tag}> has no prop "${attrName}": since 1.4 the lowercase form binds nothing - write "${lowered.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}"`
+                    ? `<${tag}> has no prop "${attrName}": since 1.4 the lowercase form binds nothing - write "${toKebabCase(lowered)}"`
                     : `<${tag}> has no prop "${attrName}" - declared props: ${declared}${target.props.size > 8 ? ', ...' : ''}`);
             }
         };

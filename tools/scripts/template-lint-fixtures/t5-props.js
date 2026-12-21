@@ -46,3 +46,12 @@ class UiPos extends Component {
 }
 defineComponent('ui-pos', UiPos);
 export const uiPosUse = () => html`<ui-pos iconPos="right"></ui-pos><ui-pos iconpos="right"></ui-pos>`;
+
+// The lint maps a name to a prop with the runtime's own converter: `step-2` is not step2's attribute
+class UiStep extends Component {
+    static props = { step2: '' };
+    template() { return html`<i></i>`; }
+}
+defineComponent('ui-step', UiStep);
+export const uiStepUse = () => html`<ui-step step2="a"></ui-step>
+    <ui-step step-2="a"></ui-step>`; // LINT-EXPECT: t5-props
