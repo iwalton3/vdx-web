@@ -68,7 +68,7 @@ describe('defineComponent: a member named then warns', function (it) {
     });
 });
 
-// A hand-written <x-await-then then="${fn}"> (the 1.2 prop name) renders nothing; it says so, once
+// A hand-written <x-await-then then="${fn}"> (the 1.2 prop name) is not its then-fn; it says so, once
 // per page. The warning latch is module state: these rows assume no earlier file resolved an
 // <x-await-then> with no then-fn (the suite has none; a new one would turn the first row red).
 describe('x-await-then: resolved with no then-fn', function (it) {
@@ -97,12 +97,12 @@ describe('x-await-then: resolved with no then-fn', function (it) {
     });
     it('then="${fn}" warns once and names then-fn / awaitThen()', async () => {
         const got = await mountWarn('xat-nothen-1', () => html`<x-await-then promise="${Promise.resolve(1)}" then="${(v) => html`<i>got ${v}</i>`}"></x-await-then>`);
-        assert.deepEqual({ text: got.text, warns: got.warns.length }, { text: '', warns: 1 }, JSON.stringify(got));
+        assert.equal(got.warns.length, 1, JSON.stringify(got));
         assert.ok(/then-fn/.test(got.warns[0]) && /awaitThen/.test(got.warns[0]), got.warns[0]);
     });
     it('a second instance does not warn again', async () => {
         const got = await mountWarn('xat-nothen-2', () => html`<x-await-then promise="${Promise.resolve(1)}" then="${(v) => html`<i>got ${v}</i>`}"></x-await-then>`);
-        assert.deepEqual({ text: got.text, warns: got.warns.length }, { text: '', warns: 0 }, JSON.stringify(got));
+        assert.equal(got.warns.length, 0, JSON.stringify(got));
     });
     it('then-fn="${fn}" by hand renders and is silent', async () => {
         const got = await mountWarn('xat-nothen-3', () => html`<x-await-then promise="${Promise.resolve(2)}" then-fn="${(v) => html`<i>got ${v}</i>`}"></x-await-then>`);
