@@ -114,3 +114,24 @@ describe('Parser edges: a ${} after a bare attribute is refused', function(it) {
         assert.equal(cls, 'c');
     });
 });
+
+describe('Parser edges: a < in text', function(it) {
+    it('is text unless a letter, /, ! or ? follows it (HTML): 1 < 2, x <2, a <= b', () => {
+        const x = 'v', got = {}, oe = console.error;
+        console.error = () => {};
+        try {
+            for (const [k, tpl] of [
+                ['space', () => html`<p>1 < 2 ${x} y</p>`],
+                ['digit', () => html`<p>x <2 ${x}</p>`],
+                ['eq', () => html`<p>a <= ${x}</p>`],
+                ['tag', () => html`<p>a <b>${x}</b></p>`],
+                ['comment', () => html`<p>a <!-- c --> ${x}</p>`],
+            ]) {
+                const { el, q } = render(tpl);
+                got[k] = q('p') ? q('p').innerHTML.replace(/<!--[^>]*-->/g, '') : null;
+                el.remove();
+            }
+        } finally { console.error = oe; }
+        assert.deepEqual(got, { space: '1 &lt; 2 v y', digit: 'x &lt;2 v', eq: 'a &lt;= v', tag: 'a <b>v</b>', comment: 'a  v' });
+    });
+});

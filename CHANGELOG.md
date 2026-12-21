@@ -124,6 +124,8 @@ you have.
 - The `raw()` example in docs/components.md (`PasswordGenerator`) has the `copyPassword` method its button calls.
 - A form feed in a tag is whitespace, as in HTML: `href=/docs\fid=x` is two attributes, and `<input disabled\f${x}>`
   throws as `<input disabled ${x}>` does. It was part of the name or value.
+- A `<` in text that starts no tag (`1 < 2`, `x <2`, `a <= b`) is text, as in HTML. It swallowed the rest of the
+  text up to the next `>`, and with a `${}` there the template threw at render.
 
 ### Added
 

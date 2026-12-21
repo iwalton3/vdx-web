@@ -182,7 +182,8 @@ function parseTemplate(texts) {
 
 /**
  * Where the parser put each of a template's `count` values: 'content', 'attribute', or 'handed' (to a
- * component's prop or to a handler). '' where it drops the value: in a comment, a tag's name, after a stray `<`.
+ * component's prop or to a handler). '' where it drops the value: in a comment, a tag's name, after a `<` that
+ * starts no tag the framework can read.
  */
 function placesIn(tree, count) {
     const places = Array(count).fill('');
