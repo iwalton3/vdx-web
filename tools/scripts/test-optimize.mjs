@@ -344,6 +344,11 @@ try {
         const c = spawnSync(process.execPath, [OPT, '--lint-only', '-i', path.join(FIX, 'internal-names/clean')], { encoding: 'utf8' });
         check('c2-internal-name: an own name, a read, a comparison, a class that is no component, a string, a comment: clean',
             c.status === 0 && /No issues found/.test(c.stdout) && !/c2-internal-name/.test(c.stdout), c.stdout.slice(0, 600));
+        // The framework's own code, lib/ and the bundles apps vendor (and lint with the app), says nothing
+        for (const dir of ['lib', 'dist']) {
+            const own = spawnSync(process.execPath, [OPT, '--lint-only', '-i', path.join(path.dirname(OPT), '..', dir)], { encoding: 'utf8' });
+            check(`c2-internal-name: ${dir}/ itself is clean`, !/c2-internal-name/.test(own.stdout), own.stdout.match(/.*c2-internal-name.*/)?.[0] || '');
+        }
     }
     // Source map columns count UTF-16 units: a name after an astral character maps to where it
     // is in the output string, not one column short.
