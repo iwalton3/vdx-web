@@ -46,6 +46,10 @@ node tools/scripts/test-bundler-scan.mjs
 # computed() flag machine - every cell, in node, no server (~0.1s)
 node tests/node/computed-cells.mjs
 
+# lib/componentlib.d.ts types each cl-* prop under its declared name (renderItem, not renderitem).
+# No server; run-framework-tests.js runs it after internal-names
+node tests/node/dts-props.mjs
+
 # computed()/createEffect on 2000 random graphs, hashes pinned - node, no server (~0.3s).
 # A change on purpose re-pins both with the reason in the commit. run-framework-tests.js
 # runs it after internal-names

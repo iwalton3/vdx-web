@@ -236,7 +236,7 @@ export interface ClInputMaskProps {
   /** Mask pattern (e.g., '(999) 999-9999') */
   mask?: string;
   /** Placeholder character */
-  slotchar?: string;
+  slotChar?: string;
   /** Disabled state */
   disabled?: boolean;
   /** Field label */
@@ -254,7 +254,7 @@ export interface ClTextareaProps {
   /** Number of visible rows */
   rows?: number;
   /** Auto-resize based on content */
-  autoResize?: boolean;
+  autoresize?: boolean;
   /** Disabled state */
   disabled?: boolean;
   /** Field label */
@@ -262,7 +262,7 @@ export interface ClTextareaProps {
   /** Maximum character count */
   maxlength?: number;
   /** Show character counter */
-  showCount?: boolean;
+  showcount?: boolean;
 }
 
 /**
@@ -338,7 +338,7 @@ export interface ClCalendarProps {
   /** Selected date(s) */
   value?: Date | Date[] | null;
   /** Selection mode */
-  selectionmode?: 'single' | 'multiple' | 'range';
+  selectionMode?: 'single' | 'multiple' | 'range';
   /** Show time picker */
   showtime?: boolean;
   /** Time only mode */
@@ -352,7 +352,7 @@ export interface ClCalendarProps {
   /** Maximum selectable date */
   maxdate?: Date;
   /** Date format string */
-  dateformat?: string;
+  dateFormat?: string;
   /** Field label */
   label?: string;
   /** Placeholder text */
@@ -626,7 +626,7 @@ export interface ClSplitterProps {
  */
 export interface ClStepperProps {
   /** Current step index */
-  activeindex?: number;
+  activeIndex?: number;
   /** Linear mode (must complete steps in order) */
   linear?: boolean;
   /** Orientation */
@@ -859,25 +859,25 @@ export interface ClVirtualListProps {
   /** List items */
   items?: unknown[];
   /** Item height in pixels (default: 50) */
-  itemheight?: number;
+  itemHeight?: number;
   /** Number of extra items to render above/below viewport (default: 10) */
-  buffersize?: number;
+  bufferSize?: number;
   /** Render function for each item */
-  renderitem?: (item: unknown, index: number) => HtmlTemplate;
+  renderItem?: (item: unknown, index: number) => HtmlTemplate;
   /** Function to get unique key for memoization */
-  keyfn?: (item: unknown) => string | number;
+  keyFn?: (item: unknown) => string | number;
   /** Container height (only for scrollContainer="self") */
   height?: string;
   /** Message when list is empty */
-  emptymessage?: string;
+  emptyMessage?: string;
   /** Show loading spinner */
   loading?: boolean;
   /** Enable selection */
   selectable?: boolean;
   /** Currently selected index */
-  selectedindex?: number;
+  selectedIndex?: number;
   /** Scroll mode: 'self' | 'parent' | 'window' | CSS selector */
-  scrollcontainer?: 'self' | 'parent' | 'window' | string;
+  scrollContainer?: 'self' | 'parent' | 'window' | string;
 }
 
 /**
@@ -1023,7 +1023,7 @@ export interface ClShellProps {
   /** Header height */
   headerheight?: string;
   /** Sidebar width */
-  sidebarwidth?: string;
+  sidebarWidth?: string;
 }
 
 // =============================================================================

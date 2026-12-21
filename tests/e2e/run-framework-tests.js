@@ -50,6 +50,14 @@ async function runFrameworkTests() {
         return 1;
     }
 
+    // lib/componentlib.d.ts types each cl-* prop under its declared name.
+    const dtsProps = spawnSync(process.execPath,
+        [path.join(__dirname, '..', 'node', 'dts-props.mjs')], { stdio: 'inherit' });
+    if (dtsProps.status !== 0) {
+        console.error('\n💥 dts-props check failed - see above\n');
+        return 1;
+    }
+
     // computed()/createEffect on 2000 random graphs: the hashes are pinned.
     const identity = spawnSync(process.execPath,
         [path.join(__dirname, '..', 'node', 'computed-identity.mjs')], { stdio: 'inherit' });
