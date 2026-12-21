@@ -67,3 +67,16 @@ class UiStep extends Component {
 defineComponent('ui-step', UiStep);
 export const uiStepUse = () => html`<ui-step step2="a"></ui-step>
     <ui-step step-2="a"></ui-step>`; // LINT-EXPECT: t5-props
+
+// A prop whose kebab form means something else in a template (on-x binds an event, json-x hydrates) or that has
+// none (a capital first): the hint is the declared spelling, never the kebab one
+class UiRetry extends Component {
+    static props = { onRetry: null, jsonData: null, Weird: 1 };
+    template() { return html`<i></i>`; }
+}
+defineComponent('ui-retry', UiRetry);
+export const uiRetryUse = (f) => html`<ui-retry onRetry="${f}" jsonData="${f}" Weird="${1}"></ui-retry>
+    <ui-retry onretry="${f}"></ui-retry> <!-- LINT-EXPECT: t5-props /write "onRetry"$/ -->
+    <ui-retry OnRetry="${f}"></ui-retry> <!-- LINT-EXPECT: t5-props /write "onRetry"$/ -->
+    <ui-retry jsondata="${f}"></ui-retry> <!-- LINT-EXPECT: t5-props /write "jsonData"$/ -->
+    <ui-retry weird="${f}"></ui-retry>`; // LINT-EXPECT: t5-props /write "Weird"$/

@@ -1191,11 +1191,14 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                     '[\\s"\'<]' + escapeRegex(attrName) + '[\\s=>/]');
                 const declared = [...target.props].sort().slice(0, 8).join(', ');
                 const lowered = [...target.props].find(p => p.toLowerCase() === lower);
-                const spellings = lowered && [...new Set([lowered, toKebabCase(lowered)])].map(s => `"${s}"`).join(' or ');
+                // In a template `on-x` binds an event and `json-x` hydrates, and a capital-first prop has no kebab
+                // form: those take the declared spelling only (owner: "Leave as today, fix lint hint")
+                const kebabOk = lowered && !/^(on|json)[A-Z]|^[A-Z]/.test(lowered);
+                const spellings = lowered && [...new Set(kebabOk ? [lowered, toKebabCase(lowered)] : [lowered])].map(s => `"${s}"`).join(' or ');
                 report(line, 't5-props', 'warn', !lowered
                     ? `<${tag}> has no prop "${attrName}" - declared props: ${declared}${target.props.size > 8 ? ', ...' : ''}`
                     : attrName === lower
-                        ? `<${tag}> has no prop "${attrName}": since 1.4 the lowercase form binds nothing - write "${toKebabCase(lowered)}"`
+                        ? `<${tag}> has no prop "${attrName}": since 1.4 the lowercase form binds nothing - write "${kebabOk ? toKebabCase(lowered) : lowered}"`
                         : `<${tag}> has no prop "${attrName}" - write ${spellings}`);
             }
         };
