@@ -105,11 +105,11 @@ describe('x-await-then: resolved with no then-fn', function (it) {
 // (and its host) stayed alive while the app held the promise. Needs gc(): run-framework-tests.js
 // and run-framework-file.mjs launch with --expose-gc.
 let retainSeq = 0;
-async function leakCheck(box) {
+async function leakCheck(box, sameTask = false) {
     const tag = `xat-retain-${++retainSeq}`;
     defineComponent(tag, class extends Component { template() { return html`${awaitThen(box.p, () => html`<i>x</i>`, html`<s>wait</s>`)}`; } });
     let host = document.createElement(tag); document.body.append(host);
-    await frame(); await frame();
+    if (!sameTask) { await frame(); await frame(); }
     const refs = { inner: new WeakRef(host.querySelector('x-await-then')), host: new WeakRef(host) };
     host.remove(); host = null; box.p = null;
     for (let i = 0; i < 6; i++) { await frame(); globalThis.gc(); }
@@ -125,6 +125,11 @@ describe('x-await-then: a removed element is let go while its promise is pending
     it('a pending promise the app still holds - the removed element is collected', async () => {
         window.__held = new Promise(() => {});
         const got = await leakCheck({ p: window.__held });
+        assert.deepEqual(got, { innerAlive: false, hostAlive: false });
+    });
+    it('a pending promise the app still holds - removed in the task that appended it (before mounted()): collected', async () => {
+        window.__held3 = new Promise(() => {});
+        const got = await leakCheck({ p: window.__held3 }, true);
         assert.deepEqual(got, { innerAlive: false, hostAlive: false });
     });
     it('removed and re-attached while pending: still renders when the promise settles', async () => {

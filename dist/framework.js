@@ -713,13 +713,13 @@ const existing=customElements.get(name);if (existing){const registered=component
 return registered;}
 if ('then'in Component.prototype||(options.methods&&'then'in options.methods)){warnThenable(name);if (options._class) options._thenChecked=true;}
 Component._vdxSource=source;customElements.define(name,Component);componentDefinitions.set(name,Component);return Component;}
-let warnedNoThenFn=false;class XAwaitThen extends Component{static props={promise:null,thenFn:null,pending:null,catch:null};constructor(props){super(props);this.state={status:'pending',value:null,err:null};}
+let warnedNoThenFn=false;class XAwaitThen extends Component{static props={promise:null,thenFn:null,pending:null,catch:null};constructor(props){super(props);this.state={status:'pending',value:null,err:null};(this._onConnect||(this._onConnect=[])).push((connected)=>{if (!connected) this._letGo();});}
 _trackPromise(){const promise=this.props.promise;if (promise===this._trackedPromise){return;}
 this._trackedPromise=promise;this._release();if (promise==null||typeof promise.then!=='function'){this.state.value=promise;this.state.err=null;this.state.status='resolved';return;}
 this.state.status='pending';this.state.value=null;this.state.err=null;const tracked=promise;const sub=this._sub={el:this};promise.then(resolvedValue=>{const el=sub.el;if (el&&el._trackedPromise===tracked){el.state.value=resolvedValue;el.state.status='resolved';}},error=>{const el=sub.el;if (el&&el._trackedPromise===tracked){if (el.props.catch==null){console.error(`[${el.tagName.toLowerCase()}] Promise rejected with no catch handler:`,error);}
 el.state.err=error;el.state.status='rejected';}});}
 _release(){if (this._sub) this._sub.el=null;this._sub=undefined;}
-unmounted(){if (this._sub&&this.state.status==='pending'){this._release();this._trackedPromise=undefined;}}
+_letGo(){if (this._sub&&this.state.status==='pending'){this._release();this._trackedPromise=undefined;}}
 _getContent(){const{status,value,err}=this.state;const thenFn=this.props.thenFn;const pendingContent=this.props.pending;const catchFn=this.props.catch;if (status==='pending'){return pendingContent||html``;}
 if (status==='rejected'){if (typeof catchFn==='function'){return catchFn(err);}
 return catchFn||html``;}
