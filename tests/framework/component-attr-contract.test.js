@@ -1002,3 +1002,23 @@ describe('Component Attribute Contract: a capital-first name nobody owns', funct
         });
     }
 });
+
+// A name that already has a dash is kebab as written: it is not converted again, and HTML lowercases it, as on a
+// native element (owner, 2026-12-21: "Don't kebab-case a name that already contains a dash")
+cacNbParent('cac-dash-p1', v => html`<cac-dash-third aria-labelledBy="${v}" data-testId="${v}"></cac-dash-third>`, 'V');
+cacNbParent('cac-dash-p2', v => html`<cac-dash-kid aria-labelledBy="${v}" data-testId="${v}"></cac-dash-kid>`, 'V');
+defineComponent('cac-dash-kid', class extends Component { static props = { fromUnit: 'D' }; template() { return html`<s>x</s>`; } });
+describe('Component Attribute Contract: a mixed-case name with a dash is not kebab-cased again', function(it) {
+    const settle = () => new Promise(r => setTimeout(r, 30));
+    const attrs = (el) => [...el.attributes].map(a => `${a.name}=${a.value}`).sort().join(' ');
+    for (const [p, tag] of [['cac-dash-p1', 'cac-dash-third'], ['cac-dash-p2', 'cac-dash-kid']]) {
+        it(`${tag}: aria-labelledby and data-testid, and null removes them`, async () => {
+            const el = mount(p); await settle();
+            const c = el.querySelector(tag), got = { attrs: attrs(c) };
+            el.state.v = null; await settle();
+            got.cleared = attrs(c);
+            el.remove();
+            assert.deepEqual(got, { attrs: 'aria-labelledby=V data-testid=V', cleared: '' });
+        });
+    }
+});
