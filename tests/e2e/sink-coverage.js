@@ -40,6 +40,10 @@ const SINKS = {
  * "another test owns this", and that claim is checkable - each names the file.
  */
 const EXPLAINED = {
+    "const host = isCustomTag && name !== lname ? null : hostAppliedRule(el, name);":
+        'a camelCase built-in name on a component is not host-applied - tests/framework/component-attr-contract.test.js "a built-in name declared camelCase"',
+    "const attr = /[A-Z]/.test(name) && (isOwnElementProp(el, propName) || !(name in el)) ? toKebabCase(name) : nam":
+        'a camelCase name nobody owns is written as its kebab attribute - tests/framework/component-attr-contract.test.js "a camelCase name nobody owns"',
     "try { deliverToOwner(el, prop, value); } catch (e) { hostFailed = true; hostFirst = e; }":
         'an owner setter that throws - tests/framework/finally-errors.test.js "host rule"',
     "} catch (hostError) {":
