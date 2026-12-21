@@ -56,9 +56,10 @@ you have.
   `setAttribute` or in a template. It was accepted for reading since 1.0. Write `from-unit`, or `fromUnit` in a
   template; `t5-props` reports the lowercase form in a template. A static page writing `labelPosition="left"` on
   `cl-toggle` gets `labelposition` from the browser, which no longer binds: write `label-position`. A prop declared
-  all-lowercase (`cl-button`'s `iconpos`) is spelled as declared. In a template `iconPos="right"` reached it
-  until now (a literal string, through HTML's lowercasing) and binds nothing in 1.4: it is written as `icon-pos`
-  (below), and `t5-props` reports it. On a static page the browser's lowercasing still reaches `iconpos`.
+  all-lowercase (`cl-button`'s `iconpos`) is spelled as declared. In a template `iconPos="right"` (or
+  `iconPos="${x}"`) reached it until now, as a string, through HTML's lowercasing, and binds nothing in 1.4: it
+  is written as `icon-pos` (below), and `t5-props` reports it. On a static page the browser's lowercasing still
+  reaches `iconpos`.
 - **A template's camelCase built-in name on a component is the component's prop only** ("you get what you
   write"): `contentEditable="${x}"` on a component that declares `contentEditable` sets the prop and its mirror
   `content-editable`, and no longer the built-in `contenteditable`; `className` sets the prop and `class-name`,
