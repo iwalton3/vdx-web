@@ -19,23 +19,24 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { buildRegistry, lintTemplates, CHECK_IDS } from '../template-lint.js';
+import { buildRegistry, lintTemplates, lintPage, CHECK_IDS } from '../template-lint.js';
 
 const fixtureDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'template-lint-fixtures');
-const files = fs.readdirSync(fixtureDir).filter(f => f.endsWith('.js')).sort();
+const files = fs.readdirSync(fixtureDir).filter(f => /\.(js|html)$/.test(f)).sort();
 
 const entries = files.map(f => ({
     path: path.join(fixtureDir, f),
     content: fs.readFileSync(path.join(fixtureDir, f), 'utf-8'),
 }));
 
-const registry = buildRegistry(entries);
+// A page (.html) is checked against the registry the .js fixtures build, as runTemplateLint does
+const registry = buildRegistry(entries.filter(e => e.path.endsWith('.js')));
 
 // As docs/optimization.md lists them: an error fails CI, a warning does not
 const SEVERITY = { 't0-scan': 'error', 't1-handler': 'error', 't2-xmodel': 'error', 't3-refs': 'warn', 't4-modifiers': 'error',
     't5-props': 'warn', 't6-events': 'info', 't6-prop-docs': 'warn', 't7-binding': 'error', 't8-list-control': 'warn',
     't9-list-item': 'error', 't10-inline-events': 'error', 't11-attr-stringify': 'warn', 't12-manual-bind': 'warn',
-    't13-bool-false': 'error', 't14-bool-string': 'warn', 't15-attr-slot': 'error', 't16-native-case': 'error' };
+    't13-bool-false': 'error', 't14-bool-string': 'warn', 't15-attr-slot': 'error', 't16-native-case': 'error', 't17-page-props': 'warn' };
 
 let failures = 0;
 let checked = 1;
@@ -56,7 +57,7 @@ for (const entry of entries) {
         if (m) { expected.set(i + 1, m[1]); severity.set(i + 1, m[2] || SEVERITY[m[1]]); if (m[3]) wording.set(i + 1, new RegExp(m[3])); }
     });
 
-    const actual = lintTemplates(entry.content, entry.path, registry);
+    const actual = entry.path.endsWith('.html') ? lintPage(entry.content, entry.path, registry) : lintTemplates(entry.content, entry.path, registry);
     const actualByLine = new Map(actual.map(i => [i.line, i]));
 
     const countByLine = new Map();

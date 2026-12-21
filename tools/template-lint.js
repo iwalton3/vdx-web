@@ -18,6 +18,8 @@
  *   T10 inline DOM handlers (onclick=...) instead of on-*           (v1)
  *   T11 JSON.stringify() into a prop - pass the object              (v1)
  *   T12 manual .bind(this) - methods are auto-bound                 (v1)
+ *   T16 a capital in an attribute name on a native HTML element
+ *   T17 a registered tag's attributes on a static .html page
  *   T0  a file the tokenizer refuses (unterminated/unbalanced) is reported
  *
  * Design spec: docs/proposals/template-lint-spec.md. Guiding rule: silence
@@ -27,7 +29,8 @@
  * event-name/modifier parsing cannot diverge from runtime semantics.
  *
  * Usage (standalone):
- *   node template-lint.js <dir> [dirs...] [--disable t1-handler] [--include-tests] [--json]
+ *   node template-lint.js <dir|file> [more...] [--disable t1-handler] [--include-tests] [--json]
+ *   (.js/.mjs templates; .html pages get T17 only)
  *
  * Also imported by optimize.js and wired into `--lint-only`.
  */
@@ -43,7 +46,7 @@ import { notUtf8 } from './parse-check.js';
 /** Every check of this lint, for a flag that names one. */
 export const CHECK_IDS = ['t0-scan', 't1-handler', 't2-xmodel', 't3-refs', 't4-modifiers', 't5-props', 't6-events', 't6-prop-docs', 't7-binding',
     't8-list-control', 't9-list-item', 't10-inline-events', 't11-attr-stringify', 't12-manual-bind', 't13-bool-false', 't14-bool-string',
-    't15-attr-slot', 't16-native-case'];
+    't15-attr-slot', 't16-native-case', 't17-page-props'];
 
 // =============================================================================
 // Source scanning utilities
@@ -819,7 +822,7 @@ export const ALL_CHECKS = new Set([
     't1-handler', 't2-xmodel', 't3-refs', 't4-modifiers', 't5-props',
     't6-events', 't6-prop-docs', 't7-binding', 't8-list-control',
     't9-list-item', 't10-inline-events', 't11-attr-stringify', 't12-manual-bind',
-    't13-bool-false', 't14-bool-string', 't15-attr-slot', 't16-native-case',
+    't13-bool-false', 't14-bool-string', 't15-attr-slot', 't16-native-case', 't17-page-props',
 ]);
 
 // HTML boolean attributes. A literal ="false" on one of these names is wrong
@@ -1620,15 +1623,80 @@ export function serializeRegistry(registry) {
 }
 
 // =============================================================================
+// T17: registered tags on a static .html page
+// =============================================================================
+
+/**
+ * A page's attributes reach a component through HTML, which lowercases them, so on a page a prop is its kebab
+ * form (`active-file`), or its exact declared name when that is all-lowercase (`iconpos`). Anything else on a
+ * registered tag is reported, as t5 reports it in a template. The source is read before the browser lowercases
+ * anything, so a camelCase spelling is visible. Tags this lint does not register (a docs example, a vendored or
+ * third-party component, one defined in the page's own script) are not judged.
+ */
+export function lintPage(source, filePath, registry, options = {}) {
+    const on = (id) => !(options.disable && options.disable.has(id));
+    if (!on('t17-page-props')) return [];
+    let tree;
+    try {
+        tree = htmlParse([source]);
+    } catch (e) {
+        return [{ line: 1, checkId: 't0-scan', severity: 'error', message: `the page could not be parsed (${e.message}) - its tags are not checked` }];
+    }
+    const lineOf = makeLineLookup(source);
+    const issues = [];
+    const seen = new Map();   // tag -> elements walked so far: the k-th one is the k-th start tag in the source
+    const startOf = (tag, k) => {
+        const re = new RegExp('<' + escapeRegex(tag) + '(?=[\\s/>])', 'gi');
+        for (let m, i = 0; (m = re.exec(source)); i++) if (i === k) return m.index;
+        return 0;
+    };
+    const walk = (node) => {
+        if (node.type === 'element' && node.tag) {
+            const k = seen.get(node.tag) || 0;
+            seen.set(node.tag, k + 1);
+            const target = CUSTOM_TAG_RE.test(node.tag) && registry.byTag.has(node.tag) ? registry.byTag.get(node.tag).harvest : null;
+            if (target && !target.opaque && target.props.size > 0) {
+                const at = startOf(node.tag, k);
+                for (const attrName of Object.keys(node.attrs || {})) {
+                    const lower = attrName.toLowerCase();
+                    if (/^(data-|aria-|json-)/.test(lower)) continue;
+                    // What it reaches: HTML lowercases it, and a prop's attribute is its kebab form
+                    const reaches = [...target.props].find(p => toKebabCase(p) === lower);
+                    const builtin = !reaches && GLOBAL_HTML_ATTRS.has(lower);
+                    const near = !reaches && !builtin && [...target.props].find(p => p.toLowerCase() === lower);
+                    const fix = reaches ? toKebabCase(reaches) : builtin ? lower : near && !/^[A-Z]/.test(near) ? toKebabCase(near) : null;
+                    if (fix === attrName) continue;
+                    const re = new RegExp('\\s' + escapeRegex(attrName) + '(?=[\\s=>/])', 'g');
+                    re.lastIndex = at;
+                    const m = re.exec(source);
+                    issues.push({ line: lineOf(m ? m.index + 1 : at), checkId: 't17-page-props', severity: 'warn', message:
+                        reaches || builtin ? `<${node.tag} ${attrName}>: write "${fix}" - a page takes the attribute's own spelling`
+                        : near && fix ? `<${node.tag} ${attrName}>: HTML reads this as "${lower}", which is no prop - write "${fix}"`
+                        : near ? `<${node.tag} ${attrName}>: "${near}" has no attribute form (a capital first) - set it from JS`
+                        : `<${node.tag}> has no prop "${attrName}" - declared props: ${[...target.props].sort().slice(0, 8).join(', ')}${target.props.size > 8 ? ', ...' : ''}` });
+                }
+            }
+        }
+        for (const child of node.children || []) walk(child);
+    };
+    walk(tree);
+    return issues;
+}
+
+// =============================================================================
 // Directory runner + CLI
 // =============================================================================
 
 function walkDir(dir, base = dir, out = []) {
+    if (fs.statSync(dir).isFile()) {
+        if (/\.(js|mjs|html)$/.test(dir)) out.push(dir);
+        return out;
+    }
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) walkDir(full, base, out);
-        else if (/\.(js|mjs)$/.test(entry.name)) out.push(full);
+        else if (/\.(js|mjs|html)$/.test(entry.name)) out.push(full);
     }
     return out;
 }
@@ -1652,11 +1720,13 @@ export function isDefaultExcluded(relativePath) {
 export function runTemplateLint(dirs, options = {}) {
     const files = [];
     for (const dir of dirs) {
+        // A file given by name is reported by its own name
+        const root = fs.statSync(dir).isFile() ? path.dirname(dir) : dir;
         for (const f of walkDir(dir)) {
-            files.push({ path: f, content: fs.readFileSync(f, 'utf-8'), notText: notUtf8(f), root: dir });
+            files.push({ path: f, content: fs.readFileSync(f, 'utf-8'), notText: notUtf8(f), root, page: f.endsWith('.html') });
         }
     }
-    const registry = buildRegistry(files);
+    const registry = buildRegistry(files.filter(f => !f.page));
     if (options.emitRegistry) {
         fs.writeFileSync(options.emitRegistry, JSON.stringify(serializeRegistry(registry), null, 2) + '\n');
     }
@@ -1672,7 +1742,7 @@ export function runTemplateLint(dirs, options = {}) {
             continue;
         }
         checked++;
-        const issues = lintTemplates(f.content, f.path, registry, options);
+        const issues = f.page ? lintPage(f.content, f.path, registry, options) : lintTemplates(f.content, f.path, registry, options);
         if (issues.length > 0) results.push({ file: f.path, relative: rel, issues });
     }
     results.filesScanned = files.length;
@@ -1696,7 +1766,7 @@ function cliMain() {
             case '--json': json = true; break;
             case '--emit-registry': options.emitRegistry = args[++i]; break;
             case '--help': case '-h':
-                console.log('Usage: node template-lint.js <dir> [dirs...] [--disable t1-handler,...] [--include-tests] [--json] [--emit-registry <file>]');
+                console.log('Usage: node template-lint.js <dir|file> [more...] [--disable t1-handler,...] [--include-tests] [--json] [--emit-registry <file>]');
                 process.exit(0);
                 break;
             default: dirs.push(args[i]);
@@ -1709,7 +1779,7 @@ function cliMain() {
     }
     for (const d of dirs) {
         if (!fs.existsSync(d)) {
-            console.error(`Error: directory not found: ${d}`);
+            console.error(`Error: not found: ${d}`);
             process.exit(1);
         }
     }
