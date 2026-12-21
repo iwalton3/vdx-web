@@ -1,7 +1,7 @@
 // Two blocks that used to run in a finally could replace an error in flight. The rule (the
 // windowing controller's flushThen): the first error reaches the caller, a later one goes to a timer.
 import { describe, assert } from '/tests/framework/test-runner.js';
-import { defineComponent, html, each, Component, flushSync } from '/lib/framework.js';
+import { defineComponent, html, each, memoEach, Component, flushSync } from '/lib/framework.js';
 
 const settle = () => new Promise(r => setTimeout(r, 30));
 const watch = () => {
@@ -56,6 +56,30 @@ describe('finally blocks keep the error in flight', function(it) {
     it('keyed reorder: a throwing move and a throwing onReorder after-hook - the move error is kept, the hook error goes to a timer', async () => {
         const got = await keyed('fin-err-k3', true, true);
         assert.equal(got, JSON.stringify({ threw: null, logged: ['move fault'], timer: ['after fault'], afterCalls: 1 }));
+    });
+    // The moves are done when only the hook throws: the next update must start from the order they left
+    const hookThenBack = async (tag, list) => {
+        defineComponent(tag, class extends Component {
+            constructor(p) { super(p); this.state = { rows: ['a', 'b', 'c'] }; }
+            template() {
+                return html`<ul>${list(this.state.rows, r => html`<li>${r}</li>`, r => r,
+                    { onReorder: () => () => { if (this.state.rows[0] === 'c') throw new Error('after fault'); } })}</ul>`;
+            }
+        });
+        const el = document.createElement(tag); document.body.appendChild(el); await settle();
+        const w = watch(), text = () => el.querySelector('ul').textContent;
+        try { flushSync(() => { el.state.rows = ['c', 'a', 'b']; }); } catch (e) { /* logged */ }
+        await settle(); const moved = text();
+        flushSync(() => { el.state.rows = ['a', 'b', 'c']; });
+        await settle(); const back = text();
+        w.off(); el.remove();
+        return { moved, back };
+    };
+    it('keyed reorder, each(): only the after-hook throws - the next update renders the order asked for', async () => {
+        assert.deepEqual(await hookThenBack('fin-err-k4', each), { moved: 'cab', back: 'abc' });
+    });
+    it('keyed reorder, memoEach(): only the after-hook throws - the next update renders the order asked for', async () => {
+        assert.deepEqual(await hookThenBack('fin-err-k5', memoEach), { moved: 'cab', back: 'abc' });
     });
     it('host rule: a throwing owner setter and a throwing host write - the setter error is the one reported first', async () => {
         defineComponent('fin-err-host', class extends Component {

@@ -127,6 +127,9 @@ you have.
   throws as `<input disabled ${x}>` does. It was part of the name or value.
 - A `<` in text that starts no tag (`1 < 2`, `x <2`, `a <= b`) is text, as in HTML. It swallowed the rest of the
   text up to the next `>`, and with a `${}` there the template threw at render.
+- An `each()` or `memoEach()` whose `onReorder` after-hook throws renders the next update in the order asked for.
+  The rows had moved, but the list kept the old order on record, so the next update came out wrong (`abc` showed
+  `cab`).
 
 ### Added
 
