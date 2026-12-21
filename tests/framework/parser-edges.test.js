@@ -37,6 +37,13 @@ describe('Parser edges: an unquoted attribute value', function(it) {
             '/docs/${x}': { href: '/docs/intro', attrs: 1, text: 'x' },
         });
     });
+    it('a nonbreaking space after a ${} is value text (HTML whitespace is not)', () => {
+        const x = 'v';
+        const { el, q } = render(() => html`<div title="${x}&nbsp;" lang="${x} ">t</div>`);
+        const got = { title: q('div').getAttribute('title'), lang: q('div').getAttribute('lang') };
+        el.remove();
+        assert.deepEqual(got, { title: 'v\u00a0', lang: 'v' });
+    });
     it('a self-closing tag after a value is unchanged: <br/>, <div/>, <input value=${x}/>', () => {
         const { el, q } = render(() => html`<p>a<br/>b</p><div/><input value=${'v'}/><span>after</span>`);
         const got = { br: !!q('p br'), p: q('p').textContent, input: q('input').value, span: q('span').textContent,
