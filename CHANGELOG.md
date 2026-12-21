@@ -52,6 +52,11 @@ you have.
   console warning; VDX has no attribute spread. (The session's decision, for consistency with the bare-attribute
   throw above; run `2026-12-20-v1-4-pre-bind`.) The template lint reports it, `t15-attr-slot`. A suppression
   slot `${/* vdx-lint-disable-next-line … */ ''}` is such a `${}` inside a tag: put it above the tag.
+- **The smushed-lowercase attribute form binds nothing**: `fromunit` for a prop `fromUnit`, in static HTML, through
+  `setAttribute` or in a template. It was accepted for reading since 1.0. Write `from-unit`, or `fromUnit` in a
+  template; `t5-props` reports the lowercase form in a template. A static page writing `labelPosition="left"` on
+  `cl-toggle` gets `labelposition` from the browser, which no longer binds: write `label-position`. A prop declared
+  all-lowercase (`cl-button`'s `iconpos`) binds in any case, as before.
 - **`componentlib.d.ts` types more, and three things that compiled stop compiling.** It types `reset(name?)` and
   `state` on the cl-* tags that have them, the six tags it lacked (`cl-otp`, `cl-rating`, `cl-segmented`,
   `cl-code-editor`, `cl-inplace`, `cl-code-runner`), `cl-segmented`'s options as it reads them, and
@@ -127,6 +132,9 @@ you have.
   throws as `<input disabled ${x}>` does. It was part of the name or value.
 - A `<` in text that starts no tag (`1 < 2`, `x <2`, `a <= b`) is text, as in HTML. It swallowed the rest of the
   text up to the next `>`, and with a `${}` there the template threw at render.
+- Setting a prop declared with a built-in name in camelCase (`el.contentEditable = …` on a component that declares
+  `contentEditable`) no longer removes the built-in `contenteditable` attribute; it mirrors to `content-editable`
+  only.
 - An `each()` or `memoEach()` whose `onReorder` after-hook throws renders the next update in the order asked for.
   The rows had moved, but the list kept the old order on record, so the next update came out wrong (`abc` showed
   `cab`).

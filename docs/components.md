@@ -192,7 +192,8 @@ Props can be set via regular HTML attributes (values are always strings):
 ```
 
 **How it works:**
-- camelCase props map to kebab-case attributes: `userId` ↔ `user-id` (HTML lowercases attribute names, so the camelCase form can't appear literally; the smushed-lowercase form `userid` is also accepted for reading, with kebab-case taking priority)
+- A property is camelCase (`el.userId`); its attribute is kebab-case (`user-id`), in static HTML, through `setAttribute` and in the mirror; a template takes either (`userId="${id}"` or `user-id="${id}"`). HTML lowercases attribute names, so the camelCase form can't appear in static HTML. Since 1.4 the smushed-lowercase form `userid` binds nothing: it stays an ordinary attribute and the prop keeps its default (`t5-props` reports it in a template)
+- A prop declared with a built-in name in camelCase (`contentEditable`, `tabIndex`) is an ordinary prop: it mirrors to `content-editable`, and a JS write never touches the built-in `contenteditable`. Declare the name in its HTML spelling (`contenteditable`, `tabindex`) if the component means the built-in
 - All prop attribute forms are automatically registered as `observedAttributes`
 - Attribute values are always strings (use JavaScript properties for other types)
 - Changes to attributes after mount trigger `propsChanged` and re-renders via `attributeChangedCallback` — `setAttribute('user-id', '456')` works from any vanilla JS

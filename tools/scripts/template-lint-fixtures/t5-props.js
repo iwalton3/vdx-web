@@ -1,5 +1,5 @@
 // T5 fixture: attributes on registered component tags must map to declared
-// props (kebab-case or legacy smushed-lowercase) or be globally allowed.
+// props (their own spelling or kebab-case; the smushed-lowercase form binds nothing since 1.4) or be globally allowed.
 import { Component, defineComponent, html } from '../../../lib/framework.js';
 
 class UiBadge extends Component {
@@ -24,7 +24,7 @@ class BadgeHost extends Component {
         return html`
             <ui-badge label="New" variant="ok"></ui-badge>
             <ui-badge max-count="9"></ui-badge>
-            <ui-badge maxcount="9"></ui-badge>
+            <ui-badge maxcount="9"></ui-badge> <!-- LINT-EXPECT: t5-props /write "max-count"/ -->
             <ui-badge label=${this.state.n} class="pill" id="b1" data-test="x" aria-label="badge"></ui-badge>
             <ui-badge x-model="n"></ui-badge>
             <ui-badge ref="badge" title="tip" hidden></ui-badge>
@@ -38,3 +38,11 @@ class BadgeHost extends Component {
     mounted() { this.refs.badge.focus(); }
 }
 defineComponent('badge-host', BadgeHost);
+
+// An all-lowercase prop binds in any case (attribute names ignore case): no finding
+class UiPos extends Component {
+    static props = { iconpos: 'left' };
+    template() { return html`<i></i>`; }
+}
+defineComponent('ui-pos', UiPos);
+export const uiPosUse = () => html`<ui-pos iconPos="right"></ui-pos><ui-pos iconpos="right"></ui-pos>`;

@@ -3,7 +3,7 @@
  */
 
 import { describe, assert } from './test-runner.js';
-import { defineComponent, html } from '../../lib/framework.js';
+import { defineComponent, html, Component, flushSync } from '../../lib/framework.js';
 
 describe('Kebab-Case Attributes', function(it) {
     it('hydrates camelCase props from kebab-case attributes in static HTML', () => {
@@ -28,7 +28,7 @@ describe('Kebab-Case Attributes', function(it) {
         document.body.removeChild(container);
     });
 
-    it('still hydrates from legacy smushed-lowercase attributes', () => {
+    it('a smushed-lowercase attribute binds nothing (since 1.4)', () => {
         defineComponent('kebab-legacy-test', {
             props: {
                 fromUnit: 'gallons'
@@ -42,8 +42,8 @@ describe('Kebab-Case Attributes', function(it) {
         container.innerHTML = '<kebab-legacy-test fromunit="pints"></kebab-legacy-test>';
         document.body.appendChild(container);
 
-        assert.equal(container.firstElementChild.props.fromUnit, 'pints',
-            'Should hydrate fromUnit from legacy fromunit attribute');
+        assert.equal(container.firstElementChild.props.fromUnit, 'gallons',
+            'fromunit is not fromUnit\'s attribute: the default stays');
 
         document.body.removeChild(container);
     });
@@ -121,7 +121,7 @@ describe('Kebab-Case Attributes', function(it) {
         document.body.removeChild(el);
     });
 
-    it('clears the legacy attribute form when the prop is set as a property', () => {
+    it('a property write mirrors to the kebab form and leaves other attributes alone', () => {
         defineComponent('kebab-cleanup-test', {
             props: {
                 fromUnit: 'gallons'
@@ -138,13 +138,34 @@ describe('Kebab-Case Attributes', function(it) {
 
         el.fromUnit = 'liters';
         assert.equal(el.getAttribute('from-unit'), 'liters', 'Should write kebab form');
-        assert.ok(!el.hasAttribute('fromunit'), 'Should remove stale legacy attribute');
+        assert.equal(el.getAttribute('fromunit'), 'pints', 'an attribute that is no prop\'s is not touched');
 
         // Non-string values remove the attribute entirely
         el.fromUnit = ['a', 'b'];
         assert.ok(!el.hasAttribute('from-unit'), 'Non-string set should remove kebab attribute');
 
         document.body.removeChild(container);
+    });
+
+    it('a template takes camelCase or kebab-case; the lowercase spelling binds nothing (since 1.4)', () => {
+        defineComponent('kebab-tpl-kid', class extends Component { static props = { fromUnit: 'dflt' }; template() { return html`<i></i>`; } });
+        const got = {};
+        for (const [k, tpl] of [['camel', () => html`<kebab-tpl-kid fromUnit="${'a'}"></kebab-tpl-kid>`], ['kebab', () => html`<kebab-tpl-kid from-unit="${'b'}"></kebab-tpl-kid>`], ['lower', () => html`<kebab-tpl-kid fromunit="${'c'}"></kebab-tpl-kid>`]]) {
+            const tag = 'kebab-tpl-' + k; defineComponent(tag, class extends Component { template() { return tpl(); } });
+            const el = document.createElement(tag); document.body.append(el); flushSync(() => {});
+            got[k] = el.querySelector('kebab-tpl-kid').props.fromUnit; el.remove();
+        }
+        assert.deepEqual(got, { camel: 'a', kebab: 'b', lower: 'dflt' });
+    });
+
+    it('a prop declared with a built-in name is an ordinary prop: a JS write mirrors to its kebab attribute only', async () => {
+        defineComponent('kebab-builtin', class extends Component { static props = { contentEditable: 'false' }; template() { return html`<i></i>`; } });
+        const el = document.createElement('kebab-builtin'); document.body.append(el); await new Promise(r => setTimeout(r, 30));
+        el.setAttribute('contenteditable', 'true');
+        el.contentEditable = 'plaintext-only'; await new Promise(r => setTimeout(r, 30));
+        const got = { prop: el.props.contentEditable, mirror: el.getAttribute('content-editable'), builtin: el.getAttribute('contenteditable') };
+        el.remove();
+        assert.deepEqual(got, { prop: 'plaintext-only', mirror: 'plaintext-only', builtin: 'true' });
     });
 
     it('lowercase prop names behave exactly as before', (done) => {

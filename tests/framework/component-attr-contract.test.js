@@ -765,3 +765,54 @@ describe('Component Attribute Contract: a host-applied prop moved on by its owne
         assert.deepEqual(got, { stateH: false, prop: false, attr: true });
     });
 });
+
+// A built-in name declared camelCase is an ordinary prop: its mirror is the kebab attribute (content-editable),
+// and a JS write never touches the built-in one. A template still writes the built-in attribute (the host table
+// claims the name), so the stale-write skip must not apply here: the built-in shows the template's latest value.
+let cacBuiltinVeto = false;
+defineComponent('cac-ce', class extends Component {
+    static props = { contentEditable: 'false' };
+    propsChanged(n, v) { if (cacBuiltinVeto && n === 'contentEditable' && v === 'true') this.contentEditable = 'plaintext-only'; }
+    template() { return html`<s>x</s>`; }
+});
+defineComponent('cac-cep', class extends Component {
+    constructor(p) { super(p); this.state = { h: 'false' }; }
+    template() { return html`<cac-ce contentEditable="${this.state.h}"></cac-ce>`; }
+});
+defineComponent('cac-cn', class extends Component {
+    static props = { className: '' };
+    propsChanged(n, v) { if (cacBuiltinVeto && n === 'className' && v === 'a') this.className = 'b'; }
+    template() { return html`<s>x</s>`; }
+});
+defineComponent('cac-cnp', class extends Component {
+    constructor(p) { super(p); this.state = { h: '' }; }
+    template() { return html`<cac-cn className="${this.state.h}"></cac-cn>`; }
+});
+
+describe('Component Attribute Contract: a built-in name declared camelCase, moved on by its owner', function(it) {
+    const settle = () => new Promise(r => setTimeout(r, 30));
+    const run = async (ptag, ctag, veto, v, builtin, mirror, prop) => {
+        const p = document.createElement(ptag); document.body.appendChild(p); await settle();
+        cacBuiltinVeto = veto; p.state.h = v; await settle(); cacBuiltinVeto = false;
+        const c = p.querySelector(ctag);
+        const got = { prop: c.props[prop], builtin: c.getAttribute(builtin), mirror: c.getAttribute(mirror) };
+        p.remove();
+        return got;
+    };
+    it('control, contentEditable: no handler write - prop, contenteditable and content-editable follow the parent', async () => {
+        assert.deepEqual(await run('cac-cep', 'cac-ce', false, 'true', 'contenteditable', 'content-editable', 'contentEditable'),
+            { prop: 'true', builtin: 'true', mirror: 'true' });
+    });
+    it('contentEditable: the handler moves the prop - contenteditable shows the template\'s latest value, content-editable the prop', async () => {
+        assert.deepEqual(await run('cac-cep', 'cac-ce', true, 'true', 'contenteditable', 'content-editable', 'contentEditable'),
+            { prop: 'plaintext-only', builtin: 'true', mirror: 'plaintext-only' });
+    });
+    it('control, className: no handler write - prop, class and class-name follow the parent', async () => {
+        assert.deepEqual(await run('cac-cnp', 'cac-cn', false, 'a', 'class', 'class-name', 'className'),
+            { prop: 'a', builtin: 'a', mirror: 'a' });
+    });
+    it('className: the handler moves the prop - class shows the template\'s latest value, class-name the prop', async () => {
+        assert.deepEqual(await run('cac-cnp', 'cac-cn', true, 'a', 'class', 'class-name', 'className'),
+            { prop: 'b', builtin: 'a', mirror: 'b' });
+    });
+});

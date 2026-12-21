@@ -198,8 +198,9 @@ standalone CLI), and neither fails the run unless `--fail-on` names the check:
 - **t4-modifiers** (error) — contradictory modifier combinations
   (`-passive` with `-prevent`). Applies to every template, even detached ones.
 - **t5-props** (warn) — attributes on a registered component tag must map to a
-  declared prop (kebab-case `max-count` → `maxCount`, legacy smushed
-  `maxcount` too) or be a global HTML attribute / `data-*` / `aria-*`.
+  declared prop (its own spelling, or kebab-case `max-count` → `maxCount`; any case of an
+  all-lowercase prop) or be a global HTML attribute / `data-*` / `aria-*`. The smushed-lowercase
+  `maxcount` binds nothing since 1.4, and the finding says to write `max-count`.
   Components declaring zero props are skipped.
 - **t6-events** (info) — only for components documented with JSDoc `@fires`:
   binding `on-<custom-event>` not in `@fires` ∪ `CustomEvent('...')` literals

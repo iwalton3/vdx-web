@@ -911,16 +911,11 @@ function kebabToCamel(s) {
     return s.replace(/-([a-z0-9])/g, (_, ch) => ch.toUpperCase());
 }
 
-/** Does an attribute name map to a declared prop under the runtime's rules?
- *  (exact property-style, kebab-case canonical, or legacy smushed-lowercase) */
+/** Does an attribute name map to a declared prop under the runtime's rules? The prop's own spelling, its
+ *  kebab-case, or any case of an all-lowercase prop (`iconPos` for `iconpos`: attribute names ignore case).
+ *  Since 1.4 the smushed-lowercase `fromunit` binds nothing for `fromUnit`. */
 function attrMatchesProp(attrName, props) {
-    if (props.has(attrName)) return true;
-    if (props.has(kebabToCamel(attrName))) return true;
-    const lower = attrName.toLowerCase();
-    for (const p of props) {
-        if (p.toLowerCase() === lower) return true;
-    }
-    return false;
+    return props.has(attrName) || props.has(kebabToCamel(attrName)) || props.has(attrName.toLowerCase());
 }
 
 /** Reconstruct the source attribute name for an event definition. */
@@ -1189,8 +1184,10 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                 const line = locate('t5:' + tag + ':' + attrName,
                     '[\\s"\'<]' + escapeRegex(attrName) + '[\\s=>/]');
                 const declared = [...target.props].sort().slice(0, 8).join(', ');
-                report(line, 't5-props', 'warn',
-                    `<${tag}> has no prop "${attrName}" - declared props: ${declared}${target.props.size > 8 ? ', ...' : ''}`);
+                const lowered = [...target.props].find(p => p.toLowerCase() === lower);
+                report(line, 't5-props', 'warn', lowered
+                    ? `<${tag}> has no prop "${attrName}": since 1.4 the lowercase form binds nothing - write "${lowered.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}"`
+                    : `<${tag}> has no prop "${attrName}" - declared props: ${declared}${target.props.size > 8 ? ', ...' : ''}`);
             }
         };
 

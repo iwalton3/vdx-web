@@ -493,13 +493,13 @@ template() {
   return html`
     <cl-virtual-list
       items="${this.state.items}"
-      renderitem="${this.renderItem}">
+      render-item="${this.renderItem}">
     </cl-virtual-list>
   `;
 }
 ```
 
-A string such as `renderitem="renderItem"` does not name a method here: only `on-*` handlers resolve a string to a method. `cl-virtual-list` ignores a `renderitem` that is not a function.
+A string such as `render-item="renderItem"` does not name a method here: only `on-*` handlers resolve a string to a method. `cl-virtual-list` ignores a `render-item` that is not a function.
 
 **Recommendation**: For maximum type safety, prefer function references (`${this.method}`) or inline functions (`${() => this.method()}`) over string-based handlers (`"method"`). The verbosity trade-off is worth it for complex applications.
 
