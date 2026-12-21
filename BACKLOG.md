@@ -426,6 +426,23 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
 - [ ] **The capture lint does not know names read from `this.props`.** One captured by a `contain()` is
       not reported. Older than this round.
 
+## 1.4: deferred from the pre-bind review (round 2026-12-20-v1-4-pre-bind-review)
+
+- **Tooling: the bundler's import scan reads into a string literal.** `'we import things'` in a `lib/` string
+  makes it refuse the bundle (its guard holds; `'an import'` and `'re-import it'` pass). Found while drafting the
+  round's plan: the second-copy warning in component.js first said "cl-* components import ../../lib/framework.js".
+- **`_suppressAttributeChange` is not re-entrant.** A nested mirror (component-props.js `mirrorAttribute`, which
+  clears it at its end) clears it while `applyAttributeDirect`'s window is still open, so the host write's
+  `attributeChangedCallback` commits from the attribute text. The round made that commit a no-op for `undefined`
+  (C12) and removed the observed lowercase name through which it defeated the stale-write skip (C6), but the
+  cause stays: any later host write that disagrees with the stored prop is re-committed from its string form.
+  Not fixed: restructuring the flag inside `applyAttributeDirect` is what CLAUDE.md's settled note says not to do
+  first. Trace: the round's decisions.md (C6) and its drafter's probe-c6.test.js on a1785f60.
+- **Under node, a loop started from `setImmediate` before the idle timer shares the previous loop's yield
+  warning** (C8, Astra: 1 warning for 8 loops). Browsers measured clean: four loops a MessageChannel message,
+  `setTimeout(0)`, a frame or 30 ms apart log 4 (`loop-stop-awaited.test.js` pins the first). One missing
+  duplicate diagnostic, node only: not fixed (principle 1).
+
 ## Post-v1: known small issues (LOW, from the 2026-07-12 review)
 
 - Parser edges (the `/` in an unquoted value, and a `${x}` after a bare attribute, were fixed in 1.4):
