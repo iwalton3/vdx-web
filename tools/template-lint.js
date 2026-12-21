@@ -1199,7 +1199,10 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                 // form: those take the declared spelling only (owner: "Leave as today, fix lint hint")
                 const kebabOk = lowered && !/^(on|json)[A-Z]|^[A-Z]/.test(lowered);
                 const spellings = lowered && [...new Set(kebabOk ? [lowered, toKebabCase(lowered)] : [lowered])].map(s => `"${s}"`).join(' or ');
-                report(line, 't5-props', 'warn', !lowered
+                // `spellCheck` on a component is a prop it does not have, not the built-in (owner: "You get what you write")
+                report(line, 't5-props', 'warn', !lowered && GLOBAL_HTML_ATTRS.has(lower)
+                    ? `<${tag}> has no prop "${attrName}" - for the built-in write "${lower}"`
+                    : !lowered
                     ? `<${tag}> has no prop "${attrName}" - declared props: ${declared}${target.props.size > 8 ? ', ...' : ''}`
                     : attrName === lower
                         ? `<${tag}> has no prop "${attrName}": since 1.4 the lowercase form binds nothing - write "${kebabOk ? toKebabCase(lowered) : lowered}"`

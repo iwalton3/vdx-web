@@ -55,7 +55,9 @@ class UiTab extends Component {
 }
 defineComponent('ui-tab', UiTab);
 export const uiTabUse = () => html`<ui-tab tabindex="1"></ui-tab><ui-tab tabIndex="${1}"></ui-tab>
-    <ui-badge tabIndex="${1}"></ui-badge> <!-- LINT-EXPECT: t5-props -->
+    <ui-badge tabIndex="${1}"></ui-badge> <!-- LINT-EXPECT: t5-props /no prop "tabIndex" - for the built-in write "tabindex"$/ -->
+    <ui-badge spellCheck="${false}"></ui-badge> <!-- LINT-EXPECT: t5-props /no prop "spellCheck" - for the built-in write "spellcheck"$/ -->
+    <ui-badge contentEditable="true"></ui-badge> <!-- LINT-EXPECT: t5-props /no prop "contentEditable" - for the built-in write "contenteditable"$/ -->
     <ui-badge TabIndex="1"></ui-badge> <!-- LINT-EXPECT: t5-props -->
     <ui-badge MaxCount="x" maxCount="${1}"></ui-badge>`; // LINT-EXPECT: t5-props /no prop "MaxCount" - write "maxCount" or "max-count"$/
 

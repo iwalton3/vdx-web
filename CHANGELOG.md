@@ -63,7 +63,11 @@ you have.
 - **A template's camelCase built-in name on a component is the component's prop only** ("you get what you
   write"): `contentEditable="${x}"` on a component that declares `contentEditable` sets the prop and its mirror
   `content-editable`, and no longer the built-in `contenteditable`; `className` sets the prop and `class-name`,
-  not `class`. Write the HTML spelling (`contenteditable`, `class`) for the built-in.
+  not `class`. Write the HTML spelling (`contenteditable`, `class`) for the built-in. Two consequences, accepted:
+  on a registered component that does not declare them, `spellCheck` and `contentEditable` do not behave as on a
+  native element (`spellCheck="${false}"` leaves spellcheck on), and `t5-props` reports them with the built-in's
+  spelling; and a component that declares `contentEditable` and registers after its parent renders fails that
+  render when given a literal value the browser refuses (`contentEditable="V"`).
 - **A camelCase name on an element nobody owns is written as its kebab attribute**: an unregistered or
   third-party element given `fooBar="${v}"` gets `foo-bar`, where it got `foobar`, so a component registered
   later reads the attribute it would have mirrored. A name the element has as a DOM property (`tabIndex`,
@@ -186,7 +190,8 @@ you have.
   reports an attribute on a registered component tag in a page that is not a declared prop's kebab form or its
   exact all-lowercase name (`activeFile` there is `activefile`, which binds nothing). `t5-props` accepts a prop's
   own spelling or its kebab form only (`iconPos` for `iconpos` is reported), takes `tabIndex` on a component that
-  does not declare it for no prop, and suggests the declared spelling for an `on…`/`json…` prop.
+  does not declare it for no prop, suggests the declared spelling for an `on…`/`json…` prop, and names the
+  built-in's spelling for a camelCase built-in the component does not declare (`spellCheck` -> `spellcheck`).
 - `optimize.js --lint-only --fail-on <checks>`: findings of those checks fail the run whatever their level.
 - **The warning at define moved to the build's lint.** A prop, class field or `this.<name> =` write named
   after a framework internal (`_isMounted`, `_ready`, ...) is reported by `optimize.js --lint-only` as
