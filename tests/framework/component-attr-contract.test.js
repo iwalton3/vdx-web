@@ -816,3 +816,33 @@ describe('Component Attribute Contract: a built-in name declared camelCase, move
             { prop: 'b', builtin: 'a', mirror: 'b' });
     });
 });
+
+// A defaulted host-applied prop handed undefined: the owner stores its default, so the host write shows that,
+// not a removed attribute the prop then re-derives as null
+const cacHidSeen = [];
+defineComponent('cac-hid-dflt', class extends Component {
+    static props = { hidden: true };
+    propsChanged(n, v) { cacHidSeen.push(`${n}:${v}`); }
+    template() { return html`<s>x</s>`; }
+});
+defineComponent('cac-hid-dfltp', class extends Component {
+    constructor(p) { super(p); this.state = { h: false }; }
+    template() { return html`<cac-hid-dflt hidden="${this.state.h}"></cac-hid-dflt>`; }
+});
+
+describe('Component Attribute Contract: a host-applied prop with a default, handed undefined', function(it) {
+    const settle = () => new Promise(r => setTimeout(r, 30));
+    it('default true, handed undefined: prop and attribute agree, and propsChanged is told once a step', async () => {
+        const p = document.createElement('cac-hid-dfltp'); document.body.append(p); await settle();
+        const c = p.querySelector('cac-hid-dflt'), steps = [];
+        const snap = (l) => steps.push(`${l}: prop=${c.props.hidden} attr=${c.hasAttribute('hidden')}`);
+        snap('false'); cacHidSeen.length = 0;
+        p.state.h = undefined; await settle(); snap('undefined');
+        p.state.h = false; await settle(); snap('false again');
+        p.remove();
+        assert.deepEqual({ steps, seen: cacHidSeen }, {
+            steps: ['false: prop=false attr=false', 'undefined: prop=true attr=true', 'false again: prop=false attr=false'],
+            seen: ['hidden:true', 'hidden:false'],
+        });
+    });
+});

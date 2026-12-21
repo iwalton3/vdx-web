@@ -135,6 +135,9 @@ you have.
 - Setting a prop declared with a built-in name in camelCase (`el.contentEditable = …` on a component that declares
   `contentEditable`) no longer removes the built-in `contenteditable` attribute; it mirrors to `content-editable`
   only.
+- A component prop with a host-applied name and a default (`static props = { hidden: true }`) handed `undefined`
+  from a template keeps its default and its attribute. The attribute was removed and the prop re-read from it as
+  `null`, with a second `propsChanged`.
 - An `each()` or `memoEach()` whose `onReorder` after-hook throws renders the next update in the order asked for.
   The rows had moved, but the list kept the old order on record, so the next update came out wrong (`abc` showed
   `cab`).
