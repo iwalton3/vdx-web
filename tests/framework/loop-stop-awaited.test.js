@@ -160,6 +160,15 @@ describe('loop stop: an awaited loop logs one yield warning', function (it) {
         }
         assert.deepEqual(out, [1, 1]);
     });
+    // Loops a MessageChannel message apart log 1 each in the browser. Under node a loop started from setImmediate
+    // before the idle timer shares the last one's warning (BACKLOG)
+    it('four awaited loops a MessageChannel message apart log 1 each', async () => {
+        const gap = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); });
+        const w = yieldWarns(); const el = document.createElement('lsa-warn-blink'); document.body.append(el); await settle();
+        for (let k = 0; k < 4; k++) { await blink(el, 1001, { on: true }); await gap(); }
+        await settle(); w.off(); el.remove();
+        assert.deepEqual({ warn: w.warn, stop: w.stop }, { warn: 4, stop: 0 });
+    });
     // The cost of the latch, pinned: a yield elsewhere WHILE an awaited loop runs logs nothing more
     it('a burst while an awaited blink is running adds no warning (known)', async () => {
         const w = yieldWarns(); const el = document.createElement('lsa-warn-blink'); document.body.append(el); await settle();
