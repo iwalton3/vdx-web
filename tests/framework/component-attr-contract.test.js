@@ -929,3 +929,57 @@ describe('Component Attribute Contract: a camelCase name nobody owns is written 
         assert.deepEqual(got, { attrs: 'tabindex=0', tabIndex: 0, cleared: '' });
     });
 });
+
+// An explicit undefined before the upgrade is "provided, take the default", as at an early render
+// (registration-timing.test.js: identical markup either side of registration behaves identically)
+cacNbParent('cac-un-p1', v => html`<cac-un-l1 hidden="${v}"></cac-un-l1>`, undefined);
+cacNbParent('cac-un-p2', v => html`<cac-un-l2 fromUnit="${v}"></cac-un-l2>`, undefined);
+cacNbParent('cac-un-p3', v => html`<cac-un-l3 fromUnit="${v}"></cac-un-l3>`, 'V');
+cacNbParent('cac-un-p4', () => html`<cac-un-l4></cac-un-l4>`, 0);
+cacNbParent('cac-un-p5', v => html`<cac-un-e5 hidden="${v}"></cac-un-e5>`, undefined);
+defineComponent('cac-un-e5', class extends Component { static props = { hidden: true }; template() { return html`<s>x</s>`; } });
+
+describe('Component Attribute Contract: undefined handed to a component that registers late', function(it) {
+    const settle = () => new Promise(r => setTimeout(r, 30));
+    const attrs = (el) => [...el.attributes].map(a => `${a.name}=${a.value}`).sort().join(' ');
+    const late = (tag, props) => defineComponent(tag, class extends Component { static props = props; template() { return html`<s>x</s>`; } });
+    it('early, for comparison: hidden="${undefined}" with default true writes the hidden attribute', async () => {
+        const p = mount('cac-un-p5'); await settle();
+        const c = p.querySelector('cac-un-e5'), got = { attr: c.hasAttribute('hidden'), prop: c.props.hidden };
+        p.remove();
+        assert.deepEqual(got, { attr: true, prop: true });
+    });
+    it('hidden="${undefined}" with default true: the hidden attribute after the upgrade (the accessor shadows el.hidden)', async () => {
+        const p = mount('cac-un-p1'); await settle();
+        const c = p.querySelector('cac-un-l1');
+        late('cac-un-l1', { hidden: true }); await settle();
+        const got = { attr: c.hasAttribute('hidden'), prop: c.props.hidden };
+        p.remove();
+        assert.deepEqual(got, { attr: true, prop: true });
+    });
+    it('fromUnit="${undefined}" with default D: from-unit="D" after the upgrade', async () => {
+        const p = mount('cac-un-p2'); await settle();
+        const c = p.querySelector('cac-un-l2');
+        late('cac-un-l2', { fromUnit: 'D' }); await settle();
+        const got = { attrs: attrs(c), prop: c.props.fromUnit };
+        p.remove();
+        assert.deepEqual(got, { attrs: 'from-unit=D', prop: 'D' });
+    });
+    it('a value, then undefined, before the upgrade: the default, mirrored', async () => {
+        const p = mount('cac-un-p3'); await settle();
+        const c = p.querySelector('cac-un-l3');
+        p.state.v = undefined; await settle();
+        late('cac-un-l3', { fromUnit: 'D' }); await settle();
+        const got = { attrs: attrs(c), prop: c.props.fromUnit };
+        p.remove();
+        assert.deepEqual(got, { attrs: 'from-unit=D', prop: 'D' });
+    });
+    it('control: an omitted attribute leaves no from-unit, and the prop is the default', async () => {
+        const p = mount('cac-un-p4'); await settle();
+        const c = p.querySelector('cac-un-l4');
+        late('cac-un-l4', { fromUnit: 'D' }); await settle();
+        const got = { attrs: attrs(c), prop: c.props.fromUnit };
+        p.remove();
+        assert.deepEqual(got, { attrs: '', prop: 'D' });
+    });
+});

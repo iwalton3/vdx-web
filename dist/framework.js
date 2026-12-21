@@ -337,8 +337,7 @@ function moveNode(node,parent,before=null){if (!node.isConnected||!parent.isConn
 if (HAS_MOVE_BEFORE&&!forceMoveFallback){try{parent.moveBefore(node,before);return;}catch (_){}}
 const doc=node.ownerDocument;const active=doc.activeElement;const hadFocus=active&&active!==doc.body&&node.contains(active);parent.insertBefore(node,before);if (hadFocus&&doc.activeElement!==active&&active.isConnected){active.focus({preventScroll:true});}}
 function moveNodeAfter(ref,node){moveNode(node,ref.parentNode,ref.nextSibling);}
-const pending=new WeakMap();function recordPendingProp(el,name,value){let map=pending.get(el);if (value===undefined){if (map) map.delete(name);return;}
-if (!map) pending.set(el,map=new Map());map.set(name,value);}
+const pending=new WeakMap();function recordPendingProp(el,name,value){let map=pending.get(el);if (!map) pending.set(el,map=new Map());map.set(name,value);}
 function takePendingProps(el){const map=pending.get(el);if (map) pending.delete(el);return map;}
 const pendingAttrUpdates=new Map();const commitPasses=[];const appliedFormValues=new WeakMap();const boundTextValues=new WeakMap();function isRule1Field(el){return el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&el.type!=='checkbox'&&el.type!=='radio'&&el.type!=='range');}
 const boundSelectValues=new WeakMap();const reappliedSelectValue=(v)=>!nullish(v)&&v!=='';function applySelectValue(el,value){let b=boundSelectValues.get(el);if (!b){b={value};boundSelectValues.set(el,b);if (typeof MutationObserver!=='undefined'){new MutationObserver(()=>{if (reappliedSelectValue(b.value)&&el.value!==String(b.value)){el.value=b.value;}}).observe(el,{childList:true,subtree:true,attributes:true,attributeFilter:['value']});}}
@@ -583,7 +582,7 @@ if (typeof el.propsChanged==='function'){const gen=el._connectGen;let failed=fal
 if (failed) throw first;}};const deliver=(el,changes)=>{if (el._propBatch) el._propBatch.push(...changes);else notifyProps(el,changes);};const settleProps=(el)=>{if (el._propsVersion){el._propsVersion.v++;trigger(el._propsVersion,'v');if (el._isMounted&&el._hasRenderError) scheduleRender(el);}
 if (el._onProps) for (const fn of el._onProps) fn();};const isDeclared=(propName)=>isDeliverableProp(options,propName);return{propAttrNames,attrToProp,resolveIncoming,mirrorAttribute,writeProp,commitProp,notifyProps,deliver,settleProps,isDeclared,observedAttributes:[...attrToProp.keys()]};}
 function parseAttributes(el,options,spec){const pending=takePendingProps(el);if (options.props){for (const propName of Object.keys(options.props)){if (propName==='style'){continue;}
-if (pending&&pending.has(propName)){spec.commitProp(el,propName,pending.get(propName));continue;}
+if (pending&&pending.has(propName)){spec.commitProp(el,propName,spec.resolveIncoming(propName,pending.get(propName)));continue;}
 if (Object.prototype.hasOwnProperty.call(el.props,propName)){continue;}
 if (propName in el&&el[propName]!==undefined&&el[propName]!==options.props[propName]){spec.writeProp(el,propName,el[propName]);continue;}
 const attrValue=el.getAttribute(spec.propAttrNames.get(propName));if (attrValue!==null){spec.writeProp(el,propName,attrValue);}else if (!(propName in el.props)){spec.writeProp(el,propName,options.props[propName]);}}}
