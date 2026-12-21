@@ -48,7 +48,7 @@ describe('Kebab-Case Attributes', function(it) {
         document.body.removeChild(container);
     });
 
-    it('kebab-case attribute wins over legacy form when both present', () => {
+    it('with both present, the kebab form binds and the lowercase form does not', () => {
         defineComponent('kebab-priority-test', {
             props: {
                 fromUnit: 'gallons'
