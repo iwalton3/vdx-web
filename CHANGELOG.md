@@ -39,10 +39,11 @@ you have.
   nothing: every check always runs. A name read in an ordinary slot is no longer reported. State
   copied outside a hand-written `contain()` and used inside it is reported, `c1-capture`: an error for the plain
   mistake (`const n = this.state.n`), else a warning ([optimization.md](docs/optimization.md#captured-names)).
-- **An unquoted attribute value keeps its `/`**, as in HTML: it ends only at whitespace or `>`. `href=/docs`
-  used to become `href="" docs=""`, `href=a/b` became `href="a" b=""`, `<a href=/>x</a>` closed the `<a>`, and
-  `href=/docs/${x}` lost the slot. `<img src=a.png/>` now gets `src="a.png/"`, as a browser does: write
-  `<img src=a.png />` or quote it. `<br/>` and `<input value=${x}/>` are unchanged.
+- **A `/` inside an unquoted attribute value is text**, as in HTML. `href=/docs` used to become
+  `href="" docs=""`, `href=a/b` became `href="a" b=""`, and `href=/docs/${x}` lost the slot. A `/` directly before
+  `>` still closes the tag after any unquoted value, as in 1.3, so `<a href=/>` is `href=""` and `<a href=/docs/>`
+  is `href="/docs"` (a browser would keep that `/`): quote a value that ends in `/`. `<br/>`, `<img src=a.png/>`
+  and `<input value=${x}/>` are unchanged.
 - **A `${}` after a bare attribute throws**: `<input disabled ${x}>`, `<x-c flag ${x}>`. The slot used to become
   that attribute's whole value, so `<input disabled ${false}>` rendered an enabled input. Write
   `disabled="${x}"`. The error is thrown when the template is built, so it is a logged render error; the

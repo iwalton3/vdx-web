@@ -1,6 +1,7 @@
 /**
  * Parser edges, as rendered DOM: what lib/core/html-parser.js makes of a template, checked against what
- * HTML's own tokenizer does with the same text.
+ * HTML's own tokenizer does with the same text. One difference on purpose: `/>` after an unquoted value closes the
+ * tag (owner, 2026-12-20: "`/>` always closes"), where HTML keeps the `/` in the value.
  */
 import { describe, assert } from './test-runner.js';
 import { defineComponent, Component, html, flushSync } from '../../lib/framework.js';
@@ -15,7 +16,7 @@ function render(tpl) {
 }
 
 describe('Parser edges: an unquoted attribute value', function(it) {
-    it('keeps its / - it ends only at whitespace or > (HTML)', () => {
+    it('keeps a / that is not before > - it ends only at whitespace or > (HTML)', () => {
         const x = 'intro';
         const got = {};
         for (const [k, tpl] of [
@@ -32,15 +33,35 @@ describe('Parser edges: an unquoted attribute value', function(it) {
         assert.deepEqual(got, {
             '/docs': { href: '/docs', attrs: 1, text: 'x' },
             'a/b': { href: 'a/b', attrs: 1, text: 'x' },
-            '/': { href: '/', attrs: 1, text: 'x' },
+            '/': { href: '', attrs: 1, text: '' },
             '/docs/${x}': { href: '/docs/intro', attrs: 1, text: 'x' },
         });
     });
     it('a self-closing tag after a value is unchanged: <br/>, <div/>, <input value=${x}/>', () => {
         const { el, q } = render(() => html`<p>a<br/>b</p><div/><input value=${'v'}/><span>after</span>`);
-        const got = { br: !!q('p br'), p: q('p').textContent, input: q('input').value, span: q('span').textContent };
+        const got = { br: !!q('p br'), p: q('p').textContent, input: q('input').value, span: q('span').textContent,
+            divNext: q('div').nextElementSibling === q('input'), inputNext: q('input').nextElementSibling === q('span') };
         el.remove();
-        assert.deepEqual(got, { br: true, p: 'ab', input: 'v', span: 'after' });
+        assert.deepEqual(got, { br: true, p: 'ab', input: 'v', span: 'after', divNext: true, inputNext: true });
+    });
+    it('/> closes after any unquoted value: literal, mixed, on a component, type=checkbox/, src=a.png/', () => {
+        const x = 'v', got = {};
+        for (const [k, tpl, sel, attr] of [
+            ['lit', () => html`<div title=av/><span>s</span>`, 'div', 'title'],
+            ['mixed', () => html`<div title=a${x}/><span>s</span>`, 'div', 'title'],
+            ['comp', () => html`<pe-x b=c/><pe-x b=d/><span>s</span>`, 'pe-x', 'b'],
+        ]) {
+            const { el, q } = render(tpl);
+            const n = q(sel);
+            got[k] = { v: n.getAttribute(attr), next: n.nextElementSibling && n.nextElementSibling.tagName.toLowerCase() };
+            el.remove();
+        }
+        { const { el, q } = render(() => html`<input type=checkbox/>`); got.checkbox = q('input').type; el.remove(); }
+        { const { el, q } = render(() => html`<img src=a.png/>`); got.img = q('img').getAttribute('src'); el.remove(); }
+        assert.deepEqual(got, {
+            lit: { v: 'av', next: 'span' }, mixed: { v: 'av', next: 'span' }, comp: { v: 'c', next: 'pe-x' },
+            checkbox: 'checkbox', img: 'a.png',
+        });
     });
     it('a form feed is whitespace (HTML): it ends a value, and after a bare attribute it throws as a space does', () => {
         const { el, q } = render(() => html`<a href=/docs\fid=x>t</a>`);

@@ -282,6 +282,7 @@ for (const [name, body] of MIN_ROWS) {
     // textarea where HTML closes it. Once that is fixed this is read as it looks; find another misread.
     tpl('what the framework reads otherwise than it looks: as written (Astra 1)', '<textarea>t</textarea junk>A  B<!--gone--></p>');
     tpl('a template the framework refuses', '<p  ?x="${a}">  </p>');
+    tpl('a / before a space and > in an unquoted value: dropping the space would self-close it', '<a href=x/ >t</a>  <b>u</b>');
     tpl('a comment whose going would change what is read stays, the rest is done', '<p>a  <b  c=<!--x--></b></p>', minify('x=html`<p>a  <b  c=<!--x--></b></p>`').slice(7, -1));
     tpl('a tag that only ends in html is another function (F7)', '<!--note-->A  B', '<!--note-->A  B', 'myhtml');
     tpl('a method named html is another function', '<!--note-->A  B', '<!--note-->A  B', 'o.html');
