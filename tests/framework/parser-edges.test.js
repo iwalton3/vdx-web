@@ -134,4 +134,20 @@ describe('Parser edges: a < in text', function(it) {
         } finally { console.error = oe; }
         assert.deepEqual(got, { space: '1 &lt; 2 v y', digit: 'x &lt;2 v', eq: 'a &lt;= v', tag: 'a <b>v</b>', comment: 'a  v' });
     });
+    it('is text at the end of a static string: before a ${}, and at the template\'s end', () => {
+        const x = 'v', got = {}, oe = console.error;
+        console.error = () => {};
+        try {
+            for (const [k, tpl] of [
+                ['slot', () => html`<p>1 <${x}</p>`],
+                ['slots', () => html`<p>${x}<${x}</p>`],
+                ['end', () => html`<p>a</p>a <`],
+            ]) {
+                const { el } = render(tpl);
+                got[k] = el.innerHTML.replace(/<!--[^>]*-->/g, '');
+                el.remove();
+            }
+        } finally { console.error = oe; }
+        assert.deepEqual(got, { slot: '<p>1 &lt;v</p>', slots: '<p>v&lt;v</p>', end: '<p>a</p>a &lt;' });
+    });
 });
