@@ -167,6 +167,11 @@ import './vdx/ui/overlay/dialog.js';
 
 All components use the `cl-` prefix (Component Library).
 
+The components import `../../lib/framework.js`, and a page loads one framework copy
+([bundles.md](bundles.md#available-bundles)): the one those imports resolve to. Serve `lib/`, or put the
+`dist/` bundles at those paths; never load `dist/framework.js` and `lib/framework.js` both. A second copy logs a
+console warning.
+
 ## Theming & Dark Mode
 
 The component library uses CSS custom properties (variables) for theming. All components automatically support light and dark themes.

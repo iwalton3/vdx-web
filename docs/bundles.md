@@ -45,6 +45,11 @@ Complete framework bundle including:
 <my-app></my-app>
 ```
 
+**One copy per page.** A page loads one framework copy: `dist/framework.js` or `lib/framework.js`, never both.
+A second copy keeps its own component registry and write counter, so components from one are not ordered with
+the other's; it logs a console warning when it loads. A page that uses cl-* components uses the copy their
+`../../lib/framework.js` imports resolve to: serve `lib/`, or put the `dist/` bundles at those paths.
+
 ### router.js (~<span data-measure="router-raw">13</span> KB)
 Router library for client-side routing:
 - Hash-based routing (default)

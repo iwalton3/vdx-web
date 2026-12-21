@@ -15,7 +15,11 @@ describe('dist bundle', function(it) {
     it('renders through /dist/framework.js, not lib/', async () => {
         // A second copy of the framework in the page: its own registry, its
         // own reactivity. Tag names must not collide with anything lib/ owns.
-        const F = await import('/dist/framework.js');
+        const warns = [], ow = console.warn;
+        console.warn = (...a) => { warns.push(String(a[0])); };
+        let F;
+        try { F = await import('/dist/framework.js'); } finally { console.warn = ow; }
+        assert.equal(warns.filter(w => w.includes('second copy of the framework')).length, 1, JSON.stringify(warns));
         const { Component, defineComponent, html, when, each, contain, nextRender, flushSync } = F;
 
         class DistChild extends Component {

@@ -138,6 +138,10 @@ you have.
 - A component prop with a host-applied name and a default (`static props = { hidden: true }`) handed `undefined`
   from a template keeps its default and its attribute. The attribute was removed and the prop re-read from it as
   `null`, with a second `propsChanged`.
+- A second framework copy on a page (`lib/` and `dist/`, or two paths) logs one console warning when it loads. A
+  page loads one copy; cl-* components use the one their `../../lib/framework.js` imports resolve to
+  ([bundles.md](docs/bundles.md)). Two copies keep two registries and two write counters, so a write from one could
+  land after a newer one from the other.
 - An `each()` or `memoEach()` whose `onReorder` after-hook throws renders the next update in the order asked for.
   The rows had moved, but the list kept the old order on record, so the next update came out wrong (`abc` showed
   `cab`).
