@@ -158,7 +158,7 @@ export class ShopCartPage extends Component {
                                 label="Proceed to Checkout"
                                 severity="primary"
                                 icon="→"
-                                iconPos="right"
+                                iconpos="right"
                                 class="checkout-btn"
                                 on-click="proceedToCheckout">
                             </cl-button>

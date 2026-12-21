@@ -39,13 +39,25 @@ class BadgeHost extends Component {
 }
 defineComponent('badge-host', BadgeHost);
 
-// An all-lowercase prop binds in any case (attribute names ignore case): no finding
+// A prop is its own spelling or its kebab form, nothing else: an all-lowercase prop in another case is no prop
 class UiPos extends Component {
     static props = { iconpos: 'left' };
     template() { return html`<i></i>`; }
 }
 defineComponent('ui-pos', UiPos);
-export const uiPosUse = () => html`<ui-pos iconPos="right"></ui-pos><ui-pos iconpos="right"></ui-pos>`;
+export const uiPosUse = () => html`<ui-pos iconpos="right"></ui-pos>
+    <ui-pos iconPos="right"></ui-pos>`; // LINT-EXPECT: t5-props /no prop "iconPos" - write "iconpos"$/
+
+// A built-in name is the built-in only in its HTML spelling; another case is a prop the tag must declare
+class UiTab extends Component {
+    static props = { tabIndex: 0 };
+    template() { return html`<i></i>`; }
+}
+defineComponent('ui-tab', UiTab);
+export const uiTabUse = () => html`<ui-tab tabindex="1"></ui-tab><ui-tab tabIndex="${1}"></ui-tab>
+    <ui-badge tabIndex="${1}"></ui-badge> <!-- LINT-EXPECT: t5-props -->
+    <ui-badge TabIndex="1"></ui-badge> <!-- LINT-EXPECT: t5-props -->
+    <ui-badge MaxCount="x" maxCount="${1}"></ui-badge>`; // LINT-EXPECT: t5-props /no prop "MaxCount" - write "maxCount" or "max-count"$/
 
 // The lint maps a name to a prop with the runtime's own converter: `step-2` is not step2's attribute
 class UiStep extends Component {

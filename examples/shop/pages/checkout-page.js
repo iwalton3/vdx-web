@@ -407,7 +407,7 @@ export class ShopCheckoutPage extends Component {
                                     label="Continue"
                                     severity="primary"
                                     icon="→"
-                                    iconPos="right"
+                                    iconpos="right"
                                     on-click="nextStep">
                                 </cl-button>
                             `, html`

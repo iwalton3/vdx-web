@@ -908,11 +908,10 @@ function callArgRanges(text, open) {
     return null;
 }
 
-/** Does an attribute name map to a declared prop under the runtime's rules? The prop's own spelling, its
- *  kebab-case, or any case of an all-lowercase prop (`iconPos` for `iconpos`: attribute names ignore case).
- *  Since 1.4 the smushed-lowercase `fromunit` binds nothing for `fromUnit`. */
+/** Does an attribute name map to a declared prop under the runtime's rules? The prop's own spelling or its
+ *  kebab-case, nothing else: `fromunit` is not fromUnit's, and `iconPos` is not iconpos's. */
 function attrMatchesProp(attrName, props) {
-    return props.has(attrName) || props.has(kebabToCamel(attrName)) || props.has(attrName.toLowerCase());
+    return props.has(attrName) || props.has(kebabToCamel(attrName));
 }
 
 /** Reconstruct the source attribute name for an event definition. */
@@ -1174,7 +1173,8 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                 if (def && def.xModel !== undefined) continue;      // injected by x-model
                 if (!/^[A-Za-z][\w-]*$/.test(attrName)) continue;   // marker/dynamic name
                 const lower = attrName.toLowerCase();
-                if (GLOBAL_HTML_ATTRS.has(lower)) continue;
+                // A built-in only in its HTML spelling: `tabIndex` on a tag that does not declare it is no prop
+                if (attrName === lower && GLOBAL_HTML_ATTRS.has(lower)) continue;
                 if (/^(data-|aria-|json-)/.test(lower)) continue;
                 if (attrMatchesProp(attrName, target.props)) continue;
 
@@ -1182,9 +1182,12 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                     '[\\s"\'<]' + escapeRegex(attrName) + '[\\s=>/]');
                 const declared = [...target.props].sort().slice(0, 8).join(', ');
                 const lowered = [...target.props].find(p => p.toLowerCase() === lower);
-                report(line, 't5-props', 'warn', lowered
-                    ? `<${tag}> has no prop "${attrName}": since 1.4 the lowercase form binds nothing - write "${toKebabCase(lowered)}"`
-                    : `<${tag}> has no prop "${attrName}" - declared props: ${declared}${target.props.size > 8 ? ', ...' : ''}`);
+                const spellings = lowered && [...new Set([lowered, toKebabCase(lowered)])].map(s => `"${s}"`).join(' or ');
+                report(line, 't5-props', 'warn', !lowered
+                    ? `<${tag}> has no prop "${attrName}" - declared props: ${declared}${target.props.size > 8 ? ', ...' : ''}`
+                    : attrName === lower
+                        ? `<${tag}> has no prop "${attrName}": since 1.4 the lowercase form binds nothing - write "${toKebabCase(lowered)}"`
+                        : `<${tag}> has no prop "${attrName}" - write ${spellings}`);
             }
         };
 
