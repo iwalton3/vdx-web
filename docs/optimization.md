@@ -245,6 +245,9 @@ standalone CLI), and neither fails the run unless `--fail-on` names the check:
   `removeEventListener`, a handler-equality check — has to hold on to the copy.
   Pass `this.method` directly. A function-valued class *field* is not
   auto-bound, so binding one is legitimate and is not flagged.
+- **t15-attr-slot** (error) — a `${}` after a bare attribute (`<input disabled ${x}>`) or where an
+  attribute name goes (`<div ${x}>`). The template throws when it renders. Reported at the template's
+  first line, with the tag and attribute.
 
 Template HTML is parsed with the framework's own parser (`htmlParse`), so event
 name and modifier parsing (`on-status-change-prevent` → event `status-change` +
@@ -275,7 +278,9 @@ return html`<button on-click="attachedAtRuntime">OK</button>`;
 Further down in a template's text the comment goes in a `${}`. That `${}` is a slot: it shows nothing, but
 between a component's tags it is **one more child** (`this.props.children.length` counts it). Where a
 component counts or indexes its children, use the form above, or move that element into a template of
-its own.
+its own. It is content, so it cannot go inside a tag: there it is a `${}` in an attribute's place, and the
+template throws (`t15-attr-slot`). Put it above the tag, with the attribute on the tag's first line, or
+above the template.
 
 ```javascript
 html`<div>

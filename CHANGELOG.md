@@ -47,10 +47,11 @@ you have.
 - **A `${}` after a bare attribute throws**: `<input disabled ${x}>`, `<x-c flag ${x}>`. The slot used to become
   that attribute's whole value, so `<input disabled ${false}>` rendered an enabled input. Write
   `disabled="${x}"`. The error is thrown when the template is built, so it is a logged render error; the
-  template lint does not report it.
+  template lint reports it, `t15-attr-slot`.
 - **A `${}` where an attribute name goes throws**: `<div ${x}>`, `<div id=a ${x}>`. It used to be dropped with a
   console warning; VDX has no attribute spread. (The session's decision, for consistency with the bare-attribute
-  throw above; run `2026-12-20-v1-4-pre-bind`.)
+  throw above; run `2026-12-20-v1-4-pre-bind`.) The template lint reports it, `t15-attr-slot`. A suppression
+  slot `${/* vdx-lint-disable-next-line … */ ''}` is such a `${}` inside a tag: put it above the tag.
 - **`componentlib.d.ts` types more, and three things that compiled stop compiling.** It types `reset(name?)` and
   `state` on the cl-* tags that have them, the six tags it lacked (`cl-otp`, `cl-rating`, `cl-segmented`,
   `cl-code-editor`, `cl-inplace`, `cl-code-runner`), `cl-segmented`'s options as it reads them, and
@@ -134,6 +135,8 @@ you have.
   filtered as you type). A top-level state field (`this.state.shown`) or, in a store or module, `.value`
   and `dispose()` ([performance.md](docs/performance.md#heavy-readers-a-lagging-copy)). Nothing in the
   framework bundle changes.
+- The template lint reports `t15-attr-slot`, an error: a `${}` after a bare attribute or where an attribute name
+  goes, which throws when the template renders. It is reported at the template's first line.
 - `optimize.js --lint-only --fail-on <checks>`: findings of those checks fail the run whatever their level.
 - **The warning at define moved to the build's lint.** A prop, class field or `this.<name> =` write named
   after a framework internal (`_isMounted`, `_ready`, ...) is reported by `optimize.js --lint-only` as

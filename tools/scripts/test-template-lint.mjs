@@ -35,7 +35,7 @@ const registry = buildRegistry(entries);
 const SEVERITY = { 't0-scan': 'error', 't1-handler': 'error', 't2-xmodel': 'error', 't3-refs': 'warn', 't4-modifiers': 'error',
     't5-props': 'warn', 't6-events': 'info', 't6-prop-docs': 'warn', 't7-binding': 'error', 't8-list-control': 'warn',
     't9-list-item': 'error', 't10-inline-events': 'error', 't11-attr-stringify': 'warn', 't12-manual-bind': 'warn',
-    't13-bool-false': 'error', 't14-bool-string': 'warn' };
+    't13-bool-false': 'error', 't14-bool-string': 'warn', 't15-attr-slot': 'error' };
 
 let failures = 0;
 let checked = 1;

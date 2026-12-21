@@ -168,7 +168,9 @@ does and what catches it. The static check is `node tools/template-lint.js <dirs
 - `x-model="items.${i}.name"` (a `${}` in the path) -> throws; bind a row with `value="${...}"` + an
   `on-input`/`on-change` handler (`t2-xmodel`)
 - `<input disabled ${x}>` (a `${}` after a bare attribute) -> `disabled="${x}"`; throws
+  (`t15-attr-slot`)
 - `<div ${x}>` (a `${}` where an attribute name goes; no spread) -> one attribute per value; throws
+  (`t15-attr-slot`)
 - `JSON.stringify()` into a prop -> pass the object (`t11-attr-stringify`)
 - `this.method.bind(this)` -> `this.method`, already bound (`t12-manual-bind`)
 - `disabled="false"` on a boolean attribute or a flag prop -> `disabled="${false}"` or omit

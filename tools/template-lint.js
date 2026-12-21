@@ -41,7 +41,8 @@ import { notUtf8 } from './parse-check.js';
 
 /** Every check of this lint, for a flag that names one. */
 export const CHECK_IDS = ['t0-scan', 't1-handler', 't2-xmodel', 't3-refs', 't4-modifiers', 't5-props', 't6-events', 't6-prop-docs', 't7-binding',
-    't8-list-control', 't9-list-item', 't10-inline-events', 't11-attr-stringify', 't12-manual-bind', 't13-bool-false', 't14-bool-string'];
+    't8-list-control', 't9-list-item', 't10-inline-events', 't11-attr-stringify', 't12-manual-bind', 't13-bool-false', 't14-bool-string',
+    't15-attr-slot'];
 
 // =============================================================================
 // Source scanning utilities
@@ -817,7 +818,7 @@ export const ALL_CHECKS = new Set([
     't1-handler', 't2-xmodel', 't3-refs', 't4-modifiers', 't5-props',
     't6-events', 't6-prop-docs', 't7-binding', 't8-list-control',
     't9-list-item', 't10-inline-events', 't11-attr-stringify', 't12-manual-bind',
-    't13-bool-false', 't14-bool-string',
+    't13-bool-false', 't14-bool-string', 't15-attr-slot',
 ]);
 
 // HTML boolean attributes. A literal ="false" on one of these names is wrong
@@ -988,6 +989,15 @@ export function lintTemplates(source, filePath, registry, options = {}) {
     suppressed = suppressions(source);
     for (const tpl of templates) {
         tpl.tree = parseTemplate(tpl.parts.map(p => source.slice(p.start, p.end)));
+        // The tolerant parse reads through a ${} where an attribute name may come; the render throws there (A5)
+        if (tpl.tree && on('t15-attr-slot')) {
+            const texts = tpl.parts.map(p => source.slice(p.start, p.end));
+            try { htmlParse(cooked(texts) || texts.map(t => (cooked([t]) || [t])[0])); } catch (e) {
+                if (/\[VDX\] a \$\{\.\.\.\} value (after the bare attribute|where an attribute name was expected)/.test(e.message)) {
+                    report(lineOf(tpl.start), 't15-attr-slot', 'error', `${e.message.replace('[VDX] ', '')} - this throws when the template renders`);
+                }
+            }
+        }
         placesIn(tpl.tree, tpl.exprs.length).forEach((place, k) => { tpl.exprs[k].inTag = place !== 'content'; });
     }
 
