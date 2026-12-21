@@ -172,6 +172,9 @@ does and what catches it. The static check is `node tools/template-lint.js <dirs
 - `<div ${x}>` (a `${}` where an attribute name goes; no spread) -> one attribute per value; throws
   (`t15-attr-slot`)
 - `JSON.stringify()` into a prop -> pass the object (`t11-attr-stringify`)
+- A capital in an attribute name on a native HTML element (`<div tabIndex>`, `<label htmlFor>`,
+  `<div ariaLabel>`) -> the platform spelling: `tabindex`, `for`, `aria-label` (`t16-native-case`).
+  The runtime converts nothing; SVG and MathML are not judged
 - `this.method.bind(this)` -> `this.method`, already bound (`t12-manual-bind`)
 - `disabled="false"` on a boolean attribute or a flag prop -> `disabled="${false}"` or omit
   (`t13-bool-false`). Literal text is HTML, so the flag is ON; on a component it arrives as the

@@ -36,14 +36,14 @@ import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
 import { htmlParse } from '../lib/core/html-parser.js';
-import { kebabToCamel, toKebabCase } from '../lib/core/constants.js';
+import { kebabToCamel, toKebabCase, SVG_TAG_CASE } from '../lib/core/constants.js';
 import { tokenize, allTokens, templates as templateTokens, TokenizeError, cooked } from './js-tokens.js';
 import { notUtf8 } from './parse-check.js';
 
 /** Every check of this lint, for a flag that names one. */
 export const CHECK_IDS = ['t0-scan', 't1-handler', 't2-xmodel', 't3-refs', 't4-modifiers', 't5-props', 't6-events', 't6-prop-docs', 't7-binding',
     't8-list-control', 't9-list-item', 't10-inline-events', 't11-attr-stringify', 't12-manual-bind', 't13-bool-false', 't14-bool-string',
-    't15-attr-slot'];
+    't15-attr-slot', 't16-native-case'];
 
 // =============================================================================
 // Source scanning utilities
@@ -819,7 +819,7 @@ export const ALL_CHECKS = new Set([
     't1-handler', 't2-xmodel', 't3-refs', 't4-modifiers', 't5-props',
     't6-events', 't6-prop-docs', 't7-binding', 't8-list-control',
     't9-list-item', 't10-inline-events', 't11-attr-stringify', 't12-manual-bind',
-    't13-bool-false', 't14-bool-string', 't15-attr-slot',
+    't13-bool-false', 't14-bool-string', 't15-attr-slot', 't16-native-case',
 ]);
 
 // HTML boolean attributes. A literal ="false" on one of these names is wrong
@@ -873,6 +873,15 @@ const GLOBAL_HTML_ATTRS = new Set([
 // Tag must look like a well-formed custom-element name (also rejects
 // dynamic-tag leftovers containing slot markers)
 const CUSTOM_TAG_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)+$/;
+
+// T16: a template's root tags that are SVG content on their own (a slot rendered inside an <svg>). Only names
+// no HTML element has; the parser lowercases tags.
+const SVG_ONLY_TAGS = new Set(['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'g', 'defs',
+    'use', 'stop', 'mask', 'pattern', 'symbol', 'marker', 'filter', 'text', 'tspan', 'desc', 'metadata',
+    'animate', 'set', 'mpath', 'view', 'switch',
+    ...SVG_TAG_CASE.keys()]);   // the mixed-case names: linearGradient, clipPath, feGaussianBlur, ...
+// T16's suggestion where the platform name is not the lowercased one
+const NATIVE_SPELLING = { className: 'class', htmlFor: 'for' };
 
 function escapeRegex(s) {
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -1326,9 +1335,27 @@ export function lintTemplates(source, filePath, registry, options = {}) {
             }
         };
 
-        const walk = (node) => {
+        // ---- T16: a capital letter in an attribute name on a native HTML element ----
+        // Owner (2026-12-21): "Platform spelling, lint the rest" - no conversion at runtime, so a native
+        // element takes the HTML spelling. `foreign` is SVG/MathML, where case is part of the name.
+        const checkNativeCase = (node, foreign) => {
+            if (foreign || !node.tag || CUSTOM_TAG_RE.test(node.tag)) return;
+            for (const attrName of Object.keys(node.attrs || {})) {
+                if (!/^[A-Za-z][\w-]*$/.test(attrName) || !/[A-Z]/.test(attrName)) continue;
+                const fix = NATIVE_SPELLING[attrName] || (/^(aria|data)[A-Z]/.test(attrName) ? toKebabCase(attrName) : attrName.toLowerCase());
+                report(locate('t16:' + attrName, '[\\s"\'<]' + escapeRegex(attrName) + '[\\s=>/]'), 't16-native-case', 'error',
+                    `<${node.tag} ${attrName}>: a native element takes the platform's spelling - write "${fix}"`);
+            }
+        };
+
+        const walk = (node, foreign = false, root = false) => {
             if (!node) return;
+            let childForeign = foreign;
             if (node.type === 'element') {
+                const tag = node.tag;
+                const svg = foreign || tag === 'svg' || tag === 'math' || (root && SVG_ONLY_TAGS.has(tag));
+                childForeign = svg && tag !== 'foreignobject';
+                if (on('t16-native-case')) checkNativeCase(node, svg);
                 if (node.tag) enterElement(node.tag);
                 if (node.events) {
                     for (const [eventName, defChain] of Object.entries(node.events)) {
@@ -1379,9 +1406,9 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                     }
                 }
             }
-            if (node.children) for (const child of node.children) walk(child);
+            if (node.children) for (const child of node.children) walk(child, childForeign, node.type === 'fragment');
         };
-        walk(tree);
+        walk(tree, false, false);
 
         // ---- T8: raw .map()/conditional returning html`` in a content slot ----
         // each() builds the keyed placeholder nodes the renderer needs; a bare

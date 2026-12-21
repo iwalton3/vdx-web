@@ -249,6 +249,12 @@ standalone CLI), and neither fails the run unless `--fail-on` names the check:
 - **t15-attr-slot** (error) — a `${}` after a bare attribute (`<input disabled ${x}>`) or where an
   attribute name goes (`<div ${x}>`). The template throws when it renders. Reported at the template's
   first line, with the tag and attribute.
+- **t16-native-case** (error) — a capital letter in an attribute name on a native HTML element
+  (`<div tabIndex>`, `<label htmlFor>`, `<div ariaLabel>`, also `<input maxLength=5>`, which HTML
+  itself accepts). A native element takes the platform's spelling and the runtime converts nothing;
+  the message gives it (`class`, `for`, `aria-label`, `data-foo-bar`, otherwise the lowercased name).
+  SVG and MathML are not judged, inside an `<svg>`/`<math>` or as a template's root SVG-only tag;
+  `<foreignObject>`'s content is HTML again.
 
 Template HTML is parsed with the framework's own parser (`htmlParse`), so event
 name and modifier parsing (`on-status-change-prevent` → event `status-change` +
