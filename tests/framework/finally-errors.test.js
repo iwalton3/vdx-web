@@ -2,6 +2,7 @@
 // windowing controller's flushThen): the first error reaches the caller, a later one goes to a timer.
 import { describe, assert } from '/tests/framework/test-runner.js';
 import { defineComponent, html, each, memoEach, Component, flushSync } from '/lib/framework.js';
+import { createWindowing } from '/lib/windowing.js';
 
 const settle = () => new Promise(r => setTimeout(r, 30));
 const watch = () => {
@@ -113,5 +114,52 @@ describe('finally blocks keep the error in flight', function(it) {
         el.remove();
        
         assert.equal(got, JSON.stringify({ threw: 'setter fault', timer: [], attr: true }));
+    });
+
+    // A thrown falsy value is still a throw: the flag beside the error says whether one was caught
+    const hookThrowsZero = async (tag, list) => {
+        defineComponent(tag, class extends Component {
+            constructor(p) { super(p); this.state = { rows: ['a', 'b', 'c'] }; }
+            template() {
+                return html`<ul>${list(this.state.rows, r => html`<li>${r}</li>`, r => r,
+                    { onReorder: () => () => { throw 0; } })}</ul>`;
+            }
+        });
+        const el = document.createElement(tag); document.body.appendChild(el); await settle();
+        const w = watch();
+        try { flushSync(() => { el.state.rows = ['c', 'a', 'b']; }); } catch (e) { /* logged */ }
+        await settle(); w.off(); el.remove();
+        return { logged: w.logged.length, timer: w.errs.length };
+    };
+    it('keyed reorder, each(): an after-hook that throws 0 is reported, not swallowed', async () => {
+        assert.deepEqual(await hookThrowsZero('fin-err-z1', each), { logged: 1, timer: 0 });
+    });
+    it('keyed reorder, memoEach(): an after-hook that throws 0 is reported, not swallowed', async () => {
+        assert.deepEqual(await hookThrowsZero('fin-err-z2', memoEach), { logged: 1, timer: 0 });
+    });
+    it('windowing: a drain that throws 0 reaches the scrollToIndex() caller', async () => {
+        let armed = false;
+        defineComponent('fin-err-z3-kid', class extends Component {
+            static props = { n: 0 };
+            propsChanged() { if (armed) throw 0; }
+            template() { return html`<s>${this.props.n}</s>`; }
+        });
+        defineComponent('fin-err-z3-par', class extends Component {
+            constructor(p) { super(p); this.state = { n: 0 }; }
+            template() { return html`<fin-err-z3-kid n="${this.state.n}"></fin-err-z3-kid>`; }
+        });
+        defineComponent('fin-err-z3-list', class extends Component {
+            constructor(p) { super(p); this.win = createWindowing(this, { itemHeight: 50, buffer: 0, count: () => 200, fallbackHeight: 200 }); }
+            unmounted() { this.win.destroy(); }
+            template() { return html`<div style="height:${this.win.totalHeight}px"></div>`; }
+        });
+        const el = document.createElement('fin-err-z3-list'); el.style.cssText = 'display:block;height:200px;overflow-y:auto;position:relative;';
+        document.body.appendChild(el);
+        const bad = document.createElement('fin-err-z3-par'); document.body.appendChild(bad); await settle();
+        const w = watch(); let threw = 'nothing';
+        armed = true; bad.state.n = 1;
+        try { el.win.scrollToIndex(20); } catch (e) { threw = e; }
+        armed = false; await settle(); w.off(); el.remove(); bad.remove();
+        assert.equal(threw, 0);
     });
 });
