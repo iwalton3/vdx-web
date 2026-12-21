@@ -672,6 +672,14 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   (`this.hidden = false`) or ran a nested `flushSync()`: the prop and the attribute disagreed, and
   the element stayed hidden while the parent said visible. Unchanged from 1.2; fixed in 1.4, for both
   triggers.
+- `undefined` from a template on such a prop with a default (`static props = { hidden: true }`) removed
+  the attribute, and the prop was re-read from it as `null`. Fixed in 1.4: the prop keeps its default
+  and the attribute shows it.
+- A built-in name declared in camelCase (`contentEditable`) is an ordinary prop in 1.4: a JS write
+  mirrors to `content-editable` and never touches the built-in `contenteditable` (it used to remove
+  it). A template's write still sets the built-in attribute, which shows the template's latest value
+  even when the component's handler moves the prop. Declare the HTML spelling (`contenteditable`) for
+  the built-in.
 - Known in 1.4: a third-party owner (a custom element that is not a VDX component) whose `hidden`
   setter runs a nested `flushSync()` still ends with the older attribute.
 - Measured on: not measured.
