@@ -56,7 +56,23 @@ you have.
   `setAttribute` or in a template. It was accepted for reading since 1.0. Write `from-unit`, or `fromUnit` in a
   template; `t5-props` reports the lowercase form in a template. A static page writing `labelPosition="left"` on
   `cl-toggle` gets `labelposition` from the browser, which no longer binds: write `label-position`. A prop declared
-  all-lowercase (`cl-button`'s `iconpos`) binds in any case, as before.
+  all-lowercase (`cl-button`'s `iconpos`) is spelled as declared. In a template `iconPos="right"` reached it
+  until now (a literal string, through HTML's lowercasing) and binds nothing in 1.4: it is written as `icon-pos`
+  (below), and `t5-props` reports it. On a static page the browser's lowercasing still reaches `iconpos`.
+- **A template's camelCase built-in name on a component is the component's prop only** ("you get what you
+  write"): `contentEditable="${x}"` on a component that declares `contentEditable` sets the prop and its mirror
+  `content-editable`, and no longer the built-in `contenteditable`; `className` sets the prop and `class-name`,
+  not `class`. Write the HTML spelling (`contenteditable`, `class`) for the built-in.
+- **A camelCase name on an element nobody owns is written as its kebab attribute**: an unregistered or
+  third-party element given `fooBar="${v}"` gets `foo-bar`, where it got `foobar`, so a component registered
+  later reads the attribute it would have mirrored. A name the element has as a DOM property (`tabIndex`,
+  `className`, `ariaLabel`) still sets the property. For a third-party element that expects an all-lowercase
+  attribute, write it lowercase in the template.
+- **`componentlib.d.ts` types each cl-* prop under its declared name**, a TypeScript break: `renderitem` ->
+  `renderItem`, and `slotChar`, `selectionMode` and `dateFormat` (`cl-calendar`), `activeIndex` (`cl-stepper`),
+  `itemHeight`, `bufferSize`, `keyFn`, `emptyMessage`, `selectedIndex`, `scrollContainer`, `sidebarWidth`;
+  `cl-textarea`'s `autoResize` and `showCount` -> `autoresize` and `showcount`, as it declares them. Code that
+  used an old typed name stops compiling; the old name never set the prop.
 - **`componentlib.d.ts` types more, and three things that compiled stop compiling.** It types `reset(name?)` and
   `state` on the cl-* tags that have them, the six tags it lacked (`cl-otp`, `cl-rating`, `cl-segmented`,
   `cl-code-editor`, `cl-inplace`, `cl-code-runner`), `cl-segmented`'s options as it reads them, and
@@ -142,6 +158,11 @@ you have.
   page loads one copy; cl-* components use the one their `../../lib/framework.js` imports resolve to
   ([bundles.md](docs/bundles.md)). Two copies keep two registries and two write counters, so a write from one could
   land after a newer one from the other.
+- A component registered after its template rendered, handed `undefined` for a prop with a default, gets the
+  default as one registered first does, and the mirror shows it: `hidden="${undefined}"` with `hidden: true`
+  hides it. An attribute left out is unchanged.
+- A falsy thrown value (`throw 0`) from an `onReorder` after-hook, or from a component during a windowing
+  controller's flush, reaches the caller; it was swallowed.
 - An `each()` or `memoEach()` whose `onReorder` after-hook throws renders the next update in the order asked for.
   The rows had moved, but the list kept the old order on record, so the next update came out wrong (`abc` showed
   `cab`).
@@ -155,6 +176,14 @@ you have.
   framework bundle changes.
 - The template lint reports `t15-attr-slot`, an error: a `${}` after a bare attribute or where an attribute name
   goes, which throws when the template renders. It is reported at the template's first line.
+- The template lint reports `t16-native-case`, an error: a capital in an attribute name on a native HTML element
+  (`<div tabIndex>`, `<label htmlFor>`, also `<input maxLength=5>`, which HTML accepts). Write the platform's
+  spelling; the runtime converts nothing. SVG and MathML are not judged.
+- The template lint reads `.html` pages, and takes files as well as directories: `t17-page-props`, a warning,
+  reports an attribute on a registered component tag in a page that is not a declared prop's kebab form or its
+  exact all-lowercase name (`activeFile` there is `activefile`, which binds nothing). `t5-props` accepts a prop's
+  own spelling or its kebab form only (`iconPos` for `iconpos` is reported), takes `tabIndex` on a component that
+  does not declare it for no prop, and suggests the declared spelling for an `on…`/`json…` prop.
 - `optimize.js --lint-only --fail-on <checks>`: findings of those checks fail the run whatever their level.
 - **The warning at define moved to the build's lint.** A prop, class field or `this.<name> =` write named
   after a framework internal (`_isMounted`, `_ready`, ...) is reported by `optimize.js --lint-only` as
