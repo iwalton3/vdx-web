@@ -191,9 +191,13 @@ Props can be set via regular HTML attributes (values are always strings):
 <!-- Note: user-id="123" becomes this.props.userId = "123" (string) -->
 ```
 
+**The name rule:**
+- **A component's prop** is camelCase or kebab-case in a template (`userId="${id}"` or `user-id="${id}"`), kebab-case in a page and in attributes (`user-id`, `setAttribute('user-id', …)`, the mirror), and camelCase from JS (`el.userId`). Nothing else binds: since 1.4 the smushed-lowercase `userid` stays an ordinary attribute and the prop keeps its default (`t5-props` reports it in a template, `t17-page-props` on a page).
+- **A prop declared all-lowercase** (`iconpos`, `showvalue`) is spelled as declared everywhere; it has no camelCase or kebab form.
+- **A built-in name: you get what you write.** `contenteditable` (the HTML spelling) is the built-in, on a component as anywhere. A prop declared with a built-in name in camelCase (`contentEditable`, `tabIndex`) is an ordinary prop: a template's `contentEditable="${x}"` sets that prop and its mirror `content-editable`, never the built-in `contenteditable`, and so does a JS write. Declare the name in its HTML spelling if the component means the built-in.
+- **Names whose kebab form means something else in a template**: for an `on…` or `json…` prop, use the camelCase spelling in a template (`onRetry="${fn}"`): `on-retry` there binds an event, and `json-x` hydrates from a script. On a page the kebab form still binds the prop. A prop whose name starts with a capital has no attribute form; set it from JS.
+
 **How it works:**
-- A property is camelCase (`el.userId`); its attribute is kebab-case (`user-id`), in static HTML, through `setAttribute` and in the mirror; a template takes either (`userId="${id}"` or `user-id="${id}"`). HTML lowercases attribute names, so the camelCase form can't appear in static HTML. Since 1.4 the smushed-lowercase form `userid` binds nothing: it stays an ordinary attribute and the prop keeps its default (`t5-props` reports it in a template)
-- A prop declared with a built-in name in camelCase (`contentEditable`, `tabIndex`) is an ordinary prop: it mirrors to `content-editable`, and a JS write never touches the built-in `contenteditable`. Declare the name in its HTML spelling (`contenteditable`, `tabindex`) if the component means the built-in
 - Each prop's kebab form is registered as an `observedAttributes` entry; no other spelling is observed
 - Attribute values are always strings (use JavaScript properties for other types)
 - Changes to attributes after mount trigger `propsChanged` and re-renders via `attributeChangedCallback` — `setAttribute('user-id', '456')` works from any vanilla JS
@@ -257,6 +261,7 @@ For static site generators, use `json-*` attributes either containing JSON or wh
 - On mount, `json-countries` looks for `<script id="my-data" type="application/json">`
 - Parses JSON and sets `this.props.countries`
 - Removes the `json-*` attribute after processing
+- The rest of the name is the prop's kebab form: `json-from-unit` fills `fromUnit`
 - Script element remains (can be shared by multiple components)
 
 ### Reactivity Guarantees

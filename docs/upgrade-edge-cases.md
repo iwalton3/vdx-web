@@ -677,9 +677,9 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
   and the attribute shows it.
 - A built-in name declared in camelCase (`contentEditable`) is an ordinary prop in 1.4: a JS write
   mirrors to `content-editable` and never touches the built-in `contenteditable` (it used to remove
-  it). A template's write still sets the built-in attribute, which shows the template's latest value
-  even when the component's handler moves the prop. Declare the HTML spelling (`contenteditable`) for
-  the built-in.
+  it), and so does a template's camelCase `contentEditable="${x}"`, which on 1.2 also set the built-in.
+  Declare the HTML spelling (`contenteditable`) for the built-in; a template's `contenteditable` is the
+  built-in and binds no prop.
 - Known in 1.4: a third-party owner (a custom element that is not a VDX component) whose `hidden`
   setter runs a nested `flushSync()` still ends with the older attribute.
 - Measured on: not measured.

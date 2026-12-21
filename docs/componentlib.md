@@ -4,6 +4,7 @@ Professional UI components built with the framework. All components follow frame
 
 ## Table of Contents
 
+- [Prop names](#prop-names)
 - [Boolean props](#boolean-props)
 - [Values the user and the page share](#values-the-user-and-the-page-share)
 - [Subclassing `cl-*` components](#subclassing-cl--components)
@@ -16,6 +17,12 @@ Professional UI components built with the framework. All components follow frame
 - [Overlay Components](#overlay-components)
 - [Button Components](#button-components)
 - [Miscellaneous Components](#miscellaneous-components)
+
+## Prop names
+
+A prop is spelled as its component's table shows ([components.md](components.md#setting-props---four-ways)
+has the rule). Props declared all-lowercase (`iconpos`, `showvalue`) have no camelCase or kebab form:
+`iconPos` binds nothing in a template.
 
 ## Boolean props
 

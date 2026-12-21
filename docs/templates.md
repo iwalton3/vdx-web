@@ -1234,10 +1234,13 @@ Which channel a name takes is decided by **ownership**:
 
 Being a component does not make every name on it a prop. `tabindex="${0}"` still
 makes the element focusable, because `tabindex` means what it means everywhere.
+A native element takes the platform's spelling (`tabindex`, `for`, `aria-label`): the runtime
+converts nothing, and `t16-native-case` reports any other casing.
 
 Some names are handled by the host element before they reach your props and so do
 *not* preserve their JS type - `class`, `style`, `aria-*`, `data-*`, the global
-booleans and the enumerated attributes. See **Reserved host attributes** in
+booleans and the enumerated attributes, each in its HTML spelling: on a component,
+`contentEditable` or `className` is the component's prop, not the built-in. See **Reserved host attributes** in
 [FRAMEWORK.md](../FRAMEWORK.md).
 
 Those names take the value as text, but "never write an object or a function
