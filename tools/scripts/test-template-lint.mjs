@@ -117,6 +117,17 @@ for (const entry of entries) {
     }
 }
 
+// The parser's advice on a template is printed once: the t15 strict re-parse is silent (B6)
+{
+    const p = path.join(fixtureDir, 'warn.js'), content = 'const t = html`<script>${x}</script>`;';
+    const reg = buildRegistry([{ path: p, content }]);
+    const { warn } = console; let n = 0;
+    console.warn = () => { n++; };
+    try { lintTemplates(content, p, reg); } finally { console.warn = warn; }
+    checked++;
+    if (n !== 1) { console.log(`\x1b[31m✗ a template with one parser warning: printed ${n} times, expected once\x1b[0m`); failures++; }
+}
+
 // Astra round 1: both returned [] where the hand scanner reported t10.
 {
     const lintOne = (content) => { const p = path.join(fixtureDir, 'inline.js'); return lintTemplates(content, p, buildRegistry([{ path: p, content }])); };

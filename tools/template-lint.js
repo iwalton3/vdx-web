@@ -994,12 +994,13 @@ export function lintTemplates(source, filePath, registry, options = {}) {
         tpl.tree = parseTemplate(tpl.parts.map(p => source.slice(p.start, p.end)));
         // The tolerant parse reads through a ${} where an attribute name may come; the render throws there (A5)
         if (tpl.tree && on('t15-attr-slot')) {
-            const texts = tpl.parts.map(p => source.slice(p.start, p.end));
+            const texts = tpl.parts.map(p => source.slice(p.start, p.end)), { warn } = console;
+            console.warn = () => {};    // the tolerant parse above already gave the parser's advice
             try { htmlParse(cooked(texts) || texts.map(t => (cooked([t]) || [t])[0])); } catch (e) {
                 if (/\[VDX\] a \$\{\.\.\.\} value (after the bare attribute|where an attribute name was expected)/.test(e.message)) {
                     report(lineOf(tpl.start), 't15-attr-slot', 'error', `${e.message.replace('[VDX] ', '')} - this throws when the template renders`);
                 }
-            }
+            } finally { console.warn = warn; }
         }
         placesIn(tpl.tree, tpl.exprs.length).forEach((place, k) => { tpl.exprs[k].inTag = place !== 'content'; });
     }
