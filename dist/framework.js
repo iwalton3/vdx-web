@@ -726,7 +726,7 @@ return catchFn||html``;}
 if (typeof thenFn==='function'){try{return thenFn(value);}catch (err){if (typeof catchFn==='function'){return catchFn(err);}
 if (catchFn){return catchFn;}
 throw err;}}
-if (!warnedNoThenFn){warnedNoThenFn=true;console.warn('[VDX] <x-await-then>: resolved with no then-fn, so it renders nothing. Since 1.3 the prop is then-fn (not then); awaitThen(promise, fn) sets it.');}
+if (!warnedNoThenFn&&this.props.promise!=null){warnedNoThenFn=true;console.warn('[VDX] <x-await-then>: resolved with no then-fn, so it renders nothing. Since 1.3 the prop is then-fn (not then); awaitThen(promise, fn) sets it.');}
 return html``;}
 template(){this._trackPromise();return this._getContent();}}
 defineComponent('x-await-then',XAwaitThen);const MUTATING_METHODS=new Set(['push','pop','shift','unshift','splice','sort','reverse','fill','copyWithin']);const READ_METHODS=new Set(['map','filter','forEach','slice','find','findIndex','findLast','findLastIndex','some','every','reduce','reduceRight','indexOf','lastIndexOf','includes','join','concat','flatMap','flat','entries','keys','values','at','toSorted','toReversed','toSpliced','with']);const LIST_ITERATOR_METHODS=new Set(['entries','keys','values']);const LIST_ITERATOR_PROTO=Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]()));function isListIndex(key){const n=key.length;if (n===0) return false;for (let i=0;i<n;i++){const c=key.charCodeAt(i);if (c<48||c>57) return false;}

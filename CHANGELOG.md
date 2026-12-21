@@ -148,7 +148,8 @@ you have.
   It is installed only as a top-level key of the initial state; elsewhere it renders as `[object Object]`
   ([optimization.md](docs/optimization.md#class-components)).
 - `<x-await-then>` that resolves with no `then-fn` warns once per page, naming `then-fn` and `awaitThen()`: a
-  hand-written `then="${fn}"` (the 1.2 name) rendered nothing, silently.
+  hand-written `then="${fn}"` (the 1.2 name) rendered nothing, silently. It does not warn while `promise` is
+  still null, as on an element made by hand whose props come after connect.
 
 ## 1.3.0 — 2026-12-22
 
