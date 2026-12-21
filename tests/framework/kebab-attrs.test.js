@@ -44,6 +44,10 @@ describe('Kebab-Case Attributes', function(it) {
 
         assert.equal(container.firstElementChild.props.fromUnit, 'gallons',
             'fromunit is not fromUnit\'s attribute: the default stays');
+        // nor after connect: setAttribute('fromunit') reaches no prop
+        container.firstElementChild.setAttribute('fromunit', 'quarts');
+        assert.equal(container.firstElementChild.props.fromUnit, 'gallons',
+            'a fromunit written after connect binds nothing either');
 
         document.body.removeChild(container);
     });

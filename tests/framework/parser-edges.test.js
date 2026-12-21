@@ -158,3 +158,44 @@ describe('Parser edges: a < in text', function(it) {
         assert.deepEqual(got, { slot: '<p>1 &lt;v</p>', slots: '<p>v&lt;v</p>', end: '<p>a</p>a &lt;' });
     });
 });
+
+// HTML whitespace is space, tab, LF, FF, CR - not a nonbreaking space ( ), which \s and trim() take. One row per
+// site of isHtmlSpace (html-parser.js) the rows above do not reach, each with a form feed and a nonbreaking space.
+// Where HTML makes a name of the nonbreaking space (<b id=x>), the DOM refuses it and the render error is
+// logged; the row asserts only that it was not read as a space.
+describe('Parser edges: HTML whitespace at each site - a form feed is, a nonbreaking space is not', function(it) {
+    const shape = (tpl) => {
+        const oe = console.error;
+        console.error = () => {};
+        try {
+            const { el } = render(tpl);
+            const out = el.innerHTML.replace(/<!--[^>]*-->/g, '');
+            el.remove();
+            return out;
+        } finally { console.error = oe; }
+    };
+    it('the close of a raw-text element: </textarea\\f> closes, </textarea\\u00a0> is text', () => {
+        assert.deepEqual([shape(() => html`<textarea>a</textarea\f><i>b</i>`), shape(() => html`<textarea>a</textarea ><i>b</i>`)],
+            ['<textarea>a</textarea><i>b</i>', '<textarea>a&lt;/textarea&nbsp;&gt;&lt;i&gt;b&lt;/i&gt;</textarea>']);
+    });
+    it('a tag name: <b\\fid=x> ends the name, <b\\u00a0id=x> does not', () => {
+        const f = shape(() => html`<b\fid=x>t</b>`), nb = shape(() => html`<b id=x>t</b>`);
+        assert.deepEqual([f, nb === f], ['<b id="x">t</b>', false]);
+    });
+    it('between attributes: a quoted value then \\f starts the next attribute, \\u00a0 does not', () => {
+        const f = shape(() => html`<b title="a"\fid=x>t</b>`), nb = shape(() => html`<b title="a" id=x>t</b>`);
+        assert.deepEqual([f, nb === f], ['<b title="a" id="x">t</b>', false]);
+    });
+    it('after an attribute name and a space: a second \\f before = is skipped, \\u00a0 is not', () => {
+        const f = shape(() => html`<b id\f\f=x>t</b>`), nb = shape(() => html`<b id\f =x>t</b>`);
+        assert.deepEqual([f, nb === f], ['<b id="x">t</b>', false]);
+    });
+    it('before a value: id=\\fx skips the form feed, id=\\u00a0x keeps the nonbreaking space', () => {
+        assert.deepEqual([shape(() => html`<b id=\fx>t</b>`), shape(() => html`<b id= x>t</b>`)],
+            ['<b id="x">t</b>', '<b id="&nbsp;x">t</b>']);
+    });
+    it('an end tag: </b\\f> closes <b>, </b\\u00a0> does not', () => {
+        assert.deepEqual([shape(() => html`<b>t</b\f><i>u</i>`), shape(() => html`<b>t</b ><i>u</i>`)],
+            ['<b>t</b><i>u</i>', '<b>t<i>u</i></b>']);
+    });
+});

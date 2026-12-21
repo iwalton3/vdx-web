@@ -74,13 +74,37 @@ describe('finally blocks keep the error in flight', function(it) {
         flushSync(() => { el.state.rows = ['a', 'b', 'c']; });
         await settle(); const back = text();
         w.off(); el.remove();
-        return { moved, back };
+        const short = (m) => (/after fault/.test(m) ? 'after fault' : m);
+        return { moved, back, logged: w.logged.map(short), timer: w.errs.map(short) };
     };
-    it('keyed reorder, each(): only the after-hook throws - the next update renders the order asked for', async () => {
-        assert.deepEqual(await hookThenBack('fin-err-k4', each), { moved: 'cab', back: 'abc' });
+    // the hook's error is reported once, and the next update still starts from the order the moves left
+    it('keyed reorder, each(): only the after-hook throws - reported once, and the next update renders the order asked for', async () => {
+        assert.deepEqual(await hookThenBack('fin-err-k4', each), { moved: 'cab', back: 'abc', logged: ['after fault'], timer: [] });
     });
-    it('keyed reorder, memoEach(): only the after-hook throws - the next update renders the order asked for', async () => {
-        assert.deepEqual(await hookThenBack('fin-err-k5', memoEach), { moved: 'cab', back: 'abc' });
+    it('keyed reorder, memoEach(): only the after-hook throws - reported once, and the next update renders the order asked for', async () => {
+        assert.deepEqual(await hookThenBack('fin-err-k5', memoEach), { moved: 'cab', back: 'abc', logged: ['after fault'], timer: [] });
+    });
+    // A throw in the middle of the reconcile hands back nothing: the caller keeps the map it had, so the next update
+    // reconciles against the rows still in the DOM (a partial map handed back left them untracked: 'abcabc')
+    it('keyed reorder: onReorder itself throws at the first move - the next update renders the list once', async () => {
+        let armed = false;
+        defineComponent('fin-err-k6', class extends Component {
+            constructor(p) { super(p); this.state = { rows: ['a', 'b', 'c'] }; }
+            template() {
+                return html`<ul>${each(this.state.rows, r => html`<li>${r}</li>`, r => r,
+                    { onReorder: () => { if (armed) throw new Error('before fault'); } })}</ul>`;
+            }
+        });
+        const el = document.createElement('fin-err-k6'); document.body.appendChild(el); await settle();
+        const w = watch(), text = () => el.querySelector('ul').textContent;
+        armed = true;
+        try { flushSync(() => { el.state.rows = ['c', 'a', 'b']; }); } catch (e) { /* logged */ }
+        armed = false;
+        await settle();
+        flushSync(() => { el.state.rows = ['a', 'b', 'c']; });
+        await settle(); const after = text();
+        w.off(); el.remove();
+        assert.equal(after, 'abc');
     });
     it('host rule: a throwing owner setter and a throwing host write - the setter error is the one reported first', async () => {
         defineComponent('fin-err-host', class extends Component {
