@@ -104,7 +104,8 @@ describe('finally blocks keep the error in flight', function(it) {
         flushSync(() => { el.state.rows = ['a', 'b', 'c']; });
         await settle(); const after = text();
         w.off(); el.remove();
-        assert.equal(after, 'abc');
+        assert.deepEqual({ after, logged: w.logged.map(m => (/before fault/.test(m) ? 'before fault' : m)), timer: w.errs },
+            { after: 'abc', logged: ['before fault'], timer: [] });
     });
     it('host rule: a throwing owner setter and a throwing host write - the setter error is the one reported first', async () => {
         defineComponent('fin-err-host', class extends Component {
