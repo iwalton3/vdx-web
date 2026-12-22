@@ -3,7 +3,7 @@
  */
 
 import { describe, assert } from './test-runner.js';
-import { defineComponent, html, memoEach, untracked } from '../../lib/framework.js';
+import { defineComponent, Component, each, html, memoEach, nextRender, untracked } from '../../lib/framework.js';
 import { createWindowing } from '../../lib/windowing.js';
 import {
     createRowGestures,
@@ -503,5 +503,80 @@ describe('Gestures - pre-v1 hardening regressions', function(it) {
             'the FIRST finger\'s row moved (second finger ignored)');
 
         document.body.removeChild(el);
+    });
+});
+
+// A row whose class is a binding: the renderer writes the whole attribute when the row renders again
+describe('Row Gesture classes through a re-render', function(it) {
+    const setup = async (tag) => {
+        defineComponent(tag, class extends Component {
+            constructor(props) {
+                super(props);
+                this.state = { n: 0, on: true };
+                this._selected = new Set([0, 1]);
+                this._reorders = [];
+                this._g = createRowGestures(this, {
+                    itemHeight: 50, count: () => 4, onReorder: (from, gap) => this._reorders.push([from, gap]),
+                    selection: { isSelected: i => this._selected.has(i), indices: () => [...this._selected] }
+                });
+            }
+            template() {
+                return html`${each([0, 1, 2, 3], i => html`<div class="row ${this.state.n % 2 ? 'odd' : ''}" data-index="${i}"
+                    style="height: 50px">${i} ${this.state.n}</div>`, i => i)}`;
+            }
+        });
+        const el = await ready(document.body.appendChild(document.createElement(tag)));
+        return { el, render: async () => { el.state.n++; await nextRender(); await 0; } };
+    };
+    const classes = (el) => [...el.querySelectorAll('.row')].map(r => [...r.classList].filter(c => c !== 'row' && c !== 'odd').join('+')).join('|');
+
+    it('a desktop drag keeps its row, group and edge classes, and leaves none behind', async () => {
+        const { el, render } = await setup('gest-rerender-dnd');
+        const g = el._g;
+        g.dragStart(0, dragEvt(rowOf(el, 0), 'upper'));
+        g.dragOver(3, dragEvt(rowOf(el, 3), 'upper'));
+        const before = classes(el);
+        await render();
+        const during = classes(el);
+        g.dragOver(3, dragEvt(rowOf(el, 3), 'lower'));
+        await render();
+        const moved = classes(el);
+        g.dragEnd(dragEvt(rowOf(el, 0), 'upper'));
+        const after = classes(el);
+        await render();
+        assert.deepEqual([before, during, moved, after, classes(el)], [
+            'dragging+group-dragging|group-dragging||drag-over', 'dragging+group-dragging|group-dragging||drag-over',
+            'dragging+group-dragging|group-dragging||drag-over-below', '|||', '|||']);
+        el.remove();
+    });
+
+    it('a class wiped and a drag ended in the same task does not come back', async () => {
+        const { el } = await setup('gest-rerender-race');
+        el._g.dragStart(2, dragEvt(rowOf(el, 2), 'upper'));
+        rowOf(el, 2).className = 'row';
+        el._g.dragEnd(dragEvt(rowOf(el, 2), 'upper'));
+        await nextRender(); await 0;
+        assert.equal(classes(el), '|||');
+        el.remove();
+    });
+
+    it('after a drop the class is the page\'s again', async () => {
+        const { el, render } = await setup('gest-rerender-drop');
+        el._g.dragStart(2, dragEvt(rowOf(el, 2), 'upper'));
+        el._g.drop(0, dragEvt(rowOf(el, 0), 'upper'));
+        await render();
+        assert.deepEqual([el._reorders.length, classes(el)], [1, '|||']);
+        el.remove();
+    });
+
+    it('a touch drag keeps its class', async () => {
+        const { el, render } = await setup('gest-rerender-touch');
+        el._g.handleTouchStart(2, touchEvt(10, rowOf(el, 2).getBoundingClientRect().top + 25));
+        await render();
+        const during = classes(el);
+        el._g.touchCancel();
+        await render();
+        assert.deepEqual([during, classes(el)], ['||dragging|', '|||']);
+        el.remove();
     });
 });

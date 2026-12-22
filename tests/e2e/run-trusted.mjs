@@ -424,11 +424,13 @@ import { defineComponent, Component, html } from '/lib/framework.js';
 import '/ui/form/input-mask.js';
 window.recipe = 'write';
 class T extends Component {
-  state = { m: '', ac: '', tick: 0 };
+  state = { m: '', ac: '', held: '1-2', tick: 0 };
+  keep(e) { window.keeps = [...(window.keeps || []), e.detail.value]; e.currentTarget.reset('value'); }
   reject(e) { if (window.recipe === 'reset') e.currentTarget.reset('value'); else e.currentTarget.querySelector('input').value = ''; }
   template() { return html\`
     <cl-input-mask id="m" mask="9-9" value="\${this.state.m}" on-change="reject"></cl-input-mask>
     <cl-input-mask id="ac" mask="9-9" auto-clear="\${true}" x-model="ac"></cl-input-mask>
+    <cl-input-mask id="held" mask="9-9" required="\${true}" value="\${this.state.held}" on-change="keep"></cl-input-mask>
     <button id="tick" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>\`; }
 }
 defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
@@ -839,6 +841,16 @@ row('mask6', 'M6-autoclear', 'regress', ['', 0, '', '', '', 0], async h => {
     const g = () => h.p.evaluate(() => { const m = document.getElementById('ac'); return [m.querySelector('input').value, m.state.buffer.filter(c => c).length, m.state.value ?? '', document.querySelector('t-all').state.ac]; });
     const a = await g(); await h.tick(); const b = await g(); return [...a, b[0], b[1]];
 }, 'auto-clear: a half-typed mask is cleared on Tab-away and stays cleared');
+
+// [cleared field, change details, field after Tab-away, slots filled, error shown], then the field after a re-render
+row('mask6', 'M6-cleared', 'regress', ['_-_', [''], '1-2', 2, '', '1-2'], async h => {
+    await h.click('#held input'); await h.p.evaluate(() => { window.keeps = []; }); await h.p.keyboard.press('End');
+    for (let i = 0; i < 3; i++) { await h.p.keyboard.press('Backspace'); await wait(30); }
+    const cleared = await h.val('#held input');
+    await h.p.keyboard.press('Tab'); await wait(100);
+    const g = () => h.p.evaluate(() => { const m = document.getElementById('held'); return [window.keeps, m.querySelector('input').value, m.state.buffer.filter(c => c).length, m.state.internalError]; });
+    const a = await g(); await h.tick(); return [cleared, ...a, (await g())[1]];
+}, "the page refuses an emptied mask with reset('value'): the field shows the page's value again");
 
 // --- adopt7: the page's change listener runs before input/search/complete, which carry
 // the value after it (review r7, D-ADOPT; owner Q1: a keystroke the listener rejects with

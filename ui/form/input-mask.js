@@ -68,13 +68,15 @@ export class ClInputMask extends Component {
     // Drop the user's value: follow the page's prop again
     reset(name) {
         resetLinked(this.state, name);
-        // A complete draft that no longer stands for the value (a change listener that
-        // rejected it) is re-seeded at the next render even when the value did not
+        // A complete draft, or an emptied one, that no longer stands for the value (a change
+        // listener that rejected it) is re-seeded at the next render even when the value did not
         // change; a partial one stays, as documented. The user has left the field (blur
         // validated the rejected draft before change fired), so validate what it shows now
         this.nextRender().then(() => {
             const filled = this.state.buffer.filter(c => c).length;
-            if (filled === this.state.buffer.length && !this.draftStandsForValue()) {
+            const value = this.state.value;
+            const emptied = filled === 0 && (value || value === 0);
+            if ((emptied || filled === this.state.buffer.length) && !this.draftStandsForValue()) {
                 this.reseedDraft();
                 if (!this.state.focused && !boolProp(this.props.hideError)) this.validateInput();
             }

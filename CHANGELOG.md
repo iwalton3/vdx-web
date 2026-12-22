@@ -103,6 +103,11 @@ tell and what to write.
 
 ### Fixed
 
+- A row keeps its drag classes (`dragging`, `drag-over`, ...) when it renders again during a drag
+  (`createRowGestures`, `cl-virtual-list`). Its `class` binding used to write over them.
+- `on-click="${fn} "`, with whitespace beside the handler, binds. It bound nothing, silently; so did `on-click=" save "`.
+- `cl-input-mask`: a page that refuses an emptied field with `reset('value')` gets its value shown again. The field
+  stayed empty.
 - `cl-virtual-list` shows an item replaced or refetched under the same key; it kept the old row. If
   your app builds new item objects on every render, the visible rows now render each time.
 - `return when(…)`, `contain(…)`, `each(…)` or `memoEach(…)` as a whole `template()` renders and updates; the first

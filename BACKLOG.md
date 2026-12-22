@@ -156,10 +156,10 @@ page is awkward without it; mrepo-web had none on that day. Record: `plan/2026-1
       `cl-input-text` and `cl-input-password` still need theirs while they correct only on blur. Removing it
       changes documented behaviour (`docs/componentlib.md`, the paragraph on a `change` listener that writes
       the inner field).
-- [ ] **`cl-input-mask`: a rejected clear seems to leave the field empty.** By reading, not run: clear a
-      complete value, blur, and have the page's `change` listener call `reset('value')`. `reset()` in
-      `ui/form/input-mask.js` re-seeds only when every slot is filled, so an emptied field is not put back to
-      the page's value. A partial draft staying is documented; an emptied one is not. Start with a real-key row.
+- [x] **`cl-input-mask`: a rejected clear left the field empty** (fixed in 1.4; trusted row `mask6:M6-cleared`).
+- [ ] **`cl-input-mask`: clearing a mask that starts with a literal reports the literal.** `(999)` or
+      `(999) 999-9999`, emptied and left: `input` and `change` say `(` and `x-model` stores it, not `''`. Real keys,
+      2026-12-21. `getMaskedValue()` in `ui/form/input-mask.js` adds the leading literals of an empty buffer.
 
 ## 1.4: deferred value updates (r9, 2026-12-04)
 
@@ -362,7 +362,7 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
       the old and the new callback when the template hands a live `contain()` a new one, and compare.
       Owner (2026-12-12): "backlog, it's probably pretty heavy". Spike:
       `triage/2026-12-12-v1-4-regroup-review-r2/fable-lint/runtime-probe.diff`.
-- [ ] **A list update during a drag wipes the drag classes** (`dragging`, `drag-over`) in a windowed list:
+- [x] **A list update during a drag wipes the drag classes** (fixed in 1.4, `mark()` in lib/gestures.js) (`dragging`, `drag-over`) in a windowed list:
       the row's class binding writes over the gesture controller's. The drop still reports right. Older
       than 1.4. Probe C22 in the same `probe-critical.test.js`.
 - [ ] **`<style>${[css]}</style>` and `<style>${html`${css}`}</style>` pass a CSS construct the plain
@@ -459,7 +459,7 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
       selects nothing in either mode. Even adding the missing forms breaks code that reads `value`. With it: a `Date`
       inside `{ start, end }` works in New York and lands a day early in Berlin (`parseISO` treats it as an ISO
       date); undocumented.
-- [ ] **`on-click="${fn} "`** (a space after the slot) binds nothing, silently (CR13).
+- [x] **`on-click="${fn} "`** (a space after the slot) bound nothing, silently (CR13; fixed in 1.4).
 - [ ] **23 cl-* tags type props that no component declares**, and `dts-props.mjs` says all is well (CR14).
 - [ ] **`<${Tag} …>` renders as text** without a warning (CR18).
 - [ ] **`<div ariaLabel="${null}">` leaves the attribute**: a native element removes `arialabel`, not `aria-label`.

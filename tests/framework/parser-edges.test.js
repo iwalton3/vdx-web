@@ -199,3 +199,23 @@ describe('Parser edges: HTML whitespace at each site - a form feed is, a nonbrea
             ['<b>t</b><i>u</i>', '<b>t<i>u</i></b>']);
     });
 });
+
+describe('Parser edges: whitespace around an event handler', function(it) {
+    it('on-click="${fn} " and on-click=" name " bind as they do without it', () => {
+        const heard = [];
+        const tag = `pe-host-${++seq}`;
+        defineComponent(tag, class extends Component {
+            save() { heard.push('method'); }
+            template() {
+                return html`<b on-click="${() => heard.push('after')} "></b><b on-click="
+                    ${() => heard.push('both')}
+                "></b><b on-click-stop="${() => heard.push('modifier')}	"></b><b on-click=" save "></b>`;
+            }
+        });
+        const el = document.createElement(tag); document.body.append(el);
+        flushSync(() => {});
+        for (const b of el.querySelectorAll('b')) b.click();
+        assert.deepEqual(heard, ['after', 'both', 'modifier', 'method']);
+        el.remove();
+    });
+});

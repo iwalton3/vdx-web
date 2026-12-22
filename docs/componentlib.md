@@ -108,7 +108,7 @@ user has not changed it; the prop (`el.activeindex`) stays what the page wrote.
   to the next box as each key is typed, so a per-key `reset('value')` lets the
   next key land past the refused box.
 - `cl-input-mask`'s partial text is re-seeded only when the value it goes back
-  to differs. Form reset comes with 1.4.
+  to differs. A complete text, or an emptied field, goes back to the page's value. Form reset comes with 1.4.
 - A half-typed date or mask, or autocomplete text, survives the page's
   re-renders and a move; it is replaced when the value (or a format input such
   as `date-format` or `mask`) changes to one it no longer stands for
