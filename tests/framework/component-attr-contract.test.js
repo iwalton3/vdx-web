@@ -906,7 +906,7 @@ describe('Component Attribute Contract: a camelCase name nobody owns is written 
         p.remove();
         assert.equal(got, '');
     });
-    it('registered: fromUnit going to null leaves a fromunit attribute that is no prop\'s', async () => {
+    it('registered: fromUnit going to null leaves the page\'s fromunit attribute', async () => {
         const p = mount('cac-nb-p4'); await settle();
         const c = p.querySelector('cac-nb-r4');
         c.setAttribute('fromunit', 'pints');

@@ -28,31 +28,51 @@ describe('Kebab-Case Attributes', function(it) {
         document.body.removeChild(container);
     });
 
-    it('a smushed-lowercase attribute binds nothing (since 1.4)', () => {
-        defineComponent('kebab-legacy-test', {
-            props: {
-                fromUnit: 'gallons'
-            },
-            template() {
-                return html`<div>${this.props.fromUnit}</div>`;
-            }
-        });
-
-        const container = document.createElement('div');
-        container.innerHTML = '<kebab-legacy-test fromunit="pints"></kebab-legacy-test>';
-        document.body.appendChild(container);
-
-        assert.equal(container.firstElementChild.props.fromUnit, 'gallons',
-            'fromunit is not fromUnit\'s attribute: the default stays');
-        // nor after connect: setAttribute('fromunit') reaches no prop
-        container.firstElementChild.setAttribute('fromunit', 'quarts');
-        assert.equal(container.firstElementChild.props.fromUnit, 'gallons',
-            'a fromunit written after connect binds nothing either');
-
-        document.body.removeChild(container);
+    it('the lowercase attribute form binds too: static, setAttribute, template text; a JS write leaves it alone', () => {
+        defineComponent('kebab-lower-kid', class extends Component { static props = { fromUnit: 'gallons' }; template() { return html`<i></i>`; } });
+        defineComponent('kebab-lower-p', class extends Component { template() { return html`<kebab-lower-kid fromunit="cups"></kebab-lower-kid>`; } });
+        const box = document.createElement('div');
+        box.innerHTML = '<kebab-lower-kid fromunit="pints"></kebab-lower-kid><kebab-lower-p></kebab-lower-p>';
+        document.body.append(box); flushSync(() => {});
+        const el = box.firstElementChild, got = [el.props.fromUnit];
+        el.setAttribute('fromunit', 'quarts'); got.push(el.props.fromUnit);
+        got.push(box.lastElementChild.querySelector('kebab-lower-kid').props.fromUnit);
+        el.fromUnit = 'js'; got.push(`${el.getAttribute('from-unit')}, ${el.getAttribute('fromunit')}`);
+        box.remove();
+        assert.deepEqual(got, ['pints', 'quarts', 'cups', 'js, quarts']);
     });
 
-    it('with both present, the kebab form binds and the lowercase form does not', () => {
+    it('of two props with one lowercase form, the attribute is the one spelled that way, else the first declared', () => {
+        const kid = (tag, props) => defineComponent(tag, class extends Component { static props = props; template() { return html`<i></i>`; } });
+        kid('kebab-two-a', { fooBar: 'D1', foobar: 'D2' });
+        kid('kebab-two-b', { foobar: 'D2', fooBar: 'D1' });
+        kid('kebab-two-c', { fooBar: 'D1', foObar: 'D2' });
+        const box = document.createElement('div');
+        box.innerHTML = '<kebab-two-a foobar="x"></kebab-two-a><kebab-two-b foobar="x"></kebab-two-b><kebab-two-c foobar="x"></kebab-two-c>';
+        document.body.append(box);
+        const got = [...box.children].map((e) => [e.props.fooBar, e.localName.endsWith('c') ? e.props.foObar : e.props.foobar]);
+        box.remove();
+        assert.deepEqual(got, [['D1', 'x'], ['D1', 'x'], ['x', 'D2']]);
+    });
+
+    it('a lowercase name HTML owns stays HTML\'s: contenteditable, tabindex and onclick reach no prop', async () => {
+        defineComponent('kebab-html-kid', class extends Component { static props = { contentEditable: 'dflt', tabIndex: -1, onClick: null }; template() { return html`<i></i>`; } });
+        defineComponent('kebab-html-p', class extends Component {
+            constructor(p) { super(p); this.state = { v: 'true' }; }
+            template() { return html`<kebab-html-kid contenteditable="${this.state.v}"></kebab-html-kid>`; }
+        });
+        const box = document.createElement('div');
+        box.innerHTML = '<kebab-html-kid contenteditable="true" tabindex="0" onclick="void 0"></kebab-html-kid><kebab-html-p></kebab-html-p>';
+        document.body.append(box); await new Promise(r => setTimeout(r, 30));
+        const [el, p] = box.children, { contentEditable, tabIndex, onClick } = el.props;
+        const got = [contentEditable, tabIndex, onClick, p.querySelector('kebab-html-kid').props.contentEditable];
+        p.state.v = 'false'; await new Promise(r => setTimeout(r, 30));
+        got.push(p.querySelector('kebab-html-kid').props.contentEditable);
+        box.remove();
+        assert.deepEqual(got, ['dflt', -1, null, 'dflt', 'dflt']);
+    });
+
+    it('with both present, the kebab form wins', () => {
         defineComponent('kebab-priority-test', {
             props: {
                 fromUnit: 'gallons'
@@ -142,7 +162,7 @@ describe('Kebab-Case Attributes', function(it) {
 
         el.fromUnit = 'liters';
         assert.equal(el.getAttribute('from-unit'), 'liters', 'Should write kebab form');
-        assert.equal(el.getAttribute('fromunit'), 'pints', 'an attribute that is no prop\'s is not touched');
+        assert.equal(el.getAttribute('fromunit'), 'pints', 'the lowercase form is read, never written');
 
         // Non-string values remove the attribute entirely
         el.fromUnit = ['a', 'b'];
@@ -151,7 +171,7 @@ describe('Kebab-Case Attributes', function(it) {
         document.body.removeChild(container);
     });
 
-    it('a template takes camelCase or kebab-case; the lowercase spelling binds nothing (since 1.4)', () => {
+    it('a template takes camelCase or kebab-case, and the lowercase spelling as text', () => {
         defineComponent('kebab-tpl-kid', class extends Component { static props = { fromUnit: 'dflt' }; template() { return html`<i></i>`; } });
         const got = {};
         for (const [k, tpl] of [['camel', () => html`<kebab-tpl-kid fromUnit="${'a'}"></kebab-tpl-kid>`], ['kebab', () => html`<kebab-tpl-kid from-unit="${'b'}"></kebab-tpl-kid>`], ['lower', () => html`<kebab-tpl-kid fromunit="${'c'}"></kebab-tpl-kid>`]]) {
@@ -159,7 +179,7 @@ describe('Kebab-Case Attributes', function(it) {
             const el = document.createElement(tag); document.body.append(el); flushSync(() => {});
             got[k] = el.querySelector('kebab-tpl-kid').props.fromUnit; el.remove();
         }
-        assert.deepEqual(got, { camel: 'a', kebab: 'b', lower: 'dflt' });
+        assert.deepEqual(got, { camel: 'a', kebab: 'b', lower: 'c' });
     });
 
     it('a prop declared with a built-in name is an ordinary prop: a JS write mirrors to its kebab attribute only', async () => {

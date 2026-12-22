@@ -217,7 +217,7 @@ const watch = () => { const errs = []; const h = (e) => { errs.push(e.error ? e.
             const got = `calls=[${sSeen.join(' ')}] b=${p.querySelector('r6-e-self').b}`; p.remove();
             assert.equal(got, 'calls=[a:0->1 b:1->5] b=5');
         });
-        it('C7a a prop bound by its kebab attribute name joins the batch (the lowercase form binds nothing since 1.4)', async () => {
+        it('C7a a prop bound by its kebab attribute name joins the batch', async () => {
             const p = mount('r6-e-fup'); await settle(); fSeen.length = 0;
             p.state.u = 'mi'; p.state.b = 1; await settle();
             const got = fSeen.join(' '); p.remove();
