@@ -982,6 +982,11 @@ cacNbParent('cac-un-p2', v => html`<cac-un-l2 fromUnit="${v}"></cac-un-l2>`, und
 cacNbParent('cac-un-p3', v => html`<cac-un-l3 fromUnit="${v}"></cac-un-l3>`, 'V');
 cacNbParent('cac-un-p4', () => html`<cac-un-l4></cac-un-l4>`, 0);
 cacNbParent('cac-un-p5', v => html`<cac-un-e5 hidden="${v}"></cac-un-e5>`, undefined);
+cacNbParent('cac-un-p6', v => html`<cac-un-l6 fromUnit="${v}"></cac-un-l6>`, undefined);
+cacNbParent('cac-un-p7', v => html`<cac-un-l7 fromUnit="${v}"></cac-un-l7>`, undefined);
+cacNbParent('cac-un-p8', v => html`<cac-un-l8 fromUnit="${v}"></cac-un-l8>`, undefined);
+cacNbParent('cac-un-p9', v => html`<cac-un-l9 fromUnit="${v}"></cac-un-l9>`, undefined);
+cacNbParent('cac-un-p10', v => html`<cac-un-l10 fromUnit="${v}"></cac-un-l10>`, 'tpl');
 defineComponent('cac-un-e5', class extends Component { static props = { hidden: true }; template() { return html`<s>x</s>`; } });
 
 describe('Component Attribute Contract: undefined handed to a component that registers late', function(it) {
@@ -1018,6 +1023,43 @@ describe('Component Attribute Contract: undefined handed to a component that reg
         const got = { attrs: attrs(c), prop: c.props.fromUnit };
         p.remove();
         assert.deepEqual(got, { attrs: 'from-unit=D', prop: 'D' });
+    });
+    // An undefined says nothing where the page wrote the prop since
+    it('undefined, then the page writes the property between upgrade and connect: the page\'s value', async () => {
+        const p = mount('cac-un-p6'); await settle();
+        const c = p.querySelector('cac-un-l6');
+        c.remove(); late('cac-un-l6', { fromUnit: 'D' }); customElements.upgrade(c);
+        c.fromUnit = 'newer'; document.body.append(c); await settle();
+        const got = c.props.fromUnit;
+        c.remove(); p.remove();
+        assert.equal(got, 'newer');
+    });
+    it('undefined, then the page writes the property before the class exists: the page\'s value', async () => {
+        const p = mount('cac-un-p7'); await settle();
+        const c = p.querySelector('cac-un-l7');
+        c.fromUnit = 'page'; late('cac-un-l7', { fromUnit: 'D' }); await settle();
+        const got = c.props.fromUnit;
+        p.remove();
+        assert.equal(got, 'page');
+    });
+    it('undefined, then the page writes the attribute, in either spelling: the page\'s value', async () => {
+        const got = [];
+        for (const [n, attr] of [[8, 'from-unit'], [9, 'fromunit']]) {
+            const p = mount('cac-un-p' + n); await settle();
+            const c = p.querySelector('cac-un-l' + n);
+            c.setAttribute(attr, 'page'); late('cac-un-l' + n, { fromUnit: 'D' }); await settle();
+            got.push(c.props.fromUnit);
+            p.remove();
+        }
+        assert.deepEqual(got, ['page', 'page']);
+    });
+    it('control: a defined template value wins over an earlier page write', async () => {
+        const p = mount('cac-un-p10'); await settle();
+        const c = p.querySelector('cac-un-l10');
+        c.fromUnit = 'page'; late('cac-un-l10', { fromUnit: 'D' }); await settle();
+        const got = c.props.fromUnit;
+        p.remove();
+        assert.equal(got, 'tpl');
     });
     it('control: an omitted attribute leaves no from-unit, and the prop is the default', async () => {
         const p = mount('cac-un-p4'); await settle();
