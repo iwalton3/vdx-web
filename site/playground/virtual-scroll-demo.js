@@ -45,13 +45,13 @@ export class VirtualScrollDemo extends Component {
         this.state.items = [...this.state.items, ...newItems];
     }
 
-    renderItem(item, index) {
+    renderItem(item, key) {
         return html`
                 <div class="list-item" style="height: ${this.state.itemHeight}px;">
                     <div class="item-content">
                         <div class="item-title">${item.title}</div>
                         <div class="item-subtitle">${item.subtitle}</div>
-                        <div class="item-meta">Index: ${index} | ${new Date(item.timestamp).toLocaleDateString()}</div>
+                        <div class="item-meta">Key: ${key} | ${new Date(item.timestamp).toLocaleDateString()}</div>
                     </div>
                 </div>
             `;

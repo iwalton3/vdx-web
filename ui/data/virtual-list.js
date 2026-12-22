@@ -22,7 +22,7 @@ export class ClVirtualList extends Component {
         items: [],
         itemHeight: 50,         // Height of each item in pixels
         bufferSize: 10,         // Number of extra items to render above/below viewport
-        renderItem: null,       // Function to render each item (receives item, index)
+        renderItem: null,       // Function to render each item (receives item, key)
         keyFn: null,            // Function to get unique key for memoization (receives item)
         height: '400px',        // Container height (only used when scrollContainer="self")
         emptyMessage: 'No items to display',

@@ -758,7 +758,7 @@ template() {
 - `items` - Array of items to render
 - `itemHeight` - Height of each item in pixels (default: 50)
 - `bufferSize` - Extra items to render above/below viewport (default: 10)
-- `renderItem` - Custom render function `(item, index) => html\`...\``
+- `renderItem` - Custom render function `(item, key) => html\`...\``
 - `keyFn` - Function to get unique key for memoization `(item) => item.id`
 - `height` - Container height (only for scrollContainer="self")
 - `scrollContainer` - Scroll mode:

@@ -335,10 +335,10 @@ export interface ClSliderProps {
  * cl-calendar - Date picker
  */
 export interface ClCalendarProps {
-  /** Selected date(s) */
+  /** Selected date. A `Date[]` type-checks but selects nothing (BACKLOG.md) */
   value?: Date | Date[] | null;
   /** Selection mode */
-  selectionMode?: 'single' | 'multiple' | 'range';
+  selectionMode?: 'single' | 'range';
   /** Show time picker */
   showtime?: boolean;
   /** Time only mode */
@@ -863,7 +863,7 @@ export interface ClVirtualListProps {
   /** Number of extra items to render above/below viewport (default: 10) */
   bufferSize?: number;
   /** Render function for each item */
-  renderItem?: (item: unknown, index: number) => HtmlTemplate;
+  renderItem?: (item: unknown, key: string | number) => HtmlTemplate;
   /** Function to get unique key for memoization */
   keyFn?: (item: unknown) => string | number;
   /** Container height (only for scrollContainer="self") */
