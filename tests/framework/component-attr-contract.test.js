@@ -345,6 +345,35 @@ describe('Component Attribute Contract', function(it) {
         document.body.removeChild(el);
     });
 
+    it('OnClick, or any other casing of a real event handler, is not executable either', () => {
+        // setAttribute lowercases the name, so the browser would compile the text.
+        const run = 'window.__CAC_CASED__++';
+        defineComponent('cac-cased-kid', class extends Component { template() { return html`<i>x</i>`; } });
+        defineComponent('cac-cased-host', class extends Component {
+            template() {
+                return html`
+                    <cac-cased OnClick="${run}"></cac-cased>
+                    <cac-cased onClick="${run}"></cac-cased>
+                    <cac-cased ONCLICK="${run}"></cac-cased>
+                    <cac-cased OnClick="window.__CAC_CASED__++"></cac-cased>
+                    <cac-cased onClick="window.__CAC_CASED__++"></cac-cased>
+                    <cac-cased-kid OnClick="${run}"></cac-cased-kid>
+                    <cac-cased-kid onClick="${run}"></cac-cased-kid>
+                    <cac-cased id="cac-color" OnColor="${'red'}"></cac-cased>`;
+            }
+        });
+        window.__CAC_CASED__ = 0;
+        const el = mount('cac-cased-host');
+        const kids = [...el.querySelectorAll('cac-cased, cac-cased-kid')];
+        const ran = kids.map((k) => { window.__CAC_CASED__ = 0; k.click(); return window.__CAC_CASED__; });
+        const color = el.querySelector('#cac-color').getAttribute('oncolor');
+        delete window.__CAC_CASED__;
+        document.body.removeChild(el);
+
+        assert.deepEqual(ran, [0, 0, 0, 0, 0, 0, 0, 0], 'no click runs the text');
+        assert.equal(color, 'red', 'a name that is no event handler is written');
+    });
+
     it('a kebab attribute for a camelCase prop keeps delivering on update', () => {
         // The side channel is drained by _parseAttributes, which runs once per
         // connect - so a kebab-spelled name that ownership does not recognise

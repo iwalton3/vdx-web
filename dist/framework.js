@@ -507,7 +507,7 @@ if (owned) el._suppressAttributeChange=true;try{el.removeAttribute(name);}finall
 deliverToOwner(el,propName,value);return;}
 if (deliverToOwner(el,propName,value)) return;if (name in el){if (isNonRenderable(value)){el.removeAttribute(name);return;}
 el[name]=value;return;}
-if (typeof value==='string'){el.setAttribute(name,value);}else if (isNonRenderable(value)){el.removeAttribute(name);}else{el.setAttribute(name,String(value));}}
+if (typeof value==='string'&&/^on/i.test(name)&&name.toLowerCase() in el){console.warn(refusedAttrMessage(name));}else if (typeof value==='string'){el.setAttribute(name,value);}else if (isNonRenderable(value)){el.removeAttribute(name);}else{el.setAttribute(name,String(value));}}
 function applyNativeAttr(el,name,value,notHtmlElement){if (name==='value'&&el.tagName==='SELECT'){applySelectValue(el,value);return;}
 if (nullish(value)){el.removeAttribute(name);if (isBooleanAttr(name,notHtmlElement)&&name in el){el[name]=false;}
 if (name==='value'&&appliedFormValues.get(el)){if (el.value!=='') el.value='';appliedFormValues.delete(el);}

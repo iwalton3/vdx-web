@@ -146,6 +146,9 @@ links to its full entry there, with what to change. The measured cases behind ea
 - **Security:** inside an `<svg>`, a `<script>` with a prefix (`<svg:script>`) is dropped like any
   other; it ran, a value in it included. A string in a `<style>` there is checked for `@import` and
   the like, as in an HTML `<style>`. 1.2 and earlier have both.
+- **Security:** a string for an event handler attribute in another case (`OnClick="${text}"`) on a
+  custom element that declares no such prop is refused with a console warning. The browser compiled
+  it and ran it on the event. 1.2 and earlier have it too.
 - **Scoped styles:** `:host(X)` matches nested parentheses. Also fixed:
   - Styles keep their tail when `:host` is expanded.
   - `@font-face`, `@property`, `@page`, `@import` and `@layer a, b;` pass through unscoped.
