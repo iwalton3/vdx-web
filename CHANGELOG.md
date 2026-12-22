@@ -72,7 +72,7 @@ tell and what to write.
 - **A camelCase name that is no declared prop is written as its kebab attribute, never as a DOM property**, on a component that
   does not declare it and on an unregistered or third-party element: `fooBar="${v}"` gives `foo-bar`, where it
   gave `foobar`, so a component registered later reads the attribute it would have mirrored. `ariaLabel` gives
-  `aria-label`; `contentEditable` and `spellCheck` give `content-editable` and `spell-check`, which mean nothing to the
+  `aria-label`, but `ariaValueNow` gives `aria-value-now`, which is no ARIA attribute: write `aria-valuenow`; `contentEditable` and `spellCheck` give `content-editable` and `spell-check`, which mean nothing to the
   browser, so write the HTML spelling (`t5-props` reports them). Three kinds of name differ:
   - React's `className` and `tabIndex` go to `class` and `tabindex`. A component that declares one of them and
     registers after its parent rendered keeps the first value there.

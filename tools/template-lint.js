@@ -934,9 +934,14 @@ function attrMatchesProp(attrName, props) {
     return props.has(attrName) || (!/[A-Z]/.test(attrName) && props.has(kebabToCamel(attrName)));
 }
 
+/** A lowercase name HTML owns: the runtime gives it to no camelCase prop (component-props.js attrToProp). */
+const isHtmlOwned = (attrName) => GLOBAL_HTML_ATTRS.has(attrName) ||
+    (attrName.startsWith('on') && NATIVE_EVENTS.has(attrName.slice(2)));
+
 /** Does this attribute reach a declared prop at runtime, however it is spelled? */
 function attrReachesProp(attrName, props) {
-    return props.has(attrName) || props.has(kebabToCamel(attrName)) || [...props].some(p => p.toLowerCase() === attrName);
+    return props.has(attrName) || props.has(kebabToCamel(attrName)) ||
+        (!isHtmlOwned(attrName) && [...props].some(p => p.toLowerCase() === attrName));
 }
 
 /** Reconstruct the source attribute name for an event definition. */
@@ -1200,7 +1205,7 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                 if (!/^[A-Za-z][\w-]*$/.test(attrName)) continue;   // marker/dynamic name
                 const lower = attrName.toLowerCase();
                 // A built-in only in its HTML spelling: `tabIndex` on a tag that does not declare it is no prop
-                if (attrName === lower && GLOBAL_HTML_ATTRS.has(lower)) continue;
+                if (isHtmlOwned(attrName)) continue;   // `onclick` is T10's to report
                 if (/^(data-|aria-|json-)/.test(lower)) continue;
                 if (attrMatchesProp(attrName, target.props)) continue;
 

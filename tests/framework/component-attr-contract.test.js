@@ -872,6 +872,10 @@ cacNbParent('cac-nb-p7', v => html`<cac-nb-third tabIndex="${v}"></cac-nb-third>
 cacNbParent('cac-nb-p8', v => html`<cac-nb-l8 contentEditable="${v}"></cac-nb-l8>`, 'true');
 cacNbParent('cac-nb-p9', () => html`<cac-nb-r4 className="big" tabIndex="0"></cac-nb-r4>`, 0);
 cacNbParent('cac-nb-p10', v => html`<cac-nb-l10 className="${v}"></cac-nb-l10>`, 'big');
+cacNbParent('cac-nb-p11', v => html`<cac-nb-l11 className="${v}" fromUnit="${undefined}"></cac-nb-l11>`, 'big');
+cacNbParent('cac-nb-p12', () => html`<cac-nb-r4 tabIndex="${true}"></cac-nb-r4><cac-nb-r4 tabIndex=""></cac-nb-r4><cac-nb-r4 tabIndex></cac-nb-r4><cac-nb-r4 tabIndex="${'-1'}"></cac-nb-r4>`, 0);
+cacNbParent('cac-nb-beside-r4', v => html`<cac-nb-r4 class="card" className="${v}" aria-label="x" ariaLabel="${v}"></cac-nb-r4>`, undefined);
+cacNbParent('cac-nb-beside-third', v => html`<cac-nb-third class="card" className="${v}" aria-label="x" ariaLabel="${v}"></cac-nb-third>`, undefined);
 cacNbParent('cac-nb-arialabel-r4', v => html`<cac-nb-r4 ariaLabel="${v}"></cac-nb-r4>`, 'x');
 cacNbParent('cac-nb-arialabel-third', v => html`<cac-nb-third ariaLabel="${v}"></cac-nb-third>`, 'x');
 cacNbParent('cac-nb-classname-r4', v => html`<cac-nb-r4 className="${v}"></cac-nb-r4>`, 'big');
@@ -958,6 +962,33 @@ describe('Component Attribute Contract: a camelCase name nobody owns is written 
             assert.deepEqual(got, [set, '', set, '']);
         });
     }
+    it('an empty className or ariaLabel leaves the class and aria-label written beside it', async () => {
+        const got = [];
+        for (const who of ['r4', 'third']) {
+            const p = mount('cac-nb-beside-' + who); await settle();
+            const c = p.querySelector('cac-nb-' + who);
+            got.push(attrs(c));
+            p.state.v = null; await settle();
+            got.push(attrs(c));
+            p.remove();
+        }
+        assert.deepEqual(got, Array(4).fill('aria-label=x class=card'));
+    });
+    it('a className written before a late registration is removed by null after it', async () => {
+        const p = mount('cac-nb-p11'); await settle();
+        const c = p.querySelector('cac-nb-l11');
+        lazy('cac-nb-l11'); await settle();
+        p.state.v = null; await settle();
+        const got = attrs(c);
+        p.remove();
+        assert.equal(got, 'from-unit=D');
+    });
+    it('tabIndex as true, empty or bare is the number the DOM property would give', async () => {
+        const p = mount('cac-nb-p12'); await settle();
+        const got = [...p.querySelectorAll('cac-nb-r4')].map(attrs);
+        p.remove();
+        assert.deepEqual(got, ['tabindex=1', 'tabindex=0', 'tabindex=0', 'tabindex=-1']);
+    });
     it('control: literal className and tabIndex on a component that declares neither are class and tabindex', async () => {
         const p = mount('cac-nb-p9'); await settle();
         const got = attrs(p.querySelector('cac-nb-r4'));

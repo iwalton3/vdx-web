@@ -95,3 +95,13 @@ export const uiOddUse = () => html`<x-odd_one userId="a"></x-odd_one>
     <x-odd_one max-row-count="1"></x-odd_one>
     <x-odd_one max-rowCount="1"></x-odd_one> <!-- LINT-EXPECT: t5-props /no prop "max-rowCount" - write "maxRowCount" or "max-row-count"$/ -->
     <x-odd_one usrId="a"></x-odd_one>`; // LINT-EXPECT: t5-props /no prop "usrId"/
+
+// A lowercase name HTML owns is HTML's, also where a prop has it in camelCase: it reaches no prop, so
+// contenteditable="false" is right
+class UiEd extends Component {
+    static props = { contentEditable: false, onClick: null };
+    template() { return html`<i></i>`; }
+}
+defineComponent('ui-ed', UiEd);
+export const uiEdUse = (f) => html`<ui-ed contenteditable="false" onClick="${f}"></ui-ed>
+    <ui-ed onclick="${f}"></ui-ed>`; // LINT-EXPECT: t10-inline-events
