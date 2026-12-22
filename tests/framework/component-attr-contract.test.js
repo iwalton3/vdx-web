@@ -856,8 +856,8 @@ describe('Component Attribute Contract: a host-applied prop with a default, hand
 });
 
 // An element nobody owns gets a camelCase name as its kebab attribute (owner, 2026-12-21: "Write kebab at render"),
-// so a component registered late finds the same attribute an early one mirrors. A name the element already has as a
-// DOM property (tabIndex) keeps native semantics; a name with no capital is written as spelled.
+// so a component registered late finds the same attribute an early one mirrors. It never becomes a DOM property.
+// React's className and tabIndex go to class and tabindex; a name with no capital is written as spelled.
 const cacNbParent = (tag, tpl, start) => defineComponent(tag, class extends Component {
     constructor(p) { super(p); this.state = { v: start }; }
     template() { return tpl(this.state.v); }
@@ -869,6 +869,13 @@ cacNbParent('cac-nb-p4', v => html`<cac-nb-r4 fromUnit="${v}"></cac-nb-r4>`, 'a'
 cacNbParent('cac-nb-p5', v => html`<cac-nb-third fooBar="${v}"></cac-nb-third>`, 'V');
 cacNbParent('cac-nb-p6', v => html`<cac-nb-third foobar="${v}"></cac-nb-third>`, 'V');
 cacNbParent('cac-nb-p7', v => html`<cac-nb-third tabIndex="${v}"></cac-nb-third>`, 0);
+cacNbParent('cac-nb-p8', v => html`<cac-nb-l8 contentEditable="${v}"></cac-nb-l8>`, 'true');
+cacNbParent('cac-nb-p9', () => html`<cac-nb-r4 className="big" tabIndex="0"></cac-nb-r4>`, 0);
+cacNbParent('cac-nb-p10', v => html`<cac-nb-l10 className="${v}"></cac-nb-l10>`, 'big');
+cacNbParent('cac-nb-arialabel-r4', v => html`<cac-nb-r4 ariaLabel="${v}"></cac-nb-r4>`, 'x');
+cacNbParent('cac-nb-arialabel-third', v => html`<cac-nb-third ariaLabel="${v}"></cac-nb-third>`, 'x');
+cacNbParent('cac-nb-classname-r4', v => html`<cac-nb-r4 className="${v}"></cac-nb-r4>`, 'big');
+cacNbParent('cac-nb-classname-third', v => html`<cac-nb-third className="${v}"></cac-nb-third>`, 'big');
 defineComponent('cac-nb-r4', class extends Component { static props = { fromUnit: 'D' }; template() { return html`<s>x</s>`; } });
 
 describe('Component Attribute Contract: a camelCase name nobody owns is written as its kebab attribute', function(it) {
@@ -920,13 +927,51 @@ describe('Component Attribute Contract: a camelCase name nobody owns is written 
         p.remove();
         assert.equal(got, 'foobar=V');
     });
-    it('control: tabIndex on an element nobody owns sets the DOM property, and null removes tabindex', async () => {
+    it('control: tabIndex on an element nobody owns is its tabindex attribute, and null removes it', async () => {
         const p = mount('cac-nb-p7'); await settle();
         const c = p.querySelector('cac-nb-third'), got = { attrs: attrs(c), tabIndex: c.tabIndex };
         p.state.v = null; await settle();
         got.cleared = attrs(c);
         p.remove();
         assert.deepEqual(got, { attrs: 'tabindex=0', tabIndex: 0, cleared: '' });
+    });
+    it('a late component declaring contentEditable has only content-editable, and it follows the parent', async () => {
+        const p = mount('cac-nb-p8'); await settle();
+        const c = p.querySelector('cac-nb-l8'), got = [attrs(c)];
+        defineComponent('cac-nb-l8', class extends Component { static props = { contentEditable: '' }; template() { return html`<s>x</s>`; } }); await settle();
+        p.state.v = 'false'; await settle();
+        got.push(attrs(c));
+        p.remove();
+        assert.deepEqual(got, ['content-editable=true', 'content-editable=false']);
+    });
+    for (const [what, start, set] of [['ariaLabel', 'x', 'aria-label=x'], ['className', 'big', 'class=big']]) {
+        it(`undeclared ${what}, registered and not: ${set}, and null removes it`, async () => {
+            const got = [];
+            for (const who of ['r4', 'third']) {
+                const p = mount(`cac-nb-${what.toLowerCase()}-${who}`); await settle();
+                const c = p.querySelector('cac-nb-' + who);
+                got.push(attrs(c));
+                p.state.v = null; await settle();
+                got.push(attrs(c));
+                p.remove();
+            }
+            assert.deepEqual(got, [set, '', set, '']);
+        });
+    }
+    it('control: literal className and tabIndex on a component that declares neither are class and tabindex', async () => {
+        const p = mount('cac-nb-p9'); await settle();
+        const got = attrs(p.querySelector('cac-nb-r4'));
+        p.remove();
+        assert.equal(got, 'class=big tabindex=0');
+    });
+    it('a late component that declares className keeps the class written before anyone knew (known)', async () => {
+        const p = mount('cac-nb-p10'); await settle();
+        const c = p.querySelector('cac-nb-l10');
+        defineComponent('cac-nb-l10', class extends Component { static props = { className: '' }; template() { return html`<s>x</s>`; } }); await settle();
+        p.state.v = 'small'; await settle();
+        const got = { attrs: attrs(c), prop: c.props.className };
+        p.remove();
+        assert.deepEqual(got, { attrs: 'class-name=small class=big', prop: 'small' });
     });
 });
 

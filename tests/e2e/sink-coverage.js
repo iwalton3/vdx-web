@@ -42,8 +42,8 @@ const SINKS = {
 const EXPLAINED = {
     "const host = isCustomTag && name !== lname ? null : hostAppliedRule(el, name);":
         'a camelCase built-in name on a component is not host-applied - tests/framework/component-attr-contract.test.js "a built-in name declared camelCase"',
-    "const attr = /[A-Z]/.test(name) && !/^[A-Z]/.test(name) && !name.includes('-') && (isOwnElementProp(el, propNa":
-        'a camelCase name nobody owns is written as its kebab attribute - tests/framework/component-attr-contract.test.js "a camelCase name nobody owns"',
+    "if (typeof value === 'string' && /^on/i.test(attr) && attr.toLowerCase() in el) {":
+        'an event handler attribute in another case - tests/framework/component-attr-contract.test.js "OnClick"',
     "try { deliverToOwner(el, prop, value); } catch (e) { hostFailed = true; hostFirst = e; }":
         'an owner setter that throws - tests/framework/finally-errors.test.js "host rule"',
     "} catch (hostError) {":

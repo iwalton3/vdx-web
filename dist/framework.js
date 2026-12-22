@@ -514,10 +514,11 @@ host(el,name,value);return;}
 if (isCustomTag){applyComponentAttr(el,name,value);}else{applyNativeAttr(el,name,value,notHtmlElement);}}
 function deliverToOwner(el,propName,value){if (isOwnElementProp(el,propName)){el[propName]=value;return true;}
 recordPendingProp(el,propName,value);return false;}
-function applyComponentAttr(el,name,value){const propName=propNameFor(name);const attr=/[A-Z]/.test(name)&&!/^[A-Z]/.test(name)&&!name.includes('-')&&(isOwnElementProp(el,propName)||!(name in el))?toKebabCase(name):name;if (nullish(value)){const owned=isOwnElementProp(el,propName);const resolved=owned&&el._resolveProp?el._resolveProp(propName,value):undefined;const stored=el.props&&el.props[propName];if (resolved&&(resolved.value===stored||(resolved.value!==resolved.value&&stored!==stored))){deliverToOwner(el,propName,value);return;}
-if (owned) el._suppressAttributeChange=true;try{el.removeAttribute(attr);}finally{if (owned) el._suppressAttributeChange=false;}
+const REACT_NAMES={__proto__:null,className:'class',tabIndex:'tabindex'};function attrNameFor(name,owned){if (!/^[^A-Z-][^-]*[A-Z][^-]*$/.test(name)) return name;return (!owned&&REACT_NAMES[name])||toKebabCase(name);}
+function applyComponentAttr(el,name,value){const propName=propNameFor(name);if (nullish(value)){const owned=isOwnElementProp(el,propName);const resolved=owned&&el._resolveProp?el._resolveProp(propName,value):undefined;const stored=el.props&&el.props[propName];if (resolved&&(resolved.value===stored||(resolved.value!==resolved.value&&stored!==stored))){deliverToOwner(el,propName,value);return;}
+if (owned) el._suppressAttributeChange=true;try{el.removeAttribute(attrNameFor(name,owned));}finally{if (owned) el._suppressAttributeChange=false;}
 deliverToOwner(el,propName,value);return;}
-if (deliverToOwner(el,propName,value)) return;if (name in el){if (isNonRenderable(value)){el.removeAttribute(name);return;}
+if (deliverToOwner(el,propName,value)) return;const attr=attrNameFor(name,false);if (attr===name&&name in el){if (isNonRenderable(value)){el.removeAttribute(name);return;}
 el[name]=value;return;}
 if (typeof value==='string'&&/^on/i.test(attr)&&attr.toLowerCase() in el){console.warn(refusedAttrMessage(name));}else if (typeof value==='string'){el.setAttribute(attr,value);}else if (isNonRenderable(value)){el.removeAttribute(attr);}else{el.setAttribute(attr,String(value));}}
 function applyNativeAttr(el,name,value,notHtmlElement){if (name==='value'&&el.tagName==='SELECT'){applySelectValue(el,value);return;}
