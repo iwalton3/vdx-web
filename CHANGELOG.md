@@ -108,6 +108,8 @@ tell and what to write.
 - `on-click="${fn} "`, with whitespace beside the handler, binds. It bound nothing, silently; so did `on-click=" save "`.
 - `cl-input-mask`: a page that refuses an emptied field with `reset('value')` gets its value shown again. The field
   stayed empty.
+- `cl-input-mask`: an emptied field whose mask starts with a literal, as `(999) 999-9999`, reports `''`. It reported
+  `(`, which `x-model` stored; a page that tests for that `(` has to test for `''`.
 - `cl-virtual-list` shows an item replaced or refetched under the same key; it kept the old row. If
   your app builds new item objects on every render, the visible rows now render each time.
 - `return when(…)`, `contain(…)`, `each(…)` or `memoEach(…)` as a whole `template()` renders and updates; the first

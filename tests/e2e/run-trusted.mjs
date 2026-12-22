@@ -424,13 +424,14 @@ import { defineComponent, Component, html } from '/lib/framework.js';
 import '/ui/form/input-mask.js';
 window.recipe = 'write';
 class T extends Component {
-  state = { m: '', ac: '', held: '1-2', tick: 0 };
+  state = { m: '', ac: '', held: '1-2', ph: '(123) 4', tick: 0 };
   keep(e) { window.keeps = [...(window.keeps || []), e.detail.value]; e.currentTarget.reset('value'); }
   reject(e) { if (window.recipe === 'reset') e.currentTarget.reset('value'); else e.currentTarget.querySelector('input').value = ''; }
   template() { return html\`
     <cl-input-mask id="m" mask="9-9" value="\${this.state.m}" on-change="reject"></cl-input-mask>
     <cl-input-mask id="ac" mask="9-9" auto-clear="\${true}" x-model="ac"></cl-input-mask>
     <cl-input-mask id="held" mask="9-9" required="\${true}" value="\${this.state.held}" on-change="keep"></cl-input-mask>
+    <cl-input-mask id="ph" mask="(999) 9" x-model="ph" on-input="\${e => { if (e.detail) (window.phIn ||= []).push(e.detail.value); }}"></cl-input-mask>
     <button id="tick" on-click="\${() => this.state.tick++}">\${this.state.tick}</button>\`; }
 }
 defineComponent('t-all', T); document.body.append(document.createElement('t-all')); window.ready = true;`;
@@ -851,6 +852,14 @@ row('mask6', 'M6-cleared', 'regress', ['_-_', [''], '1-2', 2, '', '1-2'], async 
     const g = () => h.p.evaluate(() => { const m = document.getElementById('held'); return [window.keeps, m.querySelector('input').value, m.state.buffer.filter(c => c).length, m.state.internalError]; });
     const a = await g(); await h.tick(); return [cleared, ...a, (await g())[1]];
 }, "the page refuses an emptied mask with reset('value'): the field shows the page's value again");
+
+// [input details, component value, page value, field after Tab-away]
+row('mask6', 'M6-literal', 'regress', [['(123) ', '(12', '(1', ''], '', '', ''], async h => {
+    await h.click('#ph input'); await h.p.keyboard.press('End');
+    for (let i = 0; i < 4; i++) { await h.p.keyboard.press('Backspace'); await wait(30); }
+    await h.p.keyboard.press('Tab'); await wait(100);
+    return h.p.evaluate(() => { const m = document.getElementById('ph'); return [window.phIn, m.state.value, document.querySelector('t-all').state.ph, m.querySelector('input').value]; });
+}, 'an emptied mask that starts with a literal reports an empty string, not "("');
 
 // --- adopt7: the page's change listener runs before input/search/complete, which carry
 // the value after it (review r7, D-ADOPT; owner Q1: a keystroke the listener rejects with

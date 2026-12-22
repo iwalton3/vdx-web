@@ -190,6 +190,7 @@ export class ClInputMask extends Component {
 
     // Get masked value
     getMaskedValue() {
+        if (!this.state.buffer.some(c => c)) return '';   // not the mask's leading literals
         const mask = this.props.mask || '';
         let result = '';
         let bufferIdx = 0;

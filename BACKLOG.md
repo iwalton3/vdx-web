@@ -157,9 +157,8 @@ page is awkward without it; mrepo-web had none on that day. Record: `plan/2026-1
       changes documented behaviour (`docs/componentlib.md`, the paragraph on a `change` listener that writes
       the inner field).
 - [x] **`cl-input-mask`: a rejected clear left the field empty** (fixed in 1.4; trusted row `mask6:M6-cleared`).
-- [ ] **`cl-input-mask`: clearing a mask that starts with a literal reports the literal.** `(999)` or
-      `(999) 999-9999`, emptied and left: `input` and `change` say `(` and `x-model` stores it, not `''`. Real keys,
-      2026-12-21. `getMaskedValue()` in `ui/form/input-mask.js` adds the leading literals of an empty buffer.
+- [x] **`cl-input-mask`: clearing a mask that starts with a literal reported the literal** (fixed in 1.4; trusted row
+      `mask6:M6-literal`).
 
 ## 1.4: deferred value updates (r9, 2026-12-04)
 
