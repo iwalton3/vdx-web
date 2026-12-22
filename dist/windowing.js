@@ -1,4 +1,4 @@
-/*! VDX windowing v1.3.0 | MIT | https://vanilladx.dev | https://github.com/iwalton3/vdx-web */
+/*! VDX windowing v1.4.0 | MIT | https://vanilladx.dev | https://github.com/iwalton3/vdx-web */
 import{reactive,flushSync,withoutTracking,createEffect}from'./framework.js';import{rafThrottle}from'./utils.js';function flushThen(fn,after){let failed=false,first;try{flushSync(fn);}catch (e){failed=true;first=e;}
 try{after();}catch (e){if (!failed) throw e;setTimeout(()=>{throw e;});}
 if (failed) throw first;}
