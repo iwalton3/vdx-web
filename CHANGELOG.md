@@ -52,34 +52,40 @@ you have.
   console warning; VDX has no attribute spread. (The session's decision, for consistency with the bare-attribute
   throw above; run `2026-12-20-v1-4-pre-bind`.) The template lint reports it, `t15-attr-slot`. A suppression
   slot `${/* vdx-lint-disable-next-line … */ ''}` is such a `${}` inside a tag: put it above the tag.
-- **The smushed-lowercase attribute form binds nothing**: `fromunit` for a prop `fromUnit`, in static HTML, through
-  `setAttribute` or in a template. It was accepted for reading since 1.0. Write `from-unit`, or `fromUnit` in a
-  template; `t5-props` reports the lowercase form in a template. A static page writing `labelPosition="left"` on
-  `cl-toggle` gets `labelposition` from the browser, which no longer binds: write `label-position`. A prop declared
-  all-lowercase (`cl-button`'s `iconpos`) is spelled as declared. In a template `iconPos="right"` (or
-  `iconPos="${x}"`) reached it until now, as a string, through HTML's lowercasing, and binds nothing in 1.4: it
-  is written as `icon-pos` (below), and `t5-props` reports it. On a static page the browser's lowercasing still
-  reaches `iconpos`.
+- **`iconPos` in a template no longer reaches a prop declared `iconpos`.** `iconPos="right"` or `iconPos="${x}"` on
+  `cl-button` reached it, as a string, through HTML's lowercasing. It is written as `icon-pos` now (below), and
+  `t5-props` reports it. A prop declared all-lowercase is spelled as declared: `iconpos`. On a static page the
+  browser's lowercasing still reaches it.
 - **A template's camelCase built-in name on a component is the component's prop only** ("you get what you
   write"): `contentEditable="${x}"` on a component that declares `contentEditable` sets the prop and its mirror
-  `content-editable`, and no longer the built-in `contenteditable`; `className` sets the prop and `class-name`,
-  not `class`. Write the HTML spelling (`contenteditable`, `class`) for the built-in. Two consequences, accepted:
-  on a registered component that does not declare them, `spellCheck` and `contentEditable` do not behave as on a
-  native element (`spellCheck="${false}"` leaves spellcheck on), and `t5-props` reports them with the built-in's
-  spelling; and a component that declares `contentEditable` and registers after its parent renders fails that
-  render when given a literal value the browser refuses (`contentEditable="V"`).
-- **A camelCase name on an element nobody owns is written as its kebab attribute**: an unregistered or
-  third-party element given `fooBar="${v}"` gets `foo-bar`, where it got `foobar`, so a component registered
-  later reads the attribute it would have mirrored. A name the element has as a DOM property (`tabIndex`,
-  `className`, `ariaLabel`) still sets the property, and a capital-first name (`Hidden`), which has no kebab form,
-  is written as spelled, as before. So is a name that already has a dash (`aria-labelledBy`, `data-testId`): HTML
-  lowercases it to `aria-labelledby`, `data-testid`. For a third-party element that expects an all-lowercase attribute, write it
-  lowercase in the template.
+  `content-editable`, and no longer the built-in `contenteditable`; a declared `className` sets the prop and
+  `class-name`, not `class`. Write the HTML spelling (`contenteditable`, `class`) for the built-in.
+- **The lowercase attribute of a prop declared with a built-in name is HTML's**: a component that declares
+  `contentEditable`, `tabIndex` or `onClick` no longer gets a value from `contenteditable`, `tabindex` or `onclick`,
+  on a page, through `setAttribute` or in a template. 1.3 gave it one. Write the kebab form (`content-editable`). Any other
+  prop's lowercase form (`fromunit` for `fromUnit`) is still read, as text.
+- **Of two props with one lowercase form, the attribute sets one.** Where a component declares both `fooBar` and
+  `foobar`, `foobar="x"` on a page sets `foobar` only; at connect 1.3 set both.
+- **A camelCase name that is no declared prop is written as its kebab attribute, never as a DOM property**, on a component that
+  does not declare it and on an unregistered or third-party element: `fooBar="${v}"` gives `foo-bar`, where it
+  gave `foobar`, so a component registered later reads the attribute it would have mirrored. `ariaLabel` gives
+  `aria-label`; `contentEditable` and `spellCheck` give `content-editable` and `spell-check`, which mean nothing to the
+  browser, so write the HTML spelling (`t5-props` reports them). Three kinds of name differ:
+  - React's `className` and `tabIndex` go to `class` and `tabindex`. A component that declares one of them and
+    registers after its parent rendered keeps the first value there.
+  - A capital-first name (`Hidden`) and a name with a dash (`aria-labelledBy`, `data-testId`) are written as spelled,
+    and HTML lowercases them.
+  - A string for a real event handler in any casing (`OnClick="${text}"`, `OnClick="save()"`) is refused with a console
+    warning, as `onclick` already was. This is also in 1.3 (**Security**, there).
+
+  For a third-party element that expects an all-lowercase attribute, write it lowercase in the template.
 - **`componentlib.d.ts` types each cl-* prop under its declared name**, a TypeScript break: `renderitem` ->
   `renderItem`, and `slotChar`, `selectionMode` and `dateFormat` (`cl-calendar`), `activeIndex` (`cl-stepper`),
   `itemHeight`, `bufferSize`, `keyFn`, `emptyMessage`, `selectedIndex`, `scrollContainer`, `sidebarWidth`;
   `cl-textarea`'s `autoResize` and `showCount` -> `autoresize` and `showcount`, as it declares them. Code that
-  used an old typed name stops compiling; the old name never set the prop.
+  used an old typed name stops compiling; the old name never set the prop. Under the new names, `renderItem`'s
+  second argument is the key (`string | number`), which it always was, and `cl-calendar`'s `selectionMode` is
+  `'single'` or `'range'`: there is no `'multiple'`.
 - **`componentlib.d.ts` types more, and three things that compiled stop compiling.** It types `reset(name?)` and
   `state` on the cl-* tags that have them, the six tags it lacked (`cl-otp`, `cl-rating`, `cl-segmented`,
   `cl-code-editor`, `cl-inplace`, `cl-code-runner`), `cl-segmented`'s options as it reads them, and
@@ -167,7 +173,10 @@ you have.
   land after a newer one from the other.
 - A component registered after its template rendered, handed `undefined` for a prop with a default, gets the
   default as one registered first does, and the mirror shows it: `hidden="${undefined}"` with `hidden: true`
-  hides it. An attribute left out is unchanged.
+  hides it. An attribute left out is unchanged, and a value the page itself gave the prop before the component's first
+  connect (`el.count = 1`, `setAttribute`) is kept.
+- A JS write to a prop whose name starts with a capital (`el.Weird = 'q'`) no longer throws in a browser that
+  refuses `-weird` as an attribute name, nor leaves the component deaf to later attribute changes.
 - A falsy thrown value (`throw 0`) from an `onReorder` after-hook, or from a component during a windowing
   controller's flush, reaches the caller; it was swallowed.
 - An `each()` or `memoEach()` whose `onReorder` after-hook throws renders the next update in the order asked for.
@@ -183,15 +192,13 @@ you have.
   framework bundle changes.
 - The template lint reports `t15-attr-slot`, an error: a `${}` after a bare attribute or where an attribute name
   goes, which throws when the template renders. It is reported at the template's first line.
-- The template lint reports `t16-native-case`, an error: a capital in an attribute name on a native HTML element
-  (`<div tabIndex>`, `<label htmlFor>`, also `<input maxLength=5>`, which HTML accepts). Write the platform's
-  spelling; the runtime converts nothing. SVG and MathML are not judged.
-- The template lint reads `.html` pages, and takes files as well as directories: `t17-page-props`, a warning,
-  reports an attribute on a registered component tag in a page that is not a declared prop's kebab form or its
-  exact all-lowercase name (`activeFile` there is `activefile`, which binds nothing). `t5-props` accepts a prop's
-  own spelling or its kebab form only (`iconPos` for `iconpos` is reported), takes `tabIndex` on a component that
-  does not declare it for no prop, suggests the declared spelling for an `on…`/`json…` prop, and names the
-  built-in's spelling for a camelCase built-in the component does not declare (`spellCheck` -> `spellcheck`).
+- The template lint reports `t16-native-case`, an error: a DOM-property or React name on a native HTML element
+  (`<div tabIndex>`, `<label htmlFor>`, `<p className>`, also `<input maxLength=5>`, which HTML accepts). Write the
+  platform's spelling; the runtime converts nothing. Only names on its list are judged, and none inside an SVG or MathML element.
+- `t5-props` accepts a prop's own spelling or its kebab form. It reports `iconPos` for `iconpos`, the lowercase form
+  (`fromunit`, which takes text only) and a half-converted `max-rowCount`, both of which bind; suggests the declared spelling
+  for an `on…`/`json…` prop; and names the built-in for a DOM-property or React name the component does not declare
+  (`spellCheck` -> `spellcheck`, `className` -> `class`).
 - `optimize.js --lint-only --fail-on <checks>`: findings of those checks fail the run whatever their level.
 - **The warning at define moved to the build's lint.** A prop, class field or `this.<name> =` write named
   after a framework internal (`_isMounted`, `_ready`, ...) is reported by `optimize.js --lint-only` as

@@ -443,6 +443,23 @@ Records in the git dir: `plan/2026-12-12-v1-4-tokenizer-regroup/` (`plan.md`, `p
   `setTimeout(0)`, a frame or 30 ms apart log 4 (`loop-stop-awaited.test.js` pins the first). One missing
   duplicate diagnostic, node only: not fixed (principle 1).
 
+## 1.4: deferred from the pre-bind review (round 2026-12-21-v1-4-pre-bind-review-r3)
+
+- [ ] **An `onReorder` that throws after a row was created in the same keyed update** leaves that row untracked, and
+      the next update duplicates it (`xxabc`). Older than 1.4. Evidence: D1 in
+      `triage/2026-12-21-v1-4-pre-bind-review-r2/exec/evidence.md`.
+- [ ] **`cl-calendar`'s `value` type is wrong, and correcting it is a TypeScript break.** It says
+      `Date | Date[] | null`. `calendar.js` takes an ISO string; a `Date`, in single mode only; in range mode
+      `{ start, end }` of ISO strings, `"start/end"` or a lone start. `change` sends an ISO string, or `{ start, end }`. A `Date[]`
+      selects nothing in either mode. Even adding the missing forms breaks code that reads `value`. With it: a `Date`
+      inside `{ start, end }` works in New York and lands a day early in Berlin (`parseISO` treats it as an ISO
+      date); undocumented.
+- [ ] **`on-click="${fn} "`** (a space after the slot) binds nothing, silently (CR13).
+- [ ] **23 cl-* tags type props that no component declares**, and `dts-props.mjs` says all is well (CR14).
+- [ ] **`<${Tag} …>` renders as text** without a warning (CR18).
+- [ ] **`<div ariaLabel="${null}">` leaves the attribute**: a native element removes `arialabel`, not `aria-label`.
+      `t16-native-case` reports the spelling (CR12; fixed on components).
+
 ## Post-v1: known small issues (LOW, from the 2026-07-12 review)
 
 - Parser edges (the `/` in an unquoted value, and a `${x}` after a bare attribute, were fixed in 1.4):
