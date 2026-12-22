@@ -40,7 +40,7 @@ const SINKS = {
  * "another test owns this", and that claim is checkable - each names the file.
  */
 const EXPLAINED = {
-    "const host = isCustomTag && name !== lname ? null : hostAppliedRule(el, name);":
+    "const host = isCustomTag && name !== lname && !name.includes('-') ? null : hostAppliedRule(el, name);":
         'a camelCase built-in name on a component is not host-applied - tests/framework/component-attr-contract.test.js "a built-in name declared camelCase"',
     "if (typeof value === 'string' && /^on/i.test(attr) && attr.toLowerCase() in el) {":
         'an event handler attribute in another case - tests/framework/component-attr-contract.test.js "OnClick"',

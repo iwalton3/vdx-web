@@ -1109,3 +1109,30 @@ describe('Component Attribute Contract: a mixed-case name with a dash is not keb
         });
     }
 });
+
+// A dashed name in any case is still the element's own (`aria-Hidden` is aria-hidden), so its host rule applies
+cacNbParent('cac-mix-p1', v => html`<cac-dash-kid aria-Hidden="${false}" data-testId="${true}"></cac-dash-kid>`, 0);
+cacNbParent('cac-mix-p2', v => html`<cac-mix-kid data-testId="${v}"></cac-mix-kid>`, '0');
+defineComponent('cac-mix-kid', class extends Component {
+    static props = { dataTestId: '' };
+    propsChanged(n, v) { if (v === 'a') this[n] = 'b'; }
+    template() { return html`<s>x</s>`; }
+});
+describe('Component Attribute Contract: a mixed-case name with a dash', function(it) {
+    const settle = () => new Promise(r => setTimeout(r, 30));
+    const attrs = (el) => [...el.attributes].map(a => `${a.name}=${a.value}`).sort().join(' ');
+    it('aria-Hidden="${false}" and data-testId="${true}" follow the host rule, as in lowercase', async () => {
+        const p = mount('cac-mix-p1'); await settle();
+        const got = attrs(p.querySelector('cac-dash-kid'));
+        p.remove();
+        assert.equal(got, 'aria-hidden=false data-testid=');
+    });
+    // One binding on purpose: with two, propsChanged runs after the host write and nothing is skipped
+    it('data-testId on a component whose handler moves dataTestId: the attribute is what the template wrote, not one behind', async () => {
+        const p = mount('cac-mix-p2'); await settle();
+        p.state.v = 'a'; await settle();
+        const c = p.querySelector('cac-mix-kid'), got = { prop: c.props.dataTestId, attrs: attrs(c) };
+        p.remove();
+        assert.deepEqual(got, { prop: 'b', attrs: 'data-test-id=b data-testid=a' });
+    });
+});
