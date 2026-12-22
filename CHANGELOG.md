@@ -7,6 +7,9 @@ you have.
 
 ## 1.4.0 — unreleased
 
+**Upgrading from 1.3: read [Migrating to 1.4](docs/v1.4-migrate.md).** It has each breaking change below, with how to
+tell and what to write.
+
 ### Breaking changes
 
 - **The build no longer isolates slots.** `optimize.js` minifies and lints; a built page re-renders when
