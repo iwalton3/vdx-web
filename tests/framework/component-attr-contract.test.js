@@ -1136,3 +1136,15 @@ describe('Component Attribute Contract: a mixed-case name with a dash', function
         assert.deepEqual(got, { prop: 'b', attrs: 'data-test-id=b data-testid=a' });
     });
 });
+
+describe('Component Attribute Contract: a capital-first prop has no mirror', function(it) {
+    it('a JS write to it does not throw, and attribute changes are still seen', () => {
+        defineComponent('cac-cap-own', class extends Component { static props = { Weird: 'D' }; template() { return html`<s>x</s>`; } });
+        const el = mount('cac-cap-own');
+        let threw = null;
+        try { el.Weird = 'q'; } catch (e) { threw = e.name; }
+        const got = { threw, prop: el.props.Weird, suppressed: el._suppressAttributeChange, attributes: el.attributes.length };
+        el.remove();
+        assert.deepEqual(got, { threw: null, prop: 'q', suppressed: false, attributes: 0 });
+    });
+});
