@@ -18,7 +18,7 @@
  *   T10 inline DOM handlers (onclick=...) instead of on-*           (v1)
  *   T11 JSON.stringify() into a prop - pass the object              (v1)
  *   T12 manual .bind(this) - methods are auto-bound                 (v1)
- *   T16 a capital in an attribute name on a native HTML element
+ *   T16 a DOM property or React name on a native HTML element
  *   T0  a file the tokenizer refuses (unterminated/unbalanced) is reported
  *
  * Design spec: docs/proposals/template-lint-spec.md. Guiding rule: silence
@@ -37,7 +37,7 @@ import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
 import { htmlParse } from '../lib/core/html-parser.js';
-import { kebabToCamel, toKebabCase, SVG_TAG_CASE } from '../lib/core/constants.js';
+import { kebabToCamel, toKebabCase } from '../lib/core/constants.js';
 import { tokenize, allTokens, templates as templateTokens, TokenizeError, cooked } from './js-tokens.js';
 import { notUtf8 } from './parse-check.js';
 
@@ -871,18 +871,28 @@ const GLOBAL_HTML_ATTRS = new Set([
     'spellcheck', 'style', 'tabindex', 'title', 'translate', 'key',
 ]);
 
-// Tag must look like a well-formed custom-element name (also rejects
-// dynamic-tag leftovers containing slot markers)
-const CUSTOM_TAG_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)+$/;
+// The runtime's own test: a hyphen in the name
+const CUSTOM_TAG_RE = /-/;
 
-// T16: a template's root tags that are SVG content on their own (a slot rendered inside an <svg>). Only names
-// no HTML element has; the parser lowercases tags.
-const SVG_ONLY_TAGS = new Set(['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'g', 'defs',
-    'use', 'stop', 'mask', 'pattern', 'symbol', 'marker', 'filter', 'text', 'tspan', 'desc', 'metadata',
-    'animate', 'set', 'mpath', 'view', 'switch',
-    ...SVG_TAG_CASE.keys()]);   // the mixed-case names: linearGradient, clipPath, feGaussianBlur, ...
-// T16's suggestion where the platform name is not the lowercased one
-const NATIVE_SPELLING = { className: 'class', htmlFor: 'for' };
+// T16's list, which T5 reads for a component too: DOM property and React names, and the HTML attribute of each.
+// A name that is not here (SVG's `pathLength`, `playbackRate`, an author's own) is not judged.
+const NATIVE_SPELLING = new Map([
+    ['className', 'class'], ['htmlFor', 'for'], ['httpEquiv', 'http-equiv'], ['acceptCharset', 'accept-charset'],
+    ...('accessKey allowFullScreen allowFullscreen autoCapitalize autoComplete autoFocus autoPlay bgColor cellPadding '
+        + 'cellSpacing charSet closedBy colSpan contentEditable controlsList crossOrigin dateTime dirName '
+        + 'disablePictureInPicture disableRemotePlayback elementTiming encType enterKeyHint exportParts fetchPriority '
+        + 'formAction formEncType formEnctype formMethod formNoValidate formTarget frameBorder hrefLang imageSizes '
+        + 'imageSrcSet imageSrcset inputMode isMap itemProp itemRef itemScope itemType longDesc marginHeight marginWidth '
+        + 'maxLength minLength noModule noShade noValidate noWrap playsInline popoverTarget popoverTargetAction readOnly '
+        + 'referrerPolicy rowSpan spellCheck srcDoc srcLang srcSet tabIndex useMap vAlign writingSuggestions')
+        .split(' ').map(n => [n, n.toLowerCase()]),
+    ...('ActiveDescendant Atomic AutoComplete BrailleLabel BrailleRoleDescription Busy Checked ColCount ColIndex '
+        + 'ColIndexText ColSpan Controls Current DescribedBy Description Details Disabled ErrorMessage Expanded FlowTo '
+        + 'HasPopup Hidden Invalid KeyShortcuts Label LabelledBy Level Live Modal MultiLine MultiSelectable Orientation '
+        + 'Owns Placeholder PosInSet Pressed ReadOnly Relevant Required RoleDescription RowCount RowIndex RowIndexText '
+        + 'RowSpan Selected SetSize Sort ValueMax ValueMin ValueNow ValueText')
+        .split(' ').map(n => ['aria' + n, 'aria-' + n.toLowerCase()]),
+]);
 
 function escapeRegex(s) {
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -918,10 +928,15 @@ function callArgRanges(text, open) {
     return null;
 }
 
-/** Does an attribute name map to a declared prop under the runtime's rules? The prop's own spelling or its
- *  kebab-case, nothing else: `fromunit` is not fromUnit's, and `iconPos` is not iconpos's. */
+/** Is this how a declared prop should be spelled? Its own name or its kebab-case. The runtime also takes
+ *  `max-rowCount` and, as text, the lowercase `fromunit`: T5 reports both. */
 function attrMatchesProp(attrName, props) {
-    return props.has(attrName) || props.has(kebabToCamel(attrName));
+    return props.has(attrName) || (!/[A-Z]/.test(attrName) && props.has(kebabToCamel(attrName)));
+}
+
+/** Does this attribute reach a declared prop at runtime, however it is spelled? */
+function attrReachesProp(attrName, props) {
+    return props.has(attrName) || props.has(kebabToCamel(attrName)) || [...props].some(p => p.toLowerCase() === attrName);
 }
 
 /** Reconstruct the source attribute name for an event definition. */
@@ -1192,18 +1207,19 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                 const line = locate('t5:' + tag + ':' + attrName,
                     '[\\s"\'<]' + escapeRegex(attrName) + '[\\s=>/]');
                 const declared = [...target.props].sort().slice(0, 8).join(', ');
-                const lowered = [...target.props].find(p => p.toLowerCase() === lower);
+                const lowered = [...target.props].find(p => p.toLowerCase() === lower || p === kebabToCamel(attrName));
+                const builtin = NATIVE_SPELLING.get(attrName) || (GLOBAL_HTML_ATTRS.has(lower) && lower);
                 // In a template `on-x` binds an event and `json-x` hydrates, and a capital-first prop has no kebab
                 // form: those take the declared spelling only (owner: "Leave as today, fix lint hint")
                 const kebabOk = lowered && !/^(on|json)[A-Z]|^[A-Z]/.test(lowered);
                 const spellings = lowered && [...new Set(kebabOk ? [lowered, toKebabCase(lowered)] : [lowered])].map(s => `"${s}"`).join(' or ');
                 // `spellCheck` on a component is a prop it does not have, not the built-in (owner: "You get what you write")
-                report(line, 't5-props', 'warn', !lowered && GLOBAL_HTML_ATTRS.has(lower)
-                    ? `<${tag}> has no prop "${attrName}" - for the built-in write "${lower}"`
+                report(line, 't5-props', 'warn', !lowered && builtin
+                    ? `<${tag}> has no prop "${attrName}" - for the built-in write "${builtin}"`
                     : !lowered
                     ? `<${tag}> has no prop "${attrName}" - declared props: ${declared}${target.props.size > 8 ? ', ...' : ''}`
                     : attrName === lower
-                        ? `<${tag}> has no prop "${attrName}": since 1.4 the lowercase form binds nothing - write "${kebabOk ? toKebabCase(lowered) : lowered}"`
+                        ? `<${tag} ${attrName}>: the lowercase form takes text only - write "${kebabOk ? toKebabCase(lowered) : lowered}"`
                         : `<${tag}> has no prop "${attrName}" - write ${spellings}`);
             }
         };
@@ -1300,10 +1316,10 @@ export function lintTemplates(source, filePath, registry, options = {}) {
             const isFlag = (attrName) => {
                 if (GLOBAL_BOOL_ATTRS.has(attrName)) return true;   // host wins
                 if (target && !target.opaque && target.props.size > 0) {
-                    if (attrMatchesProp(attrName, target.boolProps)) return true;
+                    if (attrReachesProp(attrName, target.boolProps)) return true;
                     // Declared with a string/number literal - a real type statement,
                     // so leave it alone (cl-tooltip's `text: ''`).
-                    if (attrMatchesProp(attrName, target.valueProps)) return false;
+                    if (attrReachesProp(attrName, target.valueProps)) return false;
                     // Declared `null`, or not declared at all: the declaration says
                     // nothing, so fall back to the HTML names. This is what catches
                     // `hidden="false"`, which the UA acts on whatever the tag - the
@@ -1343,28 +1359,28 @@ export function lintTemplates(source, filePath, registry, options = {}) {
             }
         };
 
-        // ---- T16: a capital letter in an attribute name on a native HTML element ----
+        // ---- T16: a DOM property or React name on a native HTML element ----
         // Owner (2026-12-21): "Platform spelling, lint the rest" - no conversion at runtime, so a native
         // element takes the HTML spelling. `foreign` is SVG/MathML, where case is part of the name.
         const checkNativeCase = (node, foreign) => {
             if (foreign || !node.tag || CUSTOM_TAG_RE.test(node.tag)) return;
             for (const attrName of Object.keys(node.attrs || {})) {
-                if (!/^[A-Za-z][\w-]*$/.test(attrName) || !/[A-Z]/.test(attrName)) continue;
-                const fix = NATIVE_SPELLING[attrName] || (/^(aria|data)[A-Z]/.test(attrName) ? toKebabCase(attrName) : attrName.toLowerCase());
+                const fix = NATIVE_SPELLING.get(attrName);
+                if (!fix) continue;
                 report(locate('t16:' + attrName, '[\\s"\'<]' + escapeRegex(attrName) + '[\\s=>/]'), 't16-native-case', 'error',
                     `<${node.tag} ${attrName}>: a native element takes the platform's spelling - write "${fix}"`);
             }
         };
 
-        const walk = (node, foreign = false, root = false) => {
+        const walk = (node, foreign = false) => {
             if (!node) return;
             let childForeign = foreign;
             if (node.type === 'element') {
                 const tag = node.tag;
-                const svg = foreign || tag === 'svg' || tag === 'math' || (root && SVG_ONLY_TAGS.has(tag));
+                const svg = foreign || tag === 'svg' || tag === 'math';
                 childForeign = svg && tag !== 'foreignobject';
-                if (on('t16-native-case')) checkNativeCase(node, svg);
                 if (node.tag) enterElement(node.tag);
+                if (on('t16-native-case')) checkNativeCase(node, svg);
                 if (node.events) {
                     for (const [eventName, defChain] of Object.entries(node.events)) {
                         let def = defChain;
@@ -1414,9 +1430,9 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                     }
                 }
             }
-            if (node.children) for (const child of node.children) walk(child, childForeign, node.type === 'fragment');
+            if (node.children) for (const child of node.children) walk(child, childForeign);
         };
-        walk(tree, false, false);
+        walk(tree);
 
         // ---- T8: raw .map()/conditional returning html`` in a content slot ----
         // each() builds the keyed placeholder nodes the renderer needs; a bare

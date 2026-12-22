@@ -161,6 +161,7 @@ for (const entry of entries) {
         ['the documented suppression above the template', 'class X extends Component {\n template() {\n  // vdx-lint-disable-next-line t7-binding\n  return html`<button @click="x">OK</button>`;\n }\n}', ''],
         ['... which reaches only the line below it', 'class X extends Component {\n template() {\n  // vdx-lint-disable-next-line t7-binding\n  return html`<div>\n<button @click="x">OK</button></div>`;\n }\n}', '5:t7-binding'],
         ['t13 off, t14 on: no t13 (F38)', 'html`<button disabled="false">x</button>`', '', { disable: new Set(['t13-bool-false']) }],
+        ['t13 sees a flag in its lowercase form too: it binds as the text "false"', 'class A extends Component { static props = { showIcon: false }; template() { return html`<x-a showicon="false"></x-a>`; } }\ndefineComponent("x-a", A);', '1:t13-bool-false', { disable: new Set(['t5-props']) }],
         ['t14 off, t13 on', 'html`<button disabled="false" hidden="true">x</button>`', '1:t13-bool-false', { disable: new Set(['t14-bool-string']) }],
     ]) {
         const p = path.join(fixtureDir, 'inline.js'), found = lintTemplates(src, p, buildRegistry([{ path: p, content: src }]), opts || undefined); got = ids(found);

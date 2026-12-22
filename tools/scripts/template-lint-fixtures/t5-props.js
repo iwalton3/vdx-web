@@ -1,5 +1,5 @@
 // T5 fixture: attributes on registered component tags must map to declared
-// props (their own spelling or kebab-case; the smushed-lowercase form binds nothing since 1.4) or be globally allowed.
+// props (their own spelling or kebab-case; the lowercase form binds as text and is reported) or be globally allowed.
 import { Component, defineComponent, html } from '../../../lib/framework.js';
 
 class UiBadge extends Component {
@@ -24,7 +24,7 @@ class BadgeHost extends Component {
         return html`
             <ui-badge label="New" variant="ok"></ui-badge>
             <ui-badge max-count="9"></ui-badge>
-            <ui-badge maxcount="9"></ui-badge> <!-- LINT-EXPECT: t5-props /write "max-count"/ -->
+            <ui-badge maxcount="9"></ui-badge> <!-- LINT-EXPECT: t5-props /the lowercase form takes text only - write "max-count"$/ -->
             <ui-badge label=${this.state.n} class="pill" id="b1" data-test="x" aria-label="badge"></ui-badge>
             <ui-badge x-model="n"></ui-badge>
             <ui-badge ref="badge" title="tip" hidden></ui-badge>
@@ -39,7 +39,7 @@ class BadgeHost extends Component {
 }
 defineComponent('badge-host', BadgeHost);
 
-// A prop is its own spelling or its kebab form, nothing else: an all-lowercase prop in another case is no prop
+// There is no camelCase form of an all-lowercase prop
 class UiPos extends Component {
     static props = { iconpos: 'left' };
     template() { return html`<i></i>`; }
@@ -58,6 +58,8 @@ export const uiTabUse = () => html`<ui-tab tabindex="1"></ui-tab><ui-tab tabInde
     <ui-badge tabIndex="${1}"></ui-badge> <!-- LINT-EXPECT: t5-props /no prop "tabIndex" - for the built-in write "tabindex"$/ -->
     <ui-badge spellCheck="${false}"></ui-badge> <!-- LINT-EXPECT: t5-props /no prop "spellCheck" - for the built-in write "spellcheck"$/ -->
     <ui-badge contentEditable="true"></ui-badge> <!-- LINT-EXPECT: t5-props /no prop "contentEditable" - for the built-in write "contenteditable"$/ -->
+    <ui-badge className="big"></ui-badge> <!-- LINT-EXPECT: t5-props /no prop "className" - for the built-in write "class"$/ -->
+    <ui-badge ariaLabelledBy="x"></ui-badge> <!-- LINT-EXPECT: t5-props /no prop "ariaLabelledBy" - for the built-in write "aria-labelledby"$/ -->
     <ui-badge TabIndex="1"></ui-badge> <!-- LINT-EXPECT: t5-props -->
     <ui-badge MaxCount="x" maxCount="${1}"></ui-badge>`; // LINT-EXPECT: t5-props /no prop "MaxCount" - write "maxCount" or "max-count"$/
 
@@ -82,3 +84,14 @@ export const uiRetryUse = (f) => html`<ui-retry onRetry="${f}" jsonData="${f}" W
     <ui-retry OnRetry="${f}"></ui-retry> <!-- LINT-EXPECT: t5-props /write "onRetry"$/ -->
     <ui-retry jsondata="${f}"></ui-retry> <!-- LINT-EXPECT: t5-props /write "jsonData"$/ -->
     <ui-retry weird="${f}"></ui-retry>`; // LINT-EXPECT: t5-props /write "Weird"$/
+
+// Any name with a hyphen is a component's, as at runtime
+class UiOdd extends Component {
+    static props = { userId: '', maxRowCount: 0 };
+    template() { return html`<i></i>`; }
+}
+defineComponent('x-odd_one', UiOdd);
+export const uiOddUse = () => html`<x-odd_one userId="a"></x-odd_one>
+    <x-odd_one max-row-count="1"></x-odd_one>
+    <x-odd_one max-rowCount="1"></x-odd_one> <!-- LINT-EXPECT: t5-props /no prop "max-rowCount" - write "maxRowCount" or "max-row-count"$/ -->
+    <x-odd_one usrId="a"></x-odd_one>`; // LINT-EXPECT: t5-props /no prop "usrId"/
