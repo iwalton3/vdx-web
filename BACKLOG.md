@@ -96,7 +96,7 @@ mechanics for cutting the tag:
   third-party owner whose setter `flushSync()`s still ends with the older attribute (a row pins it). D-SELF
   is left as documented (owner: "Leave it as documented"; "A component shouldn't update it's own props.").
   CLAUDE.md's settled note on `applyAttributeDirect` records the change.
-- **C15's speed fix**: the props version bump became an always-run untracked write
+- [x] **C15's speed fix** (1.4, 8a0a5711): the props version bump became an always-run untracked write
   (8879cd8), +18-31% on changed-value prop commits from script; `el._propsVersion.v =
   ++el._propsBumps` measured 0.87-0.98x of 1eba7fe (2026-12-03). Owner: "I'd say leave it for v1.4".
 - **`live`: a set-trap bracket** around the whole proxy set, so writing a `linked()` field or an
@@ -126,17 +126,22 @@ same style syntax svelte v5 uses wholesale most likely."
 
 **What 1.3 keeps:** x-model is controlled, and `value=` + `on-change` is uncontrolled.
 
-The features below are from recall of Svelte 5; check them against its docs before designing:
-- [ ] **`bind:name`, binding any prop by name.** Examples: `bind:checked`, `bind:selection`,
-      `bind:visible`. x-model becomes a legacy alias for `bind:value` that is never deprecated
-      (owner, turn 3). This also fixes x-model on cl-datatable and cl-tree, whose `change` is a
-      selection, not their `value`.
-- [ ] **Function bindings:** `bind:value={() => get(), (v) => set(v)}`. This is the controlled
-      spelling for the bindings a literal state path cannot express. The owner names two:
-      - a form with a variable number of fields (a row in `each()`);
-      - drilling a value through several components without event passing.
-- [ ] **`$bindable`-style pass-through.** A wrapper component re-exposes a bindable prop, so `bind:`
-      chains through layers. In 1.3 a wrapper x-models its inner field onto its own state.
+**Shelved 2026-12-21: `bind:` is not in 1.4.** Owner: "Yes let's shelve bind: for now, only a few components would
+benefit from it much beyond x-model, which solves most trivial binding issues with forms." And, before that:
+"two-way binding in svelte forming a cursed and buggy form of bidirectional prop drilling." Pick it up when a real
+page is awkward without it; mrepo-web had none on that day. Record: `plan/2026-12-21-v1-4-bind/` in the git dir.
+
+- [ ] **`bind:name`, binding any prop by name** (`bind:selection`, `bind:visible`); `x-model` stays, never
+      deprecated (owner, turn 3). Where to start: one system, not a second one beside `x-model`. `emitChange`'s third
+      argument names the prop again; there is still one `change`, and its detail does not change (the framework
+      remembers the name privately); `bind:x` hears only a change named `x`. Not built. By reading, a wrapper that
+      hands the event on then runs the page's `on-change` once.
+      What failed: the name in `detail.prop` sent a calendar's half-typed text to every `x-model`
+      (`spike/1.4-binding`); a separate `change:<prop>` event ran a wrapper's `on-change` twice
+      (`spike/1.4-bindchannel`). A private setter for each bound prop was set aside as a system parallel to `x-model`.
+- [ ] **Function bindings**, `bind:value="${[get, set]}"`: a row in `each()`, or a value drilled through several
+      components. The spike has it. Until then a row uses `value="${...}"` with `on-input`/`on-change`.
+- [ ] **`$bindable`-style pass-through**: goes with `bind:name`.
 - [ ] **What `bind:` means beyond "syntactic sugar for value syncing".** Owner, turn 7: "In a way I
       think bind: in thr future might want to get away from that, but am not certain yet of the
       specifics".
@@ -316,14 +321,14 @@ Records in the git dir: `triage/2026-12-10-v13-final-fable-pass/` (`plan.md`, `o
 That ruling rested on the matrix being red on v1.2.0 too. It is not: the v1.2.0 run served 1.3's
 `lib/`. The analysis, in the git dir: `plan/2026-12-10-v1-4-triage/attrmatrix.md`.
 
-- [ ] **Land the attribute-matrix harness fix.** On v1.2.0 the matrix is green: 3,528 cells, 0
+- [x] **Land the attribute-matrix harness fix** (1.4, 4837130d). On v1.2.0 the matrix is green: 3,528 cells, 0
       disagreements. On 1.3 its 25,820 disagreements come from the harness, not the framework. It
       walks every cell in one task, and past 1,000 passes in a task 1.3 yields, so every later
       `flushSync()` returns without flushing (docs/reactivity.md, "What flushSync guarantees").
       Its log filter did not match the yield warning. With a task between jobs (branch
       `spike/1.4-attrmatrix`, tests only) 1.3.0 is green too and the empty baseline stands. Until
       it lands the matrix gates nothing.
-- [ ] **Add the matrix axis for D5's default-prop branch.** `lib/core/template-renderer.js:2093`
+- [x] **Add the matrix axis for D5's default-prop branch** (1.4, 7cffde0c). `lib/core/template-renderer.js:2093`
       (the `resolved.value === stored` check in the defaulted prop's host-attribute branch) is
       live: D5's own framework test reaches it. The matrix lacks a default-then-`undefined`
       transition and a NaN-default prop; the same branch adds both.

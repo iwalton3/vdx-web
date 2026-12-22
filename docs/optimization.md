@@ -193,7 +193,9 @@ standalone CLI), and neither fails the run unless `--fail-on` names the check:
   messages since the runtime silently binds nothing for them.
 - **t2-xmodel** (error) — the root key of `x-model="a.b.c"` must be a declared
   state key. Bails whenever state isn't statically knowable (dynamic
-  `this.state[key] =` anywhere, non-literal state initialization).
+  `this.state[key] =` anywhere, non-literal state initialization). A warning where `x-model` is on a `cl-*`
+  component whose `change` reports another prop than `value`
+  ([componentlib.md](componentlib.md#where-x-model-does-not-fit)).
 - **t3-refs** (warn/info) — `this.refs.X` read with no `ref="X"` in any of the
   component's templates → warn; a declared ref never read → info. Bails on
   computed access (`this.refs[expr]`) or `this.refs` handed off wholesale.

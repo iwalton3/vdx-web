@@ -202,6 +202,9 @@ tell and what to write.
   (`fromunit`, which takes text only) and a half-converted `max-rowCount`, both of which bind; suggests the declared spelling
   for an `on…`/`json…` prop; and names the built-in for a DOM-property or React name the component does not declare
   (`spellCheck` -> `spellcheck`, `className` -> `class`).
+- `t2-xmodel` warns about `x-model` on a `cl-*` component whose `change` reports another prop than `value`, and names
+  the prop: on `cl-datatable` and `cl-tree` a selection replaced the bound data, and `cl-dialog` never opened
+  ([componentlib.md](docs/componentlib.md#where-x-model-does-not-fit)).
 - `optimize.js --lint-only --fail-on <checks>`: findings of those checks fail the run whatever their level.
 - **The warning at define moved to the build's lint.** A prop, class field or `this.<name> =` write named
   after a framework internal (`_isMounted`, `_ready`, ...) is reported by `optimize.js --lint-only` as

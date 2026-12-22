@@ -874,6 +874,15 @@ const GLOBAL_HTML_ATTRS = new Set([
 // The runtime's own test: a hyphen in the name
 const CUSTOM_TAG_RE = /-/;
 
+// The cl-* components whose `change` reports a prop other than `value`, and that prop. x-model
+// always binds `value`, so on these it is one-way at best; on the first two it loses data.
+const CHANGE_PROP = new Map([
+    ['cl-datatable', 'selection'], ['cl-tree', 'selection'],
+    ['cl-dialog', 'visible'], ['cl-sidebar', 'visible'],
+    ['cl-tabview', 'activeindex'], ['cl-accordion', 'activeindex'],
+    ['cl-shell', 'activeItem'], ['cl-fieldset', 'collapsed'], ['cl-splitter', 'panelsizes'],
+]);
+
 // T16's list, which T5 reads for a component too: DOM property and React names, and the HTML attribute of each.
 // A name that is not here (SVG's `pathLength`, `playbackRate`, an author's own) is not judged.
 const NATIVE_SPELLING = new Map([
@@ -1257,6 +1266,20 @@ export function lintTemplates(source, filePath, registry, options = {}) {
             }
         };
 
+        // ---- T2: x-model on a component whose change is not its value ----
+        const checkXModelProp = (node) => {
+            const prop = CHANGE_PROP.get(node.tag);
+            if (!prop || typeof node.attrs?.value?.xModel !== 'string') return;
+            const own = registry.byTag.get(node.tag)?.harvest;
+            if (own && !own.opaque && !own.props.has(prop)) return;   // the app's own component of that name
+            const effect = prop === 'selection'
+                ? 'a selection replaces the data in the bound state'
+                : `the state hears it change, and writing the state never sets ${prop}`;
+            report(locate('x-model-prop', 'x-model\\s*='), 't2-xmodel', 'warn',
+                `x-model on <${node.tag}> binds value, but its change reports ${prop}: ${effect}. `
+                + `Write ${prop}="\${this.state.x}" on-change="\${(e, v) => this.state.x = v}"`);
+        };
+
         // ---- T11: JSON.stringify() into a component PROP ----
         // VDX passes objects and arrays through as real values; stringifying
         // gives the child a string it then has to parse back, and breaks
@@ -1409,6 +1432,7 @@ export function lintTemplates(source, filePath, registry, options = {}) {
                         }
                     }
                 }
+                if (on('t2-xmodel')) checkXModelProp(node);
                 if (on('t2-xmodel') && checkContext) {
                     const paths = new Set();
                     for (const def of Object.values(node.attrs || {})) {

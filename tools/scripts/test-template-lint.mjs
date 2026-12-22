@@ -162,6 +162,11 @@ for (const entry of entries) {
         ['... which reaches only the line below it', 'class X extends Component {\n template() {\n  // vdx-lint-disable-next-line t7-binding\n  return html`<div>\n<button @click="x">OK</button></div>`;\n }\n}', '5:t7-binding'],
         ['t13 off, t14 on: no t13 (F38)', 'html`<button disabled="false">x</button>`', '', { disable: new Set(['t13-bool-false']) }],
         ['t13 sees a flag in its lowercase form too: it binds as the text "false"', 'class A extends Component { static props = { showIcon: false }; template() { return html`<x-a showicon="false"></x-a>`; } }\ndefineComponent("x-a", A);', '1:t13-bool-false', { disable: new Set(['t5-props']) }],
+        ['x-model on a table: its change is the selection', 'html`<cl-datatable x-model="rows"></cl-datatable>`', '1:t2-xmodel', null, 'warn'],
+        ['x-model on a dialog, an event handler beside it', 'html`<div>\n<cl-dialog on-change="${f}" x-model="open"></cl-dialog></div>`', '2:t2-xmodel', null, 'warn'],
+        ['... not the prop with on-change', 'html`<cl-datatable value="${r}" selection="${s}" on-change="${f}"></cl-datatable><cl-dialog visible="${o}" on-change="${f}"></cl-dialog>`', ''],
+        ['... nor a component whose change is its value', 'html`<cl-calendar x-model="d"></cl-calendar><cl-orderable-list x-model="l"></cl-orderable-list>`', ''],
+        ['... nor an own component of that name without the prop', 'class D extends Component { static props = { value: "" }; }\ndefineComponent("cl-dialog", D);\nhtml`<cl-dialog x-model="v"></cl-dialog>`', ''],
         ['t14 off, t13 on', 'html`<button disabled="false" hidden="true">x</button>`', '1:t13-bool-false', { disable: new Set(['t14-bool-string']) }],
     ]) {
         const p = path.join(fixtureDir, 'inline.js'), found = lintTemplates(src, p, buildRegistry([{ path: p, content: src }]), opts || undefined); got = ids(found);

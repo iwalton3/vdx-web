@@ -1341,6 +1341,27 @@ template() {
 }
 ```
 
+### Where x-model does not fit
+
+`x-model` always binds `value`. These components report another prop in their `change`, so pass that prop and
+write it back in `on-change`:
+
+| Component | Prop |
+|---|---|
+| cl-datatable, cl-tree | `selection` |
+| cl-dialog, cl-sidebar | `visible` |
+| cl-tabview, cl-accordion | `activeindex` |
+| cl-shell | `activeItem` |
+| cl-fieldset | `collapsed` |
+| cl-splitter | `panelsizes` |
+
+```javascript
+<cl-dialog visible="${this.state.open}" on-change="${(e, v) => this.state.open = v}">...</cl-dialog>
+```
+
+With `x-model`, a selection in `cl-datatable` or `cl-tree` replaces the bound rows or nodes; on the others the
+state hears a change but cannot set the prop (a dialog closes, and never opens). The template lint warns, `t2-xmodel`.
+
 ## See Also
 
 - [components.md](components.md) - Building custom components
