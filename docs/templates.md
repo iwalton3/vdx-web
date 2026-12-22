@@ -1229,18 +1229,20 @@ Which channel a name takes is decided by **ownership**:
 | the name is | what happens |
 |-------------|--------------|
 | declared in `static props` | goes straight to the prop; the mirror is maintained for strings only |
-| an inherited DOM name (`id`, `title`) | keeps native semantics, exactly as on any element |
-| owned by nothing | goes to the attribute, which is where an unregistered tag will read it; a camelCase name (`fromUnit`) goes to its kebab attribute (`from-unit`), a capital-first one (`Hidden`, which has no kebab form) and one that already has a dash (`data-testId`, which HTML lowercases) as written. Write lowercase for a third-party element that expects an all-lowercase attribute |
+| an inherited DOM name in its HTML spelling (`id`, `title`) | keeps native semantics, exactly as on any element |
+| owned by nothing | goes to the attribute, which is where an unregistered tag will read it; a camelCase name (`fromUnit`, `ariaLabel`) goes to its kebab attribute (`from-unit`, `aria-label`), never to a DOM property; React's `className` and `tabIndex` go to `class` and `tabindex`; a capital-first one (`Hidden`, which has no kebab form) and one that already has a dash (`data-testId`, which HTML lowercases) as written. Write lowercase for a third-party element that expects an all-lowercase attribute |
 
 Being a component does not make every name on it a prop. `tabindex="${0}"` still
 makes the element focusable, because `tabindex` means what it means everywhere.
 A native element takes the platform's spelling (`tabindex`, `for`, `aria-label`): the runtime
-converts nothing, and `t16-native-case` reports any other casing.
+converts nothing, and `t16-native-case` reports the DOM-property and React spellings it knows
+(`tabIndex`, `className`, `ariaLabel`).
 
 Some names are handled by the host element before they reach your props and so do
 *not* preserve their JS type - `class`, `style`, `aria-*`, `data-*`, the global
-booleans and the enumerated attributes, each in its HTML spelling: on a component,
-`contentEditable` or `className` is the component's prop, not the built-in. See **Reserved host attributes** in
+booleans and the enumerated attributes. On a component, a name is host-applied in its HTML spelling,
+or with a dash in any case (`aria-Hidden`): a declared `contentEditable` or `className` is the
+component's prop, not the built-in. See **Reserved host attributes** in
 [FRAMEWORK.md](../FRAMEWORK.md).
 
 Those names take the value as text, but "never write an object or a function
@@ -1250,7 +1252,7 @@ have received as its prop in place of the declared default.
 
 A template may spell a camelCase prop in either form - `maxRows="${n}"` or
 `max-rows="${n}"` - and both reach `props.maxRows` with the value intact, on
-updates as well as the first render. When the mirror shows anything at all (a
+updates as well as the first render. The lowercase `maxrows` reaches it as text only. When the mirror shows anything at all (a
 string value, per the rule above) it uses the kebab form.
 
 ### `undefined` means "not provided"
@@ -1292,6 +1294,20 @@ The values are held off to the side until the upgrade
 (`lib/core/pending-props.js`) rather than routed through attributes, which could
 only carry their string forms. The attribute still mirrors primitives so devtools
 shows something readable, and is not written at all for an object or a function.
+
+What the page itself wrote on the element before then (`el.count = 1`, `setAttribute`) gives way to a
+defined template value, and wins over `undefined`.
+
+**A third-party element is not VDX's to upgrade: load it first.** Until its class is defined it gets
+attributes only. The real value arrives when the template next changes it, and the first attribute
+stays. Make the promise once, outside the template: an inline `lazy()` makes a new one on every render.
+
+```javascript
+const thirdLoaded = lazy(() => import('./third.js'));   // module level
+
+// in template():
+${awaitThen(thirdLoaded, () => html`<third-el config="${obj}"></third-el>`, loading)}
+```
 
 ## Form Handling
 

@@ -224,7 +224,8 @@ In static HTML (outside templates), camelCase props are set via kebab-case attri
 <!-- from-unit="..." sets this.props.fromUnit (always a string) -->
 ```
 A native element takes the platform's spelling (`tabindex`, `for`, `aria-label`) in a template as on
-a page: the runtime converts nothing, and `t16-native-case` reports any other casing.
+a page: the runtime converts nothing, and `t16-native-case` reports the DOM-property and React
+spellings it knows (`tabIndex`, `className`, `ariaLabel`).
 
 ### Boolean props: use `${}`, and read with `boolProp()`
 

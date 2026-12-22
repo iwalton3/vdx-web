@@ -262,3 +262,31 @@ describe('awaitThen Helper', function(it) {
         }).catch(done);
     });
 });
+
+// docs/templates.md, "A third-party element is not VDX's to upgrade: load it first"
+describe('A third-party element loaded before it is rendered', function(it) {
+    it('awaitThen on a module-level lazy(): the config setter has run with the object at connect', async () => {
+        const { defineComponent, Component, html, awaitThen } = await import('../../lib/framework.js');
+        const { lazy } = await import('../../lib/utils.js');
+        const obj = { a: 1 };
+        let load, atConnect = 'never connected';
+        const thirdLoaded = lazy(() => new Promise((resolve) => {
+            load = () => {
+                customElements.define('tpl-third-el', class extends HTMLElement {
+                    set config(v) { this.got = v; }
+                    connectedCallback() { atConnect = this.got; }
+                });
+                resolve();
+            };
+        }));
+        defineComponent('tpl-third-host', class extends Component {
+            template() { return html`${awaitThen(thirdLoaded, () => html`<tpl-third-el config="${obj}"></tpl-third-el>`, html`<i>loading</i>`)}`; }
+        });
+        const el = document.createElement('tpl-third-host');
+        document.body.append(el); await new Promise(r => setTimeout(r, 30));
+        // Only now: with the class defined before the parent renders, nothing here could fail
+        load(); await thirdLoaded; await new Promise(r => setTimeout(r, 30));
+        el.remove();
+        assert.ok(atConnect === obj, `config at connect: ${String(atConnect)}`);
+    });
+});

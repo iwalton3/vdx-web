@@ -200,10 +200,11 @@ standalone CLI), and neither fails the run unless `--fail-on` names the check:
 - **t4-modifiers** (error) — contradictory modifier combinations
   (`-passive` with `-prevent`). Applies to every template, even detached ones.
 - **t5-props** (warn) — attributes on a registered component tag must map to a
-  declared prop - its own spelling, or kebab-case `max-count` → `maxCount`, nothing else - or be a
+  declared prop - its own spelling, or kebab-case `max-count` → `maxCount` - or be a
   global HTML attribute in its HTML spelling (`tabindex`, not `tabIndex`) / `data-*` / `aria-*`.
-  The smushed-lowercase `maxcount` binds nothing since 1.4, nor does `iconPos` for a prop declared
-  `iconpos`; the finding says what to write. For an `on…`/`json…` prop, or one starting with a
+  Two spellings are reported though they bind: the lowercase `maxcount`, which takes text only, and
+  a half-converted `max-rowCount`. `iconPos` for a prop declared `iconpos` binds nothing. The finding
+  says what to write, and names the built-in for a DOM-property or React name (`className` → `class`). For an `on…`/`json…` prop, or one starting with a
   capital, it suggests the declared spelling only (`on-retry` would bind an event). Components
   declaring zero props are skipped.
 - **t6-events** (info) — only for components documented with JSDoc `@fires`:
@@ -253,12 +254,12 @@ standalone CLI), and neither fails the run unless `--fail-on` names the check:
 - **t15-attr-slot** (error) — a `${}` after a bare attribute (`<input disabled ${x}>`) or where an
   attribute name goes (`<div ${x}>`). The template throws when it renders. Reported at the template's
   first line, with the tag and attribute.
-- **t16-native-case** (error) — a capital letter in an attribute name on a native HTML element
+- **t16-native-case** (error) — a DOM-property or React name on a native HTML element
   (`<div tabIndex>`, `<label htmlFor>`, `<div ariaLabel>`, also `<input maxLength=5>`, which HTML
   itself accepts). A native element takes the platform's spelling and the runtime converts nothing;
-  the message gives it (`class`, `for`, `aria-label`, `data-foo-bar`, otherwise the lowercased name).
-  SVG and MathML are not judged, inside an `<svg>`/`<math>` or as a template's root SVG-only tag;
-  `<foreignObject>`'s content is HTML again.
+  the message gives it (`class`, `for`, `aria-label`, `maxlength`). Only names on the lint's list are
+  judged, so `playbackRate`, `dataFooBar` or an SVG name is not reported, and nothing is inside an
+  `<svg>` or `<math>`; `<foreignObject>`'s content is HTML again.
 
 Template HTML is parsed with the framework's own parser (`htmlParse`), so event
 name and modifier parsing (`on-status-change-prevent` → event `status-change` +

@@ -176,7 +176,7 @@ does and what catches it. The static check is `node tools/template-lint.js <dirs
 - `<div ${x}>` (a `${}` where an attribute name goes; no spread) -> one attribute per value; throws
   (`t15-attr-slot`)
 - `JSON.stringify()` into a prop -> pass the object (`t11-attr-stringify`)
-- A capital in an attribute name on a native HTML element (`<div tabIndex>`, `<label htmlFor>`,
+- A DOM-property or React name on a native HTML element (`<div tabIndex>`, `<label htmlFor>`,
   `<div ariaLabel>`) -> the platform spelling: `tabindex`, `for`, `aria-label` (`t16-native-case`).
   The runtime converts nothing; SVG and MathML are not judged
 - `this.method.bind(this)` -> `this.method`, already bound (`t12-manual-bind`)
@@ -333,10 +333,13 @@ report will raise them again. Each is a decision, and the reasoning is written d
   is skipped, for a host-applied name, when a newer commit of that prop landed while the owner
   was told (M2-HOST, owner: "Take it"); and for `undefined` the host write shows a VDX owner's
   resolved value (C12, same run). A third-party owner whose setter `flushSync()`s still ends
-  with the older attribute; a row pins it. On a component only a name's HTML spelling is
-  host-applied: a template's `contentEditable` is the component's prop and nothing else (owner,
-  run `2026-12-21-v1-4-pre-bind-review-r2`: "You get what you write"), which is why the skip
-  needs no case test.
+  with the older attribute; a row pins it. On a component a name is host-applied in its HTML
+  spelling, or with a dash in any case (`aria-Hidden`): a template's `contentEditable`, when the
+  component declares it, is the component's prop and nothing else (owner, run
+  `2026-12-21-v1-4-pre-bind-review-r2`: "You get what you write"). The skip applies only to a name
+  in its HTML spelling (`name === lname`), whose mirror is the host attribute; the prop behind
+  `data-testId` mirrors to `data-test-id`. React's `className` and `tabIndex`, where no prop has the
+  name, are redirected in `attrNameFor()`, not in the host table.
 
 Round records are written to the review and planning skills' stores,
 `$(git rev-parse --git-common-dir)/triage/` and `/plan/`: shared across worktrees,

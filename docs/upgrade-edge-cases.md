@@ -678,8 +678,12 @@ Under `x-model`, the child sends 7 and its `propsChanged` runs:
 - A built-in name declared in camelCase (`contentEditable`) is an ordinary prop in 1.4: a JS write
   mirrors to `content-editable` and never touches the built-in `contenteditable` (it used to remove
   it), and so does a template's camelCase `contentEditable="${x}"`, which on 1.2 also set the built-in.
-  Declare the HTML spelling (`contenteditable`) for the built-in; a template's `contenteditable` is the
-  built-in and binds no prop.
+  Declare the HTML spelling (`contenteditable`) for the built-in; `contenteditable`, in a template or on
+  a page, is the built-in and binds no prop.
+- Known in 1.4: a component that declares `className` or `tabIndex` and registers after its parent
+  rendered keeps the first value on the real `class` or `tabindex`. Until it registers nobody can know
+  that it declares the name, so the template writes it where a component without the prop needs it. The
+  prop itself follows the parent.
 - Known in 1.4: a third-party owner (a custom element that is not a VDX component) whose `hidden`
   setter runs a nested `flushSync()` still ends with the older attribute.
 - Measured on: not measured.
