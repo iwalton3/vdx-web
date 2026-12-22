@@ -173,12 +173,11 @@ string-form bindings TS cannot reach. It runs with
 
 ```bash
 node vdx/tools/optimize.js -i ./app --templates-only
-# or standalone (several directories or files; .html pages get t17 only):
-node vdx/tools/template-lint.js ./app ./index.html
+# or standalone (one or more directories):
+node vdx/tools/template-lint.js ./app
 ```
 
-In this repo the standing command is `node tools/template-lint.js lib ui site examples index.html`: the
-landing page at the root is in no directory it scans.
+In this repo the standing command is `node tools/template-lint.js lib ui site examples`.
 
 Checks (design spec: `docs/proposals/template-lint-spec.md`). Severities:
 **error** fails the run, **warn** is printed and **info** is shown with `--verbose` (always by the
@@ -206,7 +205,7 @@ standalone CLI), and neither fails the run unless `--fail-on` names the check:
   The smushed-lowercase `maxcount` binds nothing since 1.4, nor does `iconPos` for a prop declared
   `iconpos`; the finding says what to write. For an `on…`/`json…` prop, or one starting with a
   capital, it suggests the declared spelling only (`on-retry` would bind an event). Components
-  declaring zero props are skipped. `t17-page-props` is the same check on a static page.
+  declaring zero props are skipped.
 - **t6-events** (info) — only for components documented with JSDoc `@fires`:
   binding `on-<custom-event>` not in `@fires` ∪ `CustomEvent('...')` literals
   ∪ native events. No JSDoc → no output.
@@ -260,14 +259,6 @@ standalone CLI), and neither fails the run unless `--fail-on` names the check:
   the message gives it (`class`, `for`, `aria-label`, `data-foo-bar`, otherwise the lowercased name).
   SVG and MathML are not judged, inside an `<svg>`/`<math>` or as a template's root SVG-only tag;
   `<foreignObject>`'s content is HTML again.
-- **t17-page-props** (warn) — t5 for a static `.html` page. A page's attributes reach a component
-  through HTML, which lowercases them, so on a page a prop is its kebab form (`active-file`) or its
-  exact declared name when that is all-lowercase (`iconpos`); anything else on a registered tag is
-  reported, with the spelling to write (`activeFile` there is `activefile`, which is no prop). It
-  reads the source, before the browser lowercases anything. Limits: it judges only tags this lint
-  registers from the `.js` it was given - not a docs example's tag, a vendored or third-party
-  component, or one defined in the page's own `<script>`. Standalone CLI only: `optimize.js --lint-only`
-  reads no pages.
 
 Template HTML is parsed with the framework's own parser (`htmlParse`), so event
 name and modifier parsing (`on-status-change-prevent` → event `status-change` +

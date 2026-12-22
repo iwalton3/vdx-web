@@ -36,7 +36,7 @@ cd tests/e2e && node test-runner.js --only-errors
 node test-runner.js
 
 # Template lint - banned patterns (no server needed)
-node tools/template-lint.js lib ui site examples index.html
+node tools/template-lint.js lib ui site examples
 node tools/scripts/test-template-lint.mjs   # its own fixture suite
 
 # Bundler scans code, not prose - a JSDoc @example import must not become a
