@@ -44,6 +44,10 @@ const EXPLAINED = {
         'a camelCase built-in name on a component is not host-applied - tests/framework/component-attr-contract.test.js "a built-in name declared camelCase"',
     "if (typeof value === 'string' && /^on/i.test(attr) && attr.toLowerCase() in el) {":
         'an event handler attribute in another case - tests/framework/component-attr-contract.test.js "OnClick"',
+    "if (attr !== name) {":
+        'a camelCase name no prop has - tests/framework/component-attr-contract.test.js "an empty className or ariaLabel"',
+    "el.setAttribute(attr, name === 'tabIndex' ? String(value | 0) : String(value));":
+        'an undeclared tabIndex - tests/framework/component-attr-contract.test.js "tabIndex as true, empty or bare"',
     "try { deliverToOwner(el, prop, value); } catch (e) { hostFailed = true; hostFirst = e; }":
         'an owner setter that throws - tests/framework/finally-errors.test.js "host rule"',
     "} catch (hostError) {":
