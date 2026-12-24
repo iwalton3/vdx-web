@@ -42,7 +42,7 @@ const SINKS = {
 const EXPLAINED = {
     "const host = isCustomTag && name !== lname && !name.includes('-') ? null : hostAppliedRule(el, name);":
         'a camelCase built-in name on a component is not host-applied - tests/framework/component-attr-contract.test.js "a built-in name declared camelCase"',
-    "if (typeof value === 'string' && /^on/i.test(attr) && attr.toLowerCase() in el) {":
+    "if (typeof value === 'string' && isHandlerAttr(attr)) {":
         'an event handler attribute in another case - tests/framework/component-attr-contract.test.js "OnClick"',
     "if (attr !== name) {":
         'a camelCase name no prop has - tests/framework/component-attr-contract.test.js "an empty className or ariaLabel"',
@@ -60,6 +60,10 @@ const EXPLAINED = {
         'defensive - attribute names come from the compiler and are always strings',
     "if (isRefusedAttr(lname, isCustomTag)) {":
         'security refusal - tests/framework/security.test.js "refuses innerHTML/srcdoc"',
+    "if (ANIMATION_VALUES.has(lname) && el.namespaceURI === SVG_NS && /^(set|animate)/.test(el.localName) &&":
+        'a script URL in an SVG animation - tests/framework/security.test.js "values of an SVG animation"',
+    "String(value).split(';').some(v => /^(javascript|vbscript):/i.test(v.replace(/[\\x00-\\x20]/g, '')))) {":
+        'a script URL in an SVG animation - tests/framework/security.test.js "values of an SVG animation"',
     "const isSvgLink = lname === 'xlink:href' && el.namespaceURI === SVG_NS;":
         'xlink:href sanitisation - tests/framework/security.test.js "sanitizes javascript:"',
     "if ((urlTags && urlTags.has(el.tagName)) || isSvgLink) {":

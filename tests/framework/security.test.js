@@ -4,7 +4,7 @@
  */
 
 import { describe, assert } from './test-runner.js';
-import { flushSync, defineComponent, html, contain, when, createStore, Component } from '../../lib/framework.js';
+import { flushSync, defineComponent, html, contain, when, each, memoEach, createStore, Component } from '../../lib/framework.js';
 
 describe('Prototype Pollution Prevention', function(it) {
     it('blocks __proto__ in x-model paths', (done) => {
@@ -520,5 +520,135 @@ describe('Security - literal script sinks', function(it) {
         el.querySelector('rect').dispatchEvent(new MouseEvent('click', { bubbles: true }));
         assert.equal(window.__secLit, 0, 'no literal handler ran');
         el.remove();
+    });
+});
+
+describe('Security - data that reaches the DOM by another door', function(it) {
+    const settle = (ms = 60) => new Promise(r => setTimeout(r, ms));
+    const RUN = 'window.__secRan = (window.__secRan || 0) + 1';
+    let seq = 0;
+    async function mount(template, extra = {}) {
+        const tag = `sec-door-${++seq}`;
+        class C extends Component { template() { return template(this); } }
+        if (extra.props) C.props = extra.props;
+        if (extra.renderError) C.prototype.renderError = extra.renderError;
+        defineComponent(tag, C);
+        const el = document.createElement(tag);
+        document.body.appendChild(el);
+        await settle();
+        return el;
+    }
+    // What JSON.parse gives: a compiled <script>, without the marker
+    const forged = () => JSON.parse(JSON.stringify({
+        type: 'constructor',
+        _compiled: { op: 3, type: 'element', tag: 'script', staticProps: {}, dynamicProps: [], events: [],
+            children: [{ op: 2, type: 'text', value: RUN }] }
+    }));
+
+    it('a data object with _compiled is not a list item template', async () => {
+        const renderers = { text: b => html`<p>${b.text}</p>` };
+        const good = { type: 'text', text: 'ok' };
+        for (const [name, tpl] of [
+            ['each', b => html`<div>${each(b, i => renderers[i.type](i))}</div>`],
+            ['keyed each', b => html`<div>${each(b, i => renderers[i.type](i), i => i.type)}</div>`],
+            ['memoEach', b => html`<div>${memoEach(b, i => renderers[i.type](i), i => i.type)}</div>`],
+            ['when() item', b => html`<div>${each(b, i => when(true, () => renderers[i.type](i)))}</div>`]
+        ]) {
+            window.__secRan = 0;
+            const el = await mount(() => tpl([good]));
+            assert.equal(el.querySelector('p').textContent, 'ok', `${name}: valid data renders`);
+            const bad = await mount(() => tpl([forged()]));
+            assert.equal(window.__secRan, 0, `${name}: nothing ran`);
+            assert.equal(bad.querySelector('script'), null, `${name}: no element made`);
+            el.remove(); bad.remove();
+        }
+    });
+
+    it('a data object with _compiled is not a renderError() template', async () => {
+        window.__secRan = 0;
+        const el = await mount(() => { throw new Error('expected by this test'); }, { renderError: () => forged() });
+        assert.equal(window.__secRan, 0);
+        el.remove();
+    });
+
+    it('setProps() does not write HTML sinks or a prototype, and still sets other names', async () => {
+        const el = await mount(c => html`<b>${c.props.name}</b>`, { props: { name: '' } });
+        const proto = Object.getPrototypeOf(el);
+        const pick = () => {};
+        el.setProps(JSON.parse('{"name":"n","innerHTML":"<i>x</i>","outerHTML":"<i>x</i>","__proto__":{"a":1}}'));
+        el.setProps({ params: { id: 1 }, onPick: pick });
+        await settle();
+        assert.equal(el.querySelector('i'), null, 'no markup');
+        assert.ok(el.isConnected, 'not replaced');
+        assert.equal(Object.getPrototypeOf(el), proto, 'same prototype');
+        assert.equal(el.querySelector('b').textContent, 'n', 'the declared prop is set');
+        assert.deepEqual(el.params, { id: 1 }, 'an undeclared name is set, as the router needs');
+        assert.equal(el.onPick, pick);
+        el.remove();
+    });
+
+    it('a string prop named as a native handler is delivered, not written as a handler', async () => {
+        const inner = `sec-handler-${++seq}`;
+        defineComponent(inner, class extends Component {
+            static props = { onclick: null, onselect: null, online: '' };
+            template() { return html`<i>x</i>`; }
+        });
+        window.__secRan = 0;
+        const el = document.createElement(inner);
+        document.body.appendChild(el);
+        el.setProps({ onclick: RUN, onselect: RUN, online: 'yes' });
+        await settle();
+        el.click(); el.dispatchEvent(new Event('select'));
+        assert.equal(window.__secRan, 0, 'nothing ran');
+        assert.equal(el.props.onclick, RUN, 'the prop has the value');
+        assert.equal(el.getAttribute('onclick'), null);
+        assert.equal(el.getAttribute('online'), 'yes', 'a prop that is no handler keeps its mirror');
+        el.remove();
+    });
+
+    it('refuses a string on a handler attribute that has no DOM property', async () => {
+        const names = ['onfocusin', 'onfocusout', 'ontouchstart', 'ontouchend', 'ontouchmove', 'ontouchcancel'];
+        window.__secRan = 0;
+        const el = await mount(() => html`<sec-undeclared onfocusin="${RUN}" onfocusout="${RUN}" ontouchstart="${RUN}"
+            ontouchend="${RUN}" ontouchmove="${RUN}" ontouchcancel="${RUN}" onward="kept"></sec-undeclared>`);
+        const t = el.firstElementChild;
+        for (const n of names) {
+            t.dispatchEvent(new Event(n.slice(2)));
+            assert.equal(t.getAttribute(n), null, n);
+        }
+        assert.equal(window.__secRan, 0, 'nothing ran');
+        assert.equal(t.getAttribute('onward'), 'kept');
+        el.remove();
+    });
+
+    it('refuses a script URL in the values of an SVG animation', async () => {
+        const js = 'java\tscript:void 0';
+        const el = await mount(() => html`<svg><a href="#">
+            <set attributeName="href" to="${js}"></set>
+            <animate attributeName="href" values="${'#a; ' + js}" from="${js}" by="${js}"></animate>
+            <animate class="ok" attributeName="class" values="${'md:flex;b'}" to="${'#fff'}"></animate></a></svg>`);
+        for (const a of el.querySelectorAll('set, animate:not(.ok)')) {
+            for (const n of ['to', 'from', 'by', 'values']) {
+                assert.ok([null, 'about:blank'].includes(a.getAttribute(n)), `${a.localName} ${n}`);   // '' would be this page
+            }
+        }
+        const ok = el.querySelector('.ok');
+        assert.equal(ok.getAttribute('values') + ' ' + ok.getAttribute('to'), 'md:flex;b #fff', 'other values are kept');
+        el.remove();
+    });
+
+    it('a slot named after an Object.prototype member is a slot', async () => {
+        const inner = `sec-slots-${++seq}`;
+        defineComponent(inner, class extends Component {
+            template() { return html`<p>${this.props.slots.constructor}${this.props.children}</p>`; }
+        });
+        const page = document.createElement('div');
+        page.innerHTML = `<${inner}><b slot="constructor">c</b><b slot="__proto__">p</b><i>rest</i></${inner}>`;
+        document.body.appendChild(page);
+        await settle();
+        assert.equal(page.querySelector('p')?.textContent, 'crest', 'light DOM');
+        const el = await mount(() => html`<div>${html([`<${inner}><b slot="constructor">c</b><i>rest</i></${inner}>`])}</div>`);
+        assert.equal(el.querySelector('p')?.textContent, 'crest', 'template');
+        page.remove(); el.remove();
     });
 });

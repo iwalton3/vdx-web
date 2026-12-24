@@ -113,6 +113,17 @@ tell and what to write.
 - **Security: a URL or style attribute is checked in any case.** `<a HREF="${url}">`, `SRC` and `ACTION` let a
   `javascript:` URL through, and `STYLE` skipped the CSS check. 1.3 has this too; the lowercase names were always
   checked.
+- **Security: JSON cannot pass for a template in a list.** An `each()` or `memoEach()` callback that returned a data
+  object (`renderers[block.type](block)` with `type: "constructor"`) rendered it as a compiled template when it had
+  a `_compiled` field, a `<script>` included. It throws now, as for any value that is no template. A `renderError()`
+  that returns such an object shows nothing. 1.3 has this too.
+- **Security: `setProps()` refuses `innerHTML`, `outerHTML`, `srcdoc` and `__proto__`** and the like among names the
+  component does not declare, with a console warning. Other undeclared names are still set on the element.
+- **Security: a string for a prop named as a native handler (`onclick`) is no longer mirrored to the attribute**, where
+  the browser ran it. The prop still has the value. `onfocusin`, `onfocusout` and `ontouch…` strings are refused on a
+  component that does not declare them, as `onclick` was.
+- **Security: a `javascript:` URL in `to`, `from`, `by` or `values` of an SVG animation is refused.**
+- A slot named `constructor`, `__proto__` or another object member works. The component did not render.
 - A row keeps its drag classes (`dragging`, `drag-over`, ...) when it renders again during a drag
   (`createRowGestures`, `cl-virtual-list`). Its `class` binding used to write over them.
 - `on-click="${fn} "`, with whitespace beside the handler, binds. It bound nothing, silently; so did `on-click=" save "`.
