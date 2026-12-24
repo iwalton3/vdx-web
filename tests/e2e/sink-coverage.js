@@ -46,6 +46,10 @@ const EXPLAINED = {
         'defensive - attribute names come from the compiler and are always strings',
     "if (isRefusedAttr(lname, isCustomTag)) {":
         'security refusal - tests/framework/security.test.js "refuses innerHTML/srcdoc"',
+    "if (ANIMATION_VALUES.has(lname) && el.namespaceURI === SVG_NS && /^(set|animate)/.test(el.localName) &&":
+        'a script URL in an SVG animation - tests/framework/security.test.js "values of an SVG animation"',
+    "String(value).split(';').some(v => /^(javascript|vbscript):/i.test(v.replace(/[\\x00-\\x20]/g, '')))) {":
+        'a script URL in an SVG animation - tests/framework/security.test.js "values of an SVG animation"',
     "const isSvgLink = lname === 'xlink:href' && el.namespaceURI === SVG_NS;":
         'xlink:href sanitisation - tests/framework/security.test.js "sanitizes javascript:"',
     "if ((urlTags && urlTags.has(el.tagName)) || isSvgLink) {":

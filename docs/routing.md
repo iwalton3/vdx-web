@@ -463,6 +463,7 @@ const router = enableRouting(outlet, {
 - **Fails closed**: if a route has `require` but no `checkCapability` is configured, navigation is denied with a console warning
 - On denial, `onUnauthorized` is called if provided; otherwise the `/404` route (or `page-not-found`) is rendered
 - The check runs before `beforeEach` hooks - denied routes never reach your hooks
+- **Nested routes do not inherit `require`**: set it on each route. (In 1.4 they do.)
 
 **Configuring the capability check:**
 

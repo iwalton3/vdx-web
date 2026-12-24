@@ -5,6 +5,38 @@ vendoring — check the banner comment at the top of your `dist/*.js` bundles
 (or `import { VERSION } from './vdx/lib/framework.js'`) to see which version
 you have.
 
+## 1.3.1 — 2026-12-23
+
+Security fixes, no new features. Upgrade if your app shows data it does not control.
+
+### Security
+
+- **JSON cannot pass for a template.** An `each()` or `memoEach()` callback that returned a data object
+  (`renderers[block.type](block)` with `type: "constructor"`) rendered it as a compiled template when it had a
+  `_compiled` field, a `<script>` included. It throws now, as for any value that is no template. A `renderError()`
+  or a component's `template()` that returns such an object shows nothing; `awaitThen(promise, data => data)` is one.
+- **A URL or style attribute is checked in any case.** `<a HREF="${url}">`, `SRC` and `ACTION` let a `javascript:`
+  URL through, and `STYLE` skipped the CSS check.
+- **`setProps()` refuses `innerHTML`, `outerHTML`, `srcdoc` and `__proto__`** and the like among names the component
+  does not declare, with a console warning. Other undeclared names are still set on the element.
+- **A string for a prop named as a native handler (`onclick`) is no longer mirrored to the attribute**, where the
+  browser ran it. The prop still has the value. `onfocusin`, `onfocusout` and `ontouch…` strings are refused on a
+  component that does not declare them, as `OnClick` was.
+- **A `javascript:` URL in `to`, `from`, `by` or `values` of an SVG animation is refused.**
+- **A `data:` URL of any `+xml` type is blocked**, as `image/svg+xml` was.
+
+### Fixed
+
+- A slot named `constructor`, `__proto__` or another object member works. The component did not render.
+
+### Know before you upgrade
+
+Two things are unchanged here, because changing them would break apps, and differ in 1.4:
+
+- **The `content` of a tab in `cl-tabview` and `cl-accordion`, and `cl-card`'s `footer` prop, are HTML.** Never pass text
+  from a user in them.
+- **A nested route does not inherit `require`.** Set it on each route.
+
 ## 1.3.0 — 2026-12-22
 
 1.3 makes form fields, moved components and prop timing predictable:

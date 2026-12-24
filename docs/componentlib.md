@@ -859,6 +859,8 @@ Recolors by `thresholds` (lower-bounds) as the value rises; or a fixed `color`. 
 
 Collapsible accordion panels.
 
+**The `content` of a tab is put in the page as HTML**: never pass text from a user in it. In 1.4 it is text.
+
 ```javascript
 state = {
     tabs: [
@@ -882,6 +884,8 @@ template() {
 
 Tabbed interface component.
 
+**The `content` of a tab is put in the page as HTML**: never pass text from a user in it. In 1.4 it is text.
+
 ```javascript
 <cl-tabview
     tabs="${this.state.tabs}"
@@ -893,6 +897,8 @@ Tabbed interface component.
 ### cl-card
 
 Content card container with optional header/footer.
+
+**The `footer` prop is put in the page as HTML**: never pass text from a user in it. Use `slot="footer"`. In 1.4 it is text.
 
 ```javascript
 <cl-card header="Card Title" subheader="Subtitle">

@@ -48,7 +48,7 @@ The framework implements **defense-in-depth** with multiple security layers:
 
 1. **Symbol-based trust markers** - The framework uses non-exported Symbols (`HTML_MARKER`, `RAW_MARKER`) that cannot be faked via JSON
 2. **Context-aware escaping** - Automatic protection based on interpolation context (content, attributes, URLs)
-3. **toString() attack prevention** - Uses `Object.prototype.toString.call()` to prevent malicious custom toString() methods
+3. **Objects are text** - an object in a slot is converted with `String()` and shown as text, whatever its `toString()` returns
 4. **Attribute sanitization** - URL validation, boolean attribute handling, dangerous attribute blocking
 
 ### Always Use `html` Tag
@@ -70,7 +70,7 @@ template() {
 
 ### URL Sanitization
 
-URLs in `href` and `src` attributes are automatically sanitized:
+URLs in `href`, `src` and `action` attributes, in any case, are automatically sanitized:
 
 ```javascript
 // ✅ SAFE - URL sanitized automatically
@@ -102,33 +102,43 @@ ${raw(this.state.passwordGeneratorResponse)}
 ${raw(this.state.userComment)}  // XSS!
 ```
 
-### Defense Against toString() Attacks
+### Objects in a Slot
 
-The framework prevents malicious toString() attacks:
+An object that is no template is converted with `String()`, so a custom `toString()` is called. What it
+returns is text, never markup:
 
 ```javascript
-// Attacker tries to inject code via toString()
 const malicious = {
     toString: () => '<script>alert("XSS")</script>'
 };
 
-// ✅ SAFE - Framework uses Object.prototype.toString.call()
+// ✅ SAFE - shown as written
 html`<div>${malicious}</div>`
-// Renders: <div>[object Object]</div>
+// Renders: <div>&lt;script&gt;alert("XSS")&lt;/script&gt;</div>
 ```
+
+An object from JSON cannot be a template either: templates carry a private Symbol, which JSON cannot hold.
+An object that cannot be converted (`{"toString": 1, "valueOf": 1}`) is a logged render error.
 
 ### Style and Script Sinks
 
-Two additional sinks are refused at render time (with a console warning):
+**Never put untrusted CSS in a `style` string or a `<style>` element.** It can restyle or cover the page and load
+URLs of its author's choice. Strings with `expression()`, `javascript:`, `@import`, `behavior:` or `-moz-binding:` are
+dropped with a console warning, but that check is no protection against an author who means harm: CSS escapes
+(`@\69mport`) pass it, and an array or a nested `html` template in `<style>` is not checked at all.
 
 ```javascript
-// ❌ REFUSED - a string style value containing a dangerous CSS construct
-// (expression(), javascript:, @import, behavior:) is dropped entirely
+// ❌ DANGEROUS - whatever the check lets through
 html`<div style="${userControlledCss}"></div>`
+html`<style>${userControlledCss}</style>`
 
-// ✅ SAFE - object-form styles set individual properties, no CSS parsing
+// ✅ SAFE - one property, whose name you wrote (never an object whose keys come from the user)
 html`<div style="${{ color: userColor }}"></div>`
+```
 
+Scripts are refused at render time, with a console warning:
+
+```javascript
 // ❌ REFUSED - interpolation inside an inline <script> would execute as JS.
 // No template value is trusted for this; the slot renders nothing.
 html`<script>${anything}</script>`
