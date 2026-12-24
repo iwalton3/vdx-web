@@ -890,6 +890,15 @@ template() {
 }
 ```
 
+`header` and `content` are text: markup in them is shown as written. For markup or components, give the
+panel a slot named after its index, which replaces its `content`:
+
+```javascript
+<cl-accordion tabs="${[{ header: 'Details' }, { header: 'Note', content: 'Plain text' }]}">
+    <div slot="tab-0"><b>Any</b> markup or component</div>
+</cl-accordion>
+```
+
 ### cl-tabview
 
 Tabbed interface component.
@@ -901,6 +910,9 @@ Tabbed interface component.
     on-change="${(e, index) => this.state.activeTab = index}">
 </cl-tabview>
 ```
+
+As in `cl-accordion`, a tab's `content` is text, and `slot="tab-0"`, `slot="tab-1"`, … hold markup or
+components. A component in a slot is unmounted while its tab is hidden.
 
 ### cl-card
 
@@ -914,6 +926,8 @@ Content card container with optional header/footer.
     </div>
 </cl-card>
 ```
+
+The `header`, `subheader` and `footer` props are text. A footer with markup goes in `slot="footer"`.
 
 ### cl-fieldset
 

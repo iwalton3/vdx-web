@@ -732,6 +732,71 @@ describe('Router Capability Enforcement', function(it) {
         router.destroy();
     });
 
+    it('nested routes inherit require; a child with its own require replaces it', async () => {
+        const checked = [];
+        const router = new Router({
+            '/': { component: 'home-page' },
+            '/inh/': {
+                component: 'inh-page',
+                require: 'user',
+                routes: {
+                    '/plain/': { component: 'inh-plain' },
+                    '/undef/': { component: 'inh-undef', require: undefined },
+                    '/admin/': { require: 'admin', routes: { '/deep/': { component: 'inh-deep' } } },
+                    '/login/': { component: 'inh-login', require: null },
+                    '/public/': { require: false, routes: { '/about/': { component: 'inh-about' } } }
+                }
+            },
+            '/inh-index/': { require: 'user', routes: { '/': { component: 'inh-index' } } }
+        }, {
+            checkCapability: (required) => { checked.push(required); return false; }
+        });
+        const visit = async (path) => {
+            checked.length = 0;
+            router.navigate(path);
+            await new Promise(resolve => setTimeout(resolve, 40));
+            return `${router.currentRoute.state.component} ${checked.join()}`;
+        };
+
+        try {
+            assert.equal(await visit('/inh/'), 'page-not-found user', 'the parent');
+            assert.equal(await visit('/inh/plain/'), 'page-not-found user', 'a child inherits');
+            assert.equal(await visit('/inh/undef/'), 'page-not-found user', 'undefined is not a choice: inherits');
+            assert.equal(await visit('/inh/admin/deep/'), 'page-not-found admin', 'the nearest require wins');
+            assert.equal(await visit('/inh/login/'), 'inh-login ', 'null opens a child');
+            assert.equal(await visit('/inh/public/about/'), 'inh-about ', 'false opens a subtree');
+            assert.equal(await visit('/inh-index/'), 'page-not-found user', 'an index child inherits');
+        } finally {
+            router.destroy();
+        }
+    });
+
+    it('a require on "/" is the default for every route nested in it', async () => {
+        const router = new Router({
+            '/': {
+                require: 'user',
+                routes: {
+                    '/': { component: 'root-home' },
+                    '/secret/': { component: 'root-secret' },
+                    '/login/': { component: 'root-login', require: null }
+                }
+            }
+        }, { checkCapability: () => false });
+        const visit = async (path) => {
+            router.navigate(path);
+            await new Promise(resolve => setTimeout(resolve, 40));
+            return router.currentRoute.state.component;
+        };
+
+        try {
+            assert.equal(await visit('/secret/'), 'page-not-found');
+            assert.equal(await visit('/login/'), 'root-login');
+            assert.equal(await visit('/'), 'page-not-found');
+        } finally {
+            router.destroy();
+        }
+    });
+
     it('supports async checkCapability', async () => {
         const router = new Router({
             '/': { component: 'home-page' },

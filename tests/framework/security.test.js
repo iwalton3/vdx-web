@@ -276,6 +276,33 @@ describe('XSS Prevention - attribute sink hardening (adversarial review)', funct
         assert.ok(!(el.querySelector('object').getAttribute('data') || '').includes('javascript:'), 'object data sanitized');
     });
 
+    it('sanitizes a URL attribute in any case, single and mixed slots', async () => {
+        defineComponent('sec-url-case', class extends Component {
+            constructor(p){ super(p); this.state = { u: 'javascript:void 0', scheme: 'javascript', ok: 'https://example.com/a' }; }
+            template(){ return html`
+                <a HREF="${this.state.u}">a</a><a Href="${this.state.scheme}:void 0">b</a>
+                <form ACTION="${this.state.u}"></form><iframe SRC="${this.state.u}"></iframe>
+                <a class="ok" HREF="${this.state.ok}">c</a>`; }
+        });
+        const el = mount('sec-url-case'); await settle();
+        const [a, b] = el.querySelectorAll('a');
+        assert.equal(a.getAttribute('href'), 'about:blank', 'HREF');
+        assert.equal(b.getAttribute('href'), 'about:blank', 'Href, mixed');
+        assert.equal(el.querySelector('form').getAttribute('action'), 'about:blank', 'ACTION');
+        assert.equal(el.querySelector('iframe').getAttribute('src'), 'about:blank', 'SRC');
+        assert.equal(el.querySelector('.ok').getAttribute('href'), 'https://example.com/a', 'a safe URL is kept');
+    });
+
+    it('refuses dangerous CSS in STYLE as in style', async () => {
+        defineComponent('sec-style-case', class extends Component {
+            constructor(p){ super(p); this.state = { bad: "color: red; background: url('javascript:alert(1)')", ok: 'color: red' }; }
+            template(){ return html`<p STYLE="${this.state.bad}">a</p><b STYLE="${this.state.ok}">b</b>`; }
+        });
+        const el = mount('sec-style-case'); await settle();
+        assert.equal(el.querySelector('p').getAttribute('style') || '', '', 'refused');
+        assert.equal(el.querySelector('b').style.color, 'red', 'a safe style is kept');
+    });
+
     it('does NOT mangle a data property on a non-object element/component', async () => {
         if (!customElements.get('sec-data-recv')) {
             customElements.define('sec-data-recv', class extends HTMLElement {

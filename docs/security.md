@@ -70,7 +70,7 @@ template() {
 
 ### URL Sanitization
 
-URLs in `href` and `src` attributes are automatically sanitized:
+URLs in `href`, `src` and `action` attributes, in any case, are automatically sanitized:
 
 ```javascript
 // ✅ SAFE - URL sanitized automatically

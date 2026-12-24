@@ -100,9 +100,19 @@ tell and what to write.
 
   Re-vendoring `componentlib.d.ts` conflicts with any `HTMLElementTagNameMap` entry you wrote by hand for a cl-*
   tag (TS2717): delete yours.
+- **Props of `cl-tabview`, `cl-accordion` and `cl-card` are text.** A tab's `content` and the card's `footer` were
+  put in the page as HTML, so user data in them could run a script. Markup in them is now shown as written. Put it in a slot:
+  `slot="tab-0"`, `slot="tab-1"`, … (new) in the first two, `slot="footer"` in the card
+  ([componentlib.md](docs/componentlib.md#cl-accordion)).
+- **A nested route inherits `require`.** `require` on a parent route did not guard the routes in its `routes`: a user
+  denied `/admin/` could open `/admin/users/`. A child's own `require` replaces the parent's, and `require: null` or
+  `false` opens it, as for a login page ([routing.md](docs/routing.md#capability-based-access-control)).
 
 ### Fixed
 
+- **Security: a URL or style attribute is checked in any case.** `<a HREF="${url}">`, `SRC` and `ACTION` let a
+  `javascript:` URL through, and `STYLE` skipped the CSS check. 1.3 has this too; the lowercase names were always
+  checked.
 - A row keeps its drag classes (`dragging`, `drag-over`, ...) when it renders again during a drag
   (`createRowGestures`, `cl-virtual-list`). Its `class` binding used to write over them.
 - `on-click="${fn} "`, with whitespace beside the handler, binds. It bound nothing, silently; so did `on-click=" save "`.

@@ -1,13 +1,13 @@
 /**
  * Card - Content card container
  */
-import { defineComponent, html, when, raw, Component } from '../../lib/framework.js';
+import { defineComponent, html, when, Component } from '../../lib/framework.js';
 
 export class ClCard extends Component {
     static props = {
         header: '',
         subheader: '',
-        footer: ''
+        footer: ''   // text; markup goes in slot="footer"
     }
 
     template() {
@@ -32,7 +32,7 @@ export class ClCard extends Component {
                 </div>
                 ${when(hasFooter, html`
                     <div class="card-footer">
-                        ${when(this.props.footer, raw(this.props.footer))}
+                        ${this.props.footer}
                         ${footerSlot}
                     </div>
                 `)}

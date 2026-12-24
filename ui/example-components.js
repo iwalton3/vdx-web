@@ -679,18 +679,9 @@ class ExampleTabview extends Component {
 
         this.state = {
             tabs: [
-                {
-                    header: 'Profile',
-                    content: '<h3>User Profile</h3><p>Manage your account settings and preferences.</p>'
-                },
-                {
-                    header: 'Settings',
-                    content: '<h3>Settings</h3><p>Configure application settings.</p>'
-                },
-                {
-                    header: 'Help',
-                    content: '<h3>Help & Support</h3><p>Get help and support.</p>'
-                }
+                { header: 'Profile' },
+                { header: 'Settings' },
+                { header: 'Help', content: 'Text needs no slot.' }
             ]
         };
     }
@@ -701,6 +692,14 @@ class ExampleTabview extends Component {
                 <cl-tabview
                     tabs="${this.state.tabs}"
                     activeindex="0">
+                    <div slot="tab-0">
+                        <h3>User Profile</h3>
+                        <p>Manage your account settings and preferences.</p>
+                    </div>
+                    <div slot="tab-1">
+                        <h3>Settings</h3>
+                        <p>Configure application settings.</p>
+                    </div>
                 </cl-tabview>
             </div>
         `;

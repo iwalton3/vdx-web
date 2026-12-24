@@ -102,6 +102,7 @@ const router = enableRouting(outlet, {
    *unless* the children include an index route (`'/'`), which takes precedence
    (defining both logs a warning; keep one)
 4. Routes are flattened internally: `/admin/users/` becomes a single route entry
+5. Children inherit the parent's `require` ([below](#capability-based-access-control)); nothing else is inherited
 
 **Use cases:**
 - Admin sections with shared layouts
@@ -463,6 +464,23 @@ const router = enableRouting(outlet, {
 - **Fails closed**: if a route has `require` but no `checkCapability` is configured, navigation is denied with a console warning
 - On denial, `onUnauthorized` is called if provided; otherwise the `/404` route (or `page-not-found`) is rendered
 - The check runs before `beforeEach` hooks - denied routes never reach your hooks
+- **Nested routes inherit `require`.** A child with its own `require` is checked for that one only, not for both.
+  `require: null` (or `false`) opens a child and the routes nested in it; `undefined` inherits
+
+A restrictive default, with an open login page below it:
+
+```javascript
+'/app/': {
+    require: 'user',
+    routes: {
+        '/': { component: 'app-home' },                          // user
+        '/admin/': { component: 'app-admin', require: 'admin' }, // admin
+        '/login/': { component: 'app-login', require: null }     // anyone
+    }
+}
+```
+
+`require` decides what the page shows. The server still has to check every request.
 
 **Configuring the capability check:**
 

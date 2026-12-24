@@ -1,15 +1,22 @@
 /**
  * Accordion - Collapsible accordion panels
+ *
+ * A tab's `content` is text. For markup or components, use the slot of its index:
+ *
+ * @example
+ * <cl-accordion tabs="${[{ header: 'Details' }, { header: 'Note', content: 'Plain text' }]}">
+ *     <div slot="tab-0"><b>Details</b></div>
+ * </cl-accordion>
  */
 import { linked, resetLinked } from '../../lib/utils.js';
-import { defineComponent, html, when, each, raw, boolProp, Component } from '../../lib/framework.js';
+import { defineComponent, html, when, each, boolProp, Component } from '../../lib/framework.js';
 
 /**
  * @fires change - detail: { value } - the active index, or an array when multiple
  */
 export class ClAccordion extends Component {
     static props = {
-        tabs: [], // Array of {header: string, content: string}
+        tabs: [], // Array of {header: string, content?: string}, both text
         activeindex: 0,
         multiple: false
     }
@@ -80,7 +87,7 @@ export class ClAccordion extends Component {
                             </div>
                             ${when(isActive, html`
                                 <div class="accordion-content">
-                                    ${raw(tab.content)}
+                                    ${this.props.slots[`tab-${index}`] || tab.content}
                                 </div>
                             `)}
                         </div>

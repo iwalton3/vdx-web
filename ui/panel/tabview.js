@@ -1,15 +1,22 @@
 /**
  * TabView - Tabbed interface component
+ *
+ * A tab's `content` is text. For markup or components, use the slot of its index:
+ *
+ * @example
+ * <cl-tabview tabs="${[{ header: 'Profile' }, { header: 'Help', content: 'Plain text' }]}">
+ *     <div slot="tab-0"><h3>Profile</h3></div>
+ * </cl-tabview>
  */
 import { linked, resetLinked } from '../../lib/utils.js';
-import { defineComponent, html, when, each, raw, Component } from '../../lib/framework.js';
+import { defineComponent, html, each, Component } from '../../lib/framework.js';
 
 /**
  * @fires change - detail: { value } - the active tab index
  */
 export class ClTabview extends Component {
     static props = {
-        tabs: [], // Array of {header: string, content: string}
+        tabs: [], // Array of {header: string, content?: string}, both text
         activeindex: 0
     }
 
@@ -29,6 +36,7 @@ export class ClTabview extends Component {
     template() {
         const tabs = this.props.tabs || [];
         const active = this.state.activeindex;
+        const content = tabs[active] && (this.props.slots[`tab-${active}`] || tabs[active].content);
 
         return html`
             <div class="cl-tabview">
@@ -42,7 +50,7 @@ export class ClTabview extends Component {
                     `)}
                 </div>
                 <div class="tab-content">
-                    ${when(tabs[active], () => raw(tabs[active].content))}
+                    ${content}
                 </div>
             </div>
         `;
