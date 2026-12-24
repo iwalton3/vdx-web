@@ -5,7 +5,7 @@
 A modern web framework with **ZERO npm dependencies**. Reactive state, components, routing, two-way binding - all running directly in the browser with no build step.
 
 > **1.4 is in beta.** `main` and its docs are 1.4, which is not released yet. The current release, and what the
-> download below gives you, is 1.3 ([its docs](https://github.com/iwalton3/vdx-web/tree/v1.3.0/docs)).
+> download below gives you, is 1.3 ([its docs](https://github.com/iwalton3/vdx-web/tree/v1.3.1/docs)).
 
 ## Key Features
 
