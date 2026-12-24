@@ -40,6 +40,10 @@ mechanics for cutting the tag:
   extension points; ship when something real asks. Two open policy questions
   for any queue mode: reject-skips-or-halts, and queued runs being blind to
   predecessors' failures.
+- **`cl-markdown`** (after 1.4) - renders markdown from a parser's tokens as templates, without `raw()`. The app
+  passes the parser, so VDX takes no dependency. Working version: codemap `web/markdown.js` (`7cfc9be`, ~120
+  lines); the pattern is in docs/security.md. Build it when a second app needs it. Not planned: a `safeHtml()`
+  that lets listed tags through. Owner (2026-12-23): "I don't want to maintain a "safe html" escaper right now."
 - **`resource(depsFn, fetcher)`** (async computed, Solid-style) — buildable on
   createTask additively; not freezing a third async idiom at v1.
 - **Draft controllables + `x-model:<prop>`** (1.4 direction) — expose a component's

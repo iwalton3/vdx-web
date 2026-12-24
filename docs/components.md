@@ -731,7 +731,8 @@ template() {
 
 ### Using raw() with Children
 
-The `raw()` function works with children for rendering dynamic HTML (password generators, markdown renderers, etc.):
+The `raw()` function works with children for rendering HTML you trust, such as a password generator's. For markdown see
+[security.md](security.md#markdown-without-raw):
 
 ```javascript
 class PasswordGenerator extends Component {

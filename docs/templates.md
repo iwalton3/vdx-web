@@ -1108,6 +1108,7 @@ ${raw(this.state.trustedHtmlContent)}
 - ❌ User input
 - ❌ URL parameters
 - ❌ Any untrusted data
+- ❌ Markdown: render its tokens as templates instead ([security.md](security.md#markdown-without-raw))
 
 ```javascript
 // ✅ SAFE - Backend-generated HTML

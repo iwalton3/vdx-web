@@ -14,6 +14,7 @@ Complete guide to security features and best practices in the framework.
 - [Memory Leak Prevention](#memory-leak-prevention)
 - [Content Security Policy](#content-security-policy)
 - [Additional Security Headers](#additional-security-headers)
+- [Markdown Without raw()](#markdown-without-raw)
 
 ## Security Architecture
 
@@ -442,19 +443,57 @@ Referrer-Policy: strict-origin-when-cross-origin
 - **X-Frame-Options** - Prevents clickjacking
 - **Referrer-Policy** - Controls referrer information leakage
 
+## Markdown Without raw()
+
+A markdown parser that gives you its tokens needs no `raw()` and no sanitizer. Build a template from each token:
+the framework escapes every text and checks every address, as in any template.
+
+```javascript
+const inline = (tokens) => each(tokens || [], (t) => {
+    switch (t.type) {
+        case 'strong': return html`<strong>${inline(t.tokens)}</strong>`;
+        case 'em': return html`<em>${inline(t.tokens)}</em>`;
+        case 'codespan': return html`<code>${t.text}</code>`;
+        case 'link': return html`<a href="${t.href}">${inline(t.tokens)}</a>`;
+        default: return html`${t.text}`;
+    }
+});
+
+const blocks = (tokens) => each(tokens || [], (t) => {
+    switch (t.type) {
+        case 'heading': return t.depth === 1 ? html`<h1>${inline(t.tokens)}</h1>` : html`<h2>${inline(t.tokens)}</h2>`;
+        case 'paragraph': return html`<p>${inline(t.tokens)}</p>`;
+        case 'code': return html`<pre><code>${t.text}</code></pre>`;
+        case 'list': return html`<ul>${each(t.items, (item) => html`<li>${blocks(item.tokens)}</li>`)}</ul>`;
+        default: return t.tokens ? html`${inline(t.tokens)}` : html`${t.text}`;
+    }
+});
+
+template() {
+    return html`<div class="md">${blocks(parser.lexer(this.props.text))}</div>`;
+}
+```
+
+- The types are those of `marked`. Write a case for each one you want to show; any other shows as its text.
+- HTML in the source shows as text, which is also right for prose about code: `List<T>` is not a tag.
+- Some parsers escape the text of a token (`marked` did up to version 12). If `&` shows as `&amp;`, decode the text first.
+- A link the framework refuses goes to `about:blank`. To show its text alone, check the address yourself.
+
+The same works for any tree of data: a rich-text editor's JSON, or content blocks from a server.
+
 ## Using raw() Safely
 
-When using `raw()` with user-generated content (markdown, comments), sanitize with DOMPurify:
+When you must show a user's HTML with `raw()`, sanitize it with DOMPurify:
 
 ```javascript
 // Install DOMPurify as a vendored dependency or use a CDN
 import DOMPurify from './vendor/dompurify.js';
 
 // ✅ SAFE - Sanitized user HTML
-${raw(DOMPurify.sanitize(userMarkdown))}
+${raw(DOMPurify.sanitize(userHtml))}
 
 // ❌ DANGEROUS - Unsanitized user HTML
-${raw(userMarkdown)}
+${raw(userHtml)}
 ```
 
 **DOMPurify configuration for common use cases:**
