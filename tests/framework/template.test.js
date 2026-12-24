@@ -85,6 +85,13 @@ describe('Template Security', function(it) {
         assert.ok(str.includes('blob:'), 'Should allow blob: URLs (same-origin createObjectURL only)');
     });
 
+    it('blocks data: URLs of any +xml type', () => {
+        for (const type of ['image/x+xml', 'IMAGE/X+XML;charset=utf-8', 'audio/x+xml', 'font/x+xml']) {
+            const url = `data:${type},<x/>`;
+            assert.ok(!renderToString(html`<a href="${url}">x</a>`).includes('data:'), `Should block ${type}`);
+        }
+    });
+
     it('allows data: URLs for safe media types', () => {
         const pngUrl = 'data:image/png;base64,iVBORw0KGgo=';
         const result = html`<img src="${pngUrl}">`;

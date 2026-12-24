@@ -569,6 +569,9 @@ describe('Security - data that reaches the DOM by another door', function(it) {
         const el = await mount(() => { throw new Error('expected by this test'); }, { renderError: () => forged() });
         assert.equal(window.__secRan, 0);
         el.remove();
+        const ok = await mount(() => { throw new Error('expected by this test'); }, { renderError: () => html`<em>sorry</em>` });
+        assert.equal(ok.querySelector('em')?.textContent, 'sorry', 'a real one shows');
+        ok.remove();
     });
 
     it('setProps() does not write HTML sinks or a prototype, and still sets other names', async () => {

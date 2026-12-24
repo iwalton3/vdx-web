@@ -123,6 +123,7 @@ tell and what to write.
   the browser ran it. The prop still has the value. `onfocusin`, `onfocusout` and `ontouch…` strings are refused on a
   component that does not declare them, as `onclick` was.
 - **Security: a `javascript:` URL in `to`, `from`, `by` or `values` of an SVG animation is refused.**
+- **Security: a `data:` URL of any `+xml` type is blocked**, as `image/svg+xml` was.
 - A slot named `constructor`, `__proto__` or another object member works. The component did not render.
 - A row keeps its drag classes (`dragging`, `drag-over`, ...) when it renders again during a drag
   (`createRowGestures`, `cl-virtual-list`). Its `class` binding used to write over them.

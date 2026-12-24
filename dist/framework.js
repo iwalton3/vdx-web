@@ -283,7 +283,7 @@ const templateCompiler={compileTemplate:compileTemplate,setStaticBuilder:setStat
 const OP={STATIC:0,SLOT:1,TEXT:2,ELEMENT:3,FRAGMENT:4,};function normalizeInput(input){if (input==null) return'';let str=String(input);str=str.replace(/\x00/g,'');str=str.replace(/^\uFEFF/,'');if (typeof str.normalize==='function'){str=str.normalize('NFC');}
 str=str.replace(/[\uFDD0-\uFDEF\uFFFE\uFFFF]/g,'');str=str.replace(/[\x00-\x08\x0B-\x0C\x0E-\x1F]/g,'');return str;}
 const BLOCKED_URL='about:blank';function sanitizeUrl(url){const normalized=normalizeInput(url);const cleaned=normalized.replace(/\s/g,'');const schemeMatch=cleaned.match(/^([a-zA-Z][a-zA-Z0-9+.-]*?):/);if (!schemeMatch){return normalized;}
-const scheme=schemeMatch[1].toLowerCase();if (scheme==='data'){const mimeMatch=cleaned.match(/^data:([^;,]*)[;,]/i);const mime=(mimeMatch?.[1]||'').toLowerCase();if (/^(image\/(?!svg)|audio\/|video\/|font\/)/.test(mime)){return normalized;}
+const scheme=schemeMatch[1].toLowerCase();if (scheme==='data'){const mimeMatch=cleaned.match(/^data:([^;,]*)[;,]/i);const mime=(mimeMatch?.[1]||'').toLowerCase();if (/^(image\/(?!svg)|audio\/|video\/|font\/)/.test(mime)&&!mime.endsWith('+xml')){return normalized;}
 console.warn('[VDX Security] Blocked data: URL with unsafe media type:',url);return BLOCKED_URL;}
 const safeSchemes=['http','https','mailto','tel','sms','ftp','ftps','blob'];if (!safeSchemes.includes(scheme)){console.warn('[VDX Security] Blocked dangerous URL scheme:',url);return BLOCKED_URL;}
 return normalized;}
